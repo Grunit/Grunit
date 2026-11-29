@@ -1,8 +1,8 @@
-name: Build DOMIO APK
+name: Build FINAR APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, finar]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,6 +21,6 @@ jobs:
         run: test -f app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: DOMIO-debug-apk
+          name: FINAR-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
