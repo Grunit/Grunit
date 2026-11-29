@@ -3,6 +3,7 @@ package com.domio.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.net.Uri
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.widget.Toast
@@ -30,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import java.io.File
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +57,7 @@ private fun DomioScreen(activity: ComponentActivity) {
     var calorieEntries by remember { mutableStateOf(listOf<String>()) }
     var calorieTotal by remember { mutableIntStateOf(0) }
     var agentMessage by remember { mutableStateOf("DOMIO готов слушать команды.") }
+    var priceEntries by remember { mutableStateOf(listOf<String>()) }
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (spoken.isNotBlank()) {
@@ -83,11 +88,11 @@ private fun DomioScreen(activity: ComponentActivity) {
     }
     val green = Color(0xFF174B37)
     Scaffold(containerColor = Color(0xFFF4F7F3), floatingActionButton = { FloatingActionButton(onClick = { startVoice() }, containerColor = Color(0xFF174B37), contentColor = Color.White, elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 10.dp)) { Text("🎙") } }, bottomBar = {
-        NavigationBar(containerColor = Color.White, contentColor = Color(0xFF174B37), tonalElevation = 8.dp) {
+        NavigationBar(containerColor = Color.White, contentColor = Color(0xFF174B37), tonalElevation = 3.dp, windowInsets = WindowInsets(0)) {
             listOf("Главная", "Покупки", "Камера", "Сравнение", "Запасы").forEach { tab ->
                 NavigationBarItem(selected = selected == tab, onClick = { selected = tab },
                     icon = { Text(when(tab) { "Главная" -> "⌂"; "Покупки" -> "🛒"; "Камера" -> "📷"; "Сравнение" -> "₽"; else -> "▣" }) },
-                    label = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelSmall) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF174B37), selectedTextColor = Color(0xFF174B37), indicatorColor = Color(0xFFDCECE2), unselectedIconColor = Color(0xFF7C8C82), unselectedTextColor = Color(0xFF7C8C82)))
+                    label = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected == tab) FontWeight.Bold else FontWeight.Medium) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF174B37), selectedTextColor = Color(0xFF174B37), indicatorColor = Color(0xFFDCECE2), unselectedIconColor = Color(0xFF7C8C82), unselectedTextColor = Color(0xFF7C8C82)))
             }
         }
     }) { padding ->
@@ -196,13 +201,18 @@ private fun DomioScreen(activity: ComponentActivity) {
                         OutlinedButton(onClick = { shopping = emptyList() }, modifier = Modifier.fillMaxWidth()) { Text("Очистить список") }
                     }
                 }
-                "Камера" -> CameraPanel(activity)
-                "Сравнение" -> Column(Modifier.padding(16.dp)) {
-                    Text("Сравнение цен", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Для актуальных цен магазинов требуется подключить поставщика цен.")
-                    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Text("Не показываем фиктивные цены. Источник цен пока не подключён.", modifier = Modifier.padding(16.dp))
-                    }
+                "Камера" -> CameraPanel(activity, onPricesDetected = { detected -> priceEntries = (priceEntries + detected).distinct() })
+                "Сравнение" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { Text("Цены и история", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = green) }
+                    item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2E8))) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("АВТОЗАПОЛНЕНИЕ ИЗ ЧЕКОВ", color = green, fontWeight = FontWeight.Bold)
+                        Text("Сфотографируйте чек во вкладке «Камера». DOMIO распознает названия и суммы и добавит их в историю цен.")
+                        Button(onClick = { selected = "Камера" }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать чек") }
+                    } } }
+                    item { Text("Распознанные цены (" + priceEntries.size + ")", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    if (priceEntries.isEmpty()) item { Text("Пока нет цен. Добавьте первый чек — история начнёт формироваться автоматически.") }
+                    items(priceEntries) { entry -> Card(Modifier.fillMaxWidth()) { Text(entry, Modifier.padding(14.dp), fontWeight = FontWeight.Medium) } }
+                    item { Text("Цены в магазинах в реальном времени появятся после подключения каталога/поставщика конкретных торговых сетей. DOMIO не подставляет вымышленные цены.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF66746B)) }
                 }
                 else -> Column(Modifier.padding(16.dp)) {
                     Text("Домашние запасы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -235,7 +245,7 @@ private fun createSmartList(people: Int, days: Int, budget: Int): List<String> {
 }
 
 @Composable
-private fun CameraPanel(activity: ComponentActivity) {
+private fun CameraPanel(activity: ComponentActivity, onPricesDetected: (List<String>) -> Unit) {
     val context = LocalContext.current
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -247,8 +257,8 @@ private fun CameraPanel(activity: ComponentActivity) {
         if (!granted) status = "Доступ к камере не предоставлен. Разрешите его в настройках приложения."
     }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Сканирование продукта", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Камера используется для фотографирования продуктов. Распознавание фото будет следующим шагом.")
+        Text("Сканирование товаров и чеков", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Наведите камеру на чек. DOMIO распознает строки с суммами и сохранит цены в историю.")
         if (!hasPermission) {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) { Text("Разрешить доступ к камере") }
         } else {
@@ -283,8 +293,28 @@ private fun CameraPanel(activity: ComponentActivity) {
                     capture.takePicture(ImageCapture.OutputFileOptions.Builder(photo).build(), ContextCompat.getMainExecutor(context),
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                status = "Фото сделано. Распознавание пока не подключено."
-                                Toast.makeText(context, "Фото сделано", Toast.LENGTH_SHORT).show()
+                                status = "Распознаю чек…"
+                                try {
+                                    val image = InputImage.fromFilePath(context, Uri.fromFile(photo))
+                                    TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
+                                        .addOnSuccessListener { result ->
+                                            val detected = result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+                                                val value = line.text.trim()
+                                                val match = Regex("^(.{2,}?)\\s+(\\d{1,6}[.,]\\d{2})\\s*(?:₽|р\\.?)?$", RegexOption.IGNORE_CASE).find(value)
+                                                if (match != null) match.groupValues[1].trim() + " — " + match.groupValues[2].replace(',', '.') + " ₽" else null
+                                            }.distinct()
+                                            if (detected.isNotEmpty()) {
+                                                onPricesDetected(detected)
+                                                status = "Распознано цен: " + detected.size + ". Откройте вкладку «Сравнение»."
+                                            } else {
+                                                status = "Текст чека прочитан, но строки с ценами не распознаны. Снимите чек ровно и при хорошем освещении."
+                                            }
+                                        }
+                                        .addOnFailureListener { error -> status = "Не удалось распознать чек: " + (error.localizedMessage ?: "ошибка OCR") }
+                                } catch (error: Exception) {
+                                    status = "Не удалось открыть фото: " + (error.localizedMessage ?: "ошибка")
+                                }
+                                Toast.makeText(context, "Фото чека обрабатывается", Toast.LENGTH_SHORT).show()
                             }
                             override fun onError(exception: ImageCaptureException) { status = "Ошибка съёмки: ${exception.message}" }
                         })
