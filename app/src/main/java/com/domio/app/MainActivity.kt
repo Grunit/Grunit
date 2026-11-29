@@ -172,7 +172,7 @@ private fun DomioScreen(activity: ComponentActivity) {
                                         Text("Потребность семьи за период", color = green, fontWeight = FontWeight.SemiBold)
                                         val peoplePreview = household.toIntOrNull() ?: 2
                                         val kcalPreview = dailyKcalTarget.toIntOrNull() ?: 2000
-                                        Text("\${peoplePreview * days * kcalPreview} ккал", style = MaterialTheme.typography.titleLarge, color = green, fontWeight = FontWeight.Bold)
+                                        Text("${peoplePreview * days * kcalPreview} ккал", style = MaterialTheme.typography.titleLarge, color = green, fontWeight = FontWeight.Bold)
                                         Text("$peoplePreview чел. × $days дн. × $kcalPreview ккал", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -183,7 +183,7 @@ private fun DomioScreen(activity: ComponentActivity) {
                                     plannedKcalTotal = people * days * dailyKcal
                                     val generatedList = createSmartList(people, days, budget)
                                     shopping = (shopping + generatedList).distinct()
-                                    plannerMessage = "Подготовлено \${generatedList.size} товаров. Плановая потребность семьи: \${plannedKcalTotal} ккал за \${days} дн. (\${dailyKcal} ккал на человека в день)."
+                                    plannerMessage = "Подготовлено ${generatedList.size} товаров. Плановая потребность семьи: ${plannedKcalTotal} ккал за ${days} дн. (${dailyKcal} ккал на человека в день)."
                                     selected = "Покупки"
                                 }, modifier = Modifier.fillMaxWidth()) { Text("✨  Составить план с учётом калорий") }
                                 Text(plannerMessage, style = MaterialTheme.typography.bodySmall, color = green)
@@ -215,8 +215,8 @@ private fun DomioScreen(activity: ComponentActivity) {
                 "Покупки" -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
                     item { Text("Список покупок (${shopping.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                     item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2E8))) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Питание сегодня", color = green); Text("\${calorieTotal} ккал", color = green, fontWeight = FontWeight.Bold) }
-                        if (plannedKcalTotal > 0) Text("Плановая потребность семьи за период: \${plannedKcalTotal} ккал", color = green, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Питание сегодня", color = green); Text("${calorieTotal} ккал", color = green, fontWeight = FontWeight.Bold) }
+                        if (plannedKcalTotal > 0) Text("Плановая потребность семьи за период: ${plannedKcalTotal} ккал", color = green, style = MaterialTheme.typography.bodySmall)
                     } } }
                     items(shopping) { item -> ListItem(headlineContent = { Text(item) }) }
                     if (shopping.isEmpty()) item { Text("Список пуст. Создайте план на главном экране.") }
