@@ -34,7 +34,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { DomioScreen(this) }
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF174B37), onPrimary = Color.White, secondary = Color(0xFF6B9D80), background = Color(0xFFF4F7F3), surface = Color.White, onSurface = Color(0xFF18382A))) { DomioScreen(this) } }
     }
 }
 
@@ -82,12 +82,12 @@ private fun DomioScreen(activity: ComponentActivity) {
         try { voiceLauncher.launch(intent) } catch (_: Exception) { agentMessage = "На устройстве не найден сервис распознавания речи." }
     }
     val green = Color(0xFF174B37)
-    Scaffold(containerColor = Color(0xFFF4F7F3), floatingActionButton = { FloatingActionButton(onClick = { startVoice() }, containerColor = Color(0xFF174B37), contentColor = Color.White) { Text("🎙") } }, bottomBar = {
-        NavigationBar(containerColor = Color.White) {
+    Scaffold(containerColor = Color(0xFFF4F7F3), floatingActionButton = { FloatingActionButton(onClick = { startVoice() }, containerColor = Color(0xFF174B37), contentColor = Color.White, elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 10.dp) { Text("🎙") } }, bottomBar = {
+        NavigationBar(containerColor = Color.White, contentColor = Color(0xFF174B37), tonalElevation = 8.dp) {
             listOf("Главная", "Покупки", "Камера", "Сравнение", "Запасы").forEach { tab ->
                 NavigationBarItem(selected = selected == tab, onClick = { selected = tab },
                     icon = { Text(when(tab) { "Главная" -> "⌂"; "Покупки" -> "🛒"; "Камера" -> "📷"; "Сравнение" -> "₽"; else -> "▣" }) },
-                    label = { Text(tab) })
+                    label = { Text(tab, maxLines = 1, style = MaterialTheme.typography.labelSmall) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF174B37), selectedTextColor = Color(0xFF174B37), indicatorColor = Color(0xFFDCECE2, unselectedIconColor = Color(0xFF7C8C82), unselectedTextColor = Color(0xFF7C8C82)))
             }
         }
     }) { padding ->
