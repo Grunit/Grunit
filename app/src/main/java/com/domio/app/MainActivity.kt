@@ -108,7 +108,8 @@ private fun DomioScreen(activity: ComponentActivity) {
                         }
                     }
                     item {
-                        Text("Привет! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF123D2C))\n                        Text("Спланируем покупки на эту неделю?", color = Color(0xFF66746B))
+                        Text("Привет! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF123D2C))
+                        Text("Спланируем покупки на эту неделю?", color = Color(0xFF66746B))
                         Text("Список покупок на основе бюджета, состава семьи и срока.")
                     }
                     item {
