@@ -45,10 +45,15 @@ private fun DomioScreen(activity: ComponentActivity) {
     var household by remember { mutableStateOf("2") }
     var days by remember { mutableStateOf(7) }
     var plannerMessage by remember { mutableStateOf("Настройте бюджет и период — DOMIO подготовит список.") }
+    var foodName by remember { mutableStateOf("") }
+    var kcalPer100 by remember { mutableStateOf("") }
+    var grams by remember { mutableStateOf("100") }
+    var calorieEntries by remember { mutableStateOf(listOf<String>()) }
+    var calorieTotal by remember { mutableIntStateOf(0) }
     val green = Color(0xFF174B37)
     Scaffold(containerColor = Color(0xFFF4F7F3), bottomBar = {
         NavigationBar(containerColor = Color.White) {
-            listOf("Главная", "Покупки", "Камера", "Сравнение", "Запасы").forEach { tab ->
+            listOf("Главная", "Покупки", "Камера", "Сравнение", "Запасы", "Калории").forEach { tab ->
                 NavigationBarItem(selected = selected == tab, onClick = { selected = tab },
                     icon = { Text(when(tab) { "Главная" -> "⌂"; "Покупки" -> "🛒"; "Камера" -> "📷"; "Сравнение" -> "₽"; else -> "▣" }) },
                     label = { Text(tab) })
@@ -126,6 +131,44 @@ private fun DomioScreen(activity: ComponentActivity) {
                     }
                 }
                 "Камера" -> CameraPanel(activity)
+                "Калории" -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2E8))) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("КАЛОРИИ ЗА СЕГОДНЯ", color = green, fontWeight = FontWeight.Bold)
+                                Text("$calorieTotal ккал", color = green, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                                Text("Добавляйте продукты и указывайте вес порции.")
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Добавить продукт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(foodName, { foodName = it }, label = { Text("Название еды") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(kcalPer100, { kcalPer100 = it.filter { ch -> ch.isDigit() } }, label = { Text("Ккал на 100 г") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(grams, { grams = it.filter { ch -> ch.isDigit() } }, label = { Text("Съедено, грамм") }, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = {
+                                    val kcal = kcalPer100.toIntOrNull()
+                                    val weight = grams.toIntOrNull()
+                                    if (foodName.isNotBlank() && kcal != null && weight != null && kcal >= 0 && weight > 0) {
+                                        val portionKcal = kcal * weight / 100
+                                        calorieEntries = calorieEntries + "${foodName.trim()} — ${weight} г · $portionKcal ккал"
+                                        calorieTotal += portionKcal
+                                        foodName = ""; kcalPer100 = ""; grams = "100"
+                                    } else Toast.makeText(activity, "Заполните продукт, калории и вес", Toast.LENGTH_SHORT).show()
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Добавить в дневник") }
+                            }
+                        }
+                    }
+                    item { Text("Дневник питания", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    items(calorieEntries) { entry -> ListItem(headlineContent = { Text(entry) }) }
+                    if (calorieEntries.isEmpty()) item { Text("Пока нет записей. Добавьте первый продукт выше.") }
+                    if (calorieEntries.isNotEmpty()) item {
+                        OutlinedButton(onClick = { calorieEntries = emptyList(); calorieTotal = 0 }, modifier = Modifier.fillMaxWidth()) { Text("Очистить дневник") }
+                    }
+                }
+
                 "Сравнение" -> Column(Modifier.padding(16.dp)) {
                     Text("Сравнение цен", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Для актуальных цен магазинов требуется подключить поставщика цен.")
