@@ -1,0 +1,29 @@
+name: NOVA VPN APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [nova-vpn]
+    paths:
+      - 'NovaVPN/**'
+      - '.github/workflows/nova-vpn-apk.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Assemble debug APK
+        run: gradle -p NovaVPN assembleDebug
+      - name: Verify APK
+        run: test -f NovaVPN/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-VPN-debug-apk
+          path: NovaVPN/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
