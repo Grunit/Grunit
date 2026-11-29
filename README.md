@@ -1,10 +1,18 @@
-# DOMIO Android
-Android app starter with Kotlin and Jetpack Compose.
-## Build APK
-GitHub Actions runs on pushes to main or manually from Actions > Build DOMIO APK.
-Download APK from the run's Artifacts section.
-## Features in this starter
-- Home screen
-- Shopping list (in-memory demo)
-- Price comparison placeholder
-- Household inventory placeholder
+# ФИНАР — бухгалтерия для ИП
+
+Отдельная Android-ветка проекта: `finar`.
+
+## Сборка APK
+GitHub Actions автоматически собирает debug APK при изменениях в ветке `finar`.
+Откройте Actions → Build FINAR APK и скачайте артефакт `FINAR-debug-apk`.
+
+## Разделы приложения
+- Финансовый обзор и показатели
+- Доходы и расходы
+- Контрагенты: форма поиска по ИНН (для реального автозаполнения нужен защищённый backend DaData)
+- Документы: счета, акты, накладные и договоры
+- Налоги, уведомления, декларации и календарь
+
+## Важно
+Текущая сборка — интерфейсный прототип. Значения на главной демонстрационные; серверная база, синхронизация, реальные налоговые расчёты, печать документов и DaData API ещё не подключены.
+API-ключи запрещено помещать в APK или клиентский код. Используйте серверные секреты и HTTPS.
