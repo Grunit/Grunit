@@ -46,8 +46,8 @@ private fun DomioScreen(activity: ComponentActivity) {
     var days by remember { mutableStateOf(7) }
     var plannerMessage by remember { mutableStateOf("Настройте бюджет и период — DOMIO подготовит список.") }
     val green = Color(0xFF174B37)
-    Scaffold(bottomBar = {
-        NavigationBar {
+    Scaffold(containerColor = Color(0xFFF4F7F3), bottomBar = {
+        NavigationBar(containerColor = Color.White) {
             listOf("Главная", "Покупки", "Камера", "Сравнение", "Запасы").forEach { tab ->
                 NavigationBarItem(selected = selected == tab, onClick = { selected = tab },
                     icon = { Text(when(tab) { "Главная" -> "⌂"; "Покупки" -> "🛒"; "Камера" -> "📷"; "Сравнение" -> "₽"; else -> "▣" }) },
@@ -55,21 +55,21 @@ private fun DomioScreen(activity: ComponentActivity) {
             }
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().background(Color(0xFFF5F7F5)).padding(padding)) {
-            Column(Modifier.fillMaxWidth().background(green).padding(22.dp)) {
-                Text("DOMIO", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-                Text("Умные покупки. Экономия каждый день.", color = Color.White)
+        Column(Modifier.fillMaxSize().background(Color(0xFFF4F7F3)).padding(padding)) {
+            Column(Modifier.fillMaxWidth().background(Color(0xFF123D2C)).padding(horizontal = 20.dp, vertical = 18.dp)) {
+                Text("DOMIO", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                Text("Домашние покупки без хаоса", color = Color(0xFFD6E8DC), style = MaterialTheme.typography.bodyMedium)
             }
             when(selected) {
                 "Главная" -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        Text("Умный планировщик покупок", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Привет! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF123D2C))\n                        Text("Спланируем покупки на эту неделю?", color = Color(0xFF66746B))
                         Text("Список покупок на основе бюджета, состава семьи и срока.")
                     }
                     item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Бюджет на покупки", fontWeight = FontWeight.Bold)
+                        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("БЮДЖЕТ НА ПОКУПКИ", fontWeight = FontWeight.Bold, color = Color(0xFF123D2C), style = MaterialTheme.typography.titleMedium)
                                 OutlinedTextField(budgetText, { budgetText = it.filter { ch -> ch.isDigit() } }, label = { Text("Бюджет, ₽") }, modifier = Modifier.fillMaxWidth())
                                 Text("Количество человек")
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -90,7 +90,7 @@ private fun DomioScreen(activity: ComponentActivity) {
                                     shopping = (shopping + generatedList).distinct()
                                     plannerMessage = "Подготовлено ${generatedList.size} товаров для ${people} человек на ${days} дней. Список можно редактировать."
                                     selected = "Покупки"
-                                }, modifier = Modifier.fillMaxWidth()) { Text("✨ Составить план покупок") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("✨  Составить план покупок") }
                                 Text(plannerMessage, style = MaterialTheme.typography.bodySmall, color = green)
                             }
                         }
@@ -98,7 +98,7 @@ private fun DomioScreen(activity: ComponentActivity) {
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Быстро добавить товар", fontWeight = FontWeight.Bold)
+                                Text("Быстро добавить", fontWeight = FontWeight.Bold, color = Color(0xFF123D2C), style = MaterialTheme.typography.titleMedium)
                                 OutlinedTextField(product, { product = it }, label = { Text("Название продукта") }, modifier = Modifier.fillMaxWidth())
                                 Button(onClick = { if (product.isNotBlank()) { shopping = shopping + product.trim(); product = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Добавить в список") }
                                 OutlinedButton(onClick = { selected = "Камера" }, modifier = Modifier.fillMaxWidth()) { Text("📷 Открыть камеру") }
