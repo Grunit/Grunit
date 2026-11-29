@@ -50,6 +50,8 @@ private fun DomioScreen(activity: ComponentActivity) {
     var budgetText by remember { mutableStateOf("5000") }
     var household by remember { mutableStateOf("2") }
     var days by remember { mutableStateOf(7) }
+    var dailyKcalTarget by remember { mutableStateOf("2000") }
+    var plannedKcalTotal by remember { mutableIntStateOf(0) }
     var plannerMessage by remember { mutableStateOf("Настройте бюджет и период — DOMIO подготовит список.") }
     var foodName by remember { mutableStateOf("") }
     var kcalPer100 by remember { mutableStateOf("") }
@@ -158,14 +160,32 @@ private fun DomioScreen(activity: ComponentActivity) {
                                         FilterChip(selected = days == d, onClick = { days = d }, label = { Text("$d дн.") })
                                     }
                                 }
+                                OutlinedTextField(
+                                    value = dailyKcalTarget,
+                                    onValueChange = { dailyKcalTarget = it.filter { ch -> ch.isDigit() }.take(5) },
+                                    label = { Text("Цель калорий на человека в день, ккал") },
+                                    supportingText = { Text("Например, 2000 ккал. Настройте под свой рацион.") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F5F0))) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("Потребность семьи за период", color = green, fontWeight = FontWeight.SemiBold)
+                                        val peoplePreview = household.toIntOrNull() ?: 2
+                                        val kcalPreview = dailyKcalTarget.toIntOrNull() ?: 2000
+                                        Text("\${peoplePreview * days * kcalPreview} ккал", style = MaterialTheme.typography.titleLarge, color = green, fontWeight = FontWeight.Bold)
+                                        Text("$peoplePreview чел. × $days дн. × $kcalPreview ккал", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                                 Button(onClick = {
                                     val people = household.toIntOrNull() ?: 2
                                     val budget = budgetText.toIntOrNull() ?: 0
+                                    val dailyKcal = (dailyKcalTarget.toIntOrNull() ?: 2000).coerceIn(500, 6000)
+                                    plannedKcalTotal = people * days * dailyKcal
                                     val generatedList = createSmartList(people, days, budget)
                                     shopping = (shopping + generatedList).distinct()
-                                    plannerMessage = "Подготовлено ${generatedList.size} товаров для ${people} человек на ${days} дней. Список можно редактировать."
+                                    plannerMessage = "Подготовлено \${generatedList.size} товаров. Плановая потребность семьи: \${plannedKcalTotal} ккал за \${days} дн. (\${dailyKcal} ккал на человека в день)."
                                     selected = "Покупки"
-                                }, modifier = Modifier.fillMaxWidth()) { Text("✨  Составить план покупок") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("✨  Составить план с учётом калорий") }
                                 Text(plannerMessage, style = MaterialTheme.typography.bodySmall, color = green)
                             }
                         }
@@ -194,7 +214,10 @@ private fun DomioScreen(activity: ComponentActivity) {
                 }
                 "Покупки" -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
                     item { Text("Список покупок (${shopping.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-                    item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2E8))) { Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("Питание сегодня", color = green); Text("${calorieTotal} ккал", color = green, fontWeight = FontWeight.Bold) } } }
+                    item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2E8))) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Питание сегодня", color = green); Text("\${calorieTotal} ккал", color = green, fontWeight = FontWeight.Bold) }
+                        if (plannedKcalTotal > 0) Text("Плановая потребность семьи за период: \${plannedKcalTotal} ккал", color = green, style = MaterialTheme.typography.bodySmall)
+                    } } }
                     items(shopping) { item -> ListItem(headlineContent = { Text(item) }) }
                     if (shopping.isEmpty()) item { Text("Список пуст. Создайте план на главном экране.") }
                     if (shopping.isNotEmpty()) item {
