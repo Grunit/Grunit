@@ -41,6 +41,10 @@ private fun DomioScreen(activity: ComponentActivity) {
     var selected by remember { mutableStateOf("Главная") }
     var product by remember { mutableStateOf("") }
     var shopping by remember { mutableStateOf(listOf<String>()) }
+    var budgetText by remember { mutableStateOf("5000") }
+    var household by remember { mutableStateOf("2") }
+    var days by remember { mutableStateOf(7) }
+    var plannerMessage by remember { mutableStateOf("Настройте бюджет и период — DOMIO подготовит список.") }
     val green = Color(0xFF174B37)
     Scaffold(bottomBar = {
         NavigationBar {
@@ -57,27 +61,74 @@ private fun DomioScreen(activity: ComponentActivity) {
                 Text("Умные покупки. Экономия каждый день.", color = Color.White)
             }
             when(selected) {
-                "Главная" -> Column(Modifier.padding(16.dp)) {
-                    Text("Добро пожаловать в DOMIO!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Планируйте покупки, храните запасы и сравнивайте цены.", modifier = Modifier.padding(top = 8.dp))
-                    Card(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Быстрый список покупок", fontWeight = FontWeight.Bold)
-                            OutlinedTextField(product, { product = it }, label = { Text("Добавить продукт") }, modifier = Modifier.fillMaxWidth())
-                            Button(onClick = { if (product.isNotBlank()) { shopping = shopping + product.trim(); product = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Добавить") }
-                            Button(onClick = { selected = "Камера" }, modifier = Modifier.fillMaxWidth()) { Text("📷 Открыть камеру") }
+                "Главная" -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Text("Умный планировщик покупок", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Список покупок на основе бюджета, состава семьи и срока.")
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Бюджет на покупки", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(budgetText, { budgetText = it.filter { ch -> ch.isDigit() } }, label = { Text("Бюджет, ₽") }, modifier = Modifier.fillMaxWidth())
+                                Text("Количество человек")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("1","2","3","4","5","6").forEach { n ->
+                                        FilterChip(selected = household == n, onClick = { household = n }, label = { Text(n) })
+                                    }
+                                }
+                                Text("Период планирования")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(1,3,7,14).forEach { d ->
+                                        FilterChip(selected = days == d, onClick = { days = d }, label = { Text("$d дн.") })
+                                    }
+                                }
+                                Button(onClick = {
+                                    val people = household.toIntOrNull() ?: 2
+                                    val budget = budgetText.toIntOrNull() ?: 0
+                                    val generatedList = createSmartList(people, days, budget)
+                                    shopping = (shopping + generatedList).distinct()
+                                    plannerMessage = "Подготовлено ${generatedList.size} товаров для ${people} человек на ${days} дней. Список можно редактировать."
+                                    selected = "Покупки"
+                                }, modifier = Modifier.fillMaxWidth()) { Text("✨ Составить план покупок") }
+                                Text(plannerMessage, style = MaterialTheme.typography.bodySmall, color = green)
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Быстро добавить товар", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(product, { product = it }, label = { Text("Название продукта") }, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = { if (product.isNotBlank()) { shopping = shopping + product.trim(); product = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Добавить в список") }
+                                OutlinedButton(onClick = { selected = "Камера" }, modifier = Modifier.fillMaxWidth()) { Text("📷 Открыть камеру") }
+                            }
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Умные функции", fontWeight = FontWeight.Bold)
+                                Text("• Планирование по бюджету и количеству человек")
+                                Text("• Настройка периода: 1, 3, 7 или 14 дней")
+                                Text("• Список основных продуктов с примерными количествами")
+                                Text("• В дальнейшем — учёт холодильника, меню и акций")
+                            }
                         }
                     }
                 }
                 "Покупки" -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
-                    item { Text("Список покупок", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                    item { Text("Список покупок (${shopping.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
                     items(shopping) { item -> ListItem(headlineContent = { Text(item) }) }
-                    if (shopping.isEmpty()) item { Text("Ваш список пока пуст. Добавьте товары на вкладке «Главная».") }
+                    if (shopping.isEmpty()) item { Text("Список пуст. Создайте план на главном экране.") }
+                    if (shopping.isNotEmpty()) item {
+                        OutlinedButton(onClick = { shopping = emptyList() }, modifier = Modifier.fillMaxWidth()) { Text("Очистить список") }
+                    }
                 }
                 "Камера" -> CameraPanel(activity)
                 "Сравнение" -> Column(Modifier.padding(16.dp)) {
                     Text("Сравнение цен", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Автопоиск продуктов подготовлен. Для актуальных цен магазинов необходимо подключить поставщика цен.")
+                    Text("Для актуальных цен магазинов требуется подключить поставщика цен.")
                     Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         Text("Не показываем фиктивные цены. Источник цен пока не подключён.", modifier = Modifier.padding(16.dp))
                     }
@@ -89,6 +140,27 @@ private fun DomioScreen(activity: ComponentActivity) {
             }
         }
     }
+}
+
+private fun createSmartList(people: Int, days: Int, budget: Int): List<String> {
+    val scale = (people * days / 7.0).coerceAtLeast(0.15)
+    val full = listOf(
+        "Молоко — ${(1 * scale).toInt().coerceAtLeast(1)} л",
+        "Яйца — ${(10 * scale).toInt().coerceAtLeast(4)} шт",
+        "Хлеб — ${(2 * scale).toInt().coerceAtLeast(1)} шт",
+        "Крупа или рис — ${(1 * scale).toInt().coerceAtLeast(1)} уп.",
+        "Макароны — ${(2 * scale).toInt().coerceAtLeast(1)} уп.",
+        "Курица или мясо — ${(1.5 * scale).toInt().coerceAtLeast(1)} кг",
+        "Овощи — ${(2 * scale).toInt().coerceAtLeast(1)} кг",
+        "Фрукты — ${(1.5 * scale).toInt().coerceAtLeast(1)} кг",
+        "Творог или йогурт — ${(4 * scale).toInt().coerceAtLeast(1)} шт",
+        "Сыр — ${(0.3 * scale).toInt().coerceAtLeast(1)} уп.",
+        "Растительное масло — 1 шт",
+        "Чай или кофе — проверить остатки",
+        "Замороженные овощи — 1 уп.",
+        "Бытовые мелочи — по необходимости"
+    )
+    return if (budget in 1..1499) full.filterNot { it.startsWith("Сыр") || it.startsWith("Чай") || it.startsWith("Заморож") } else full
 }
 
 @Composable
@@ -103,28 +175,23 @@ private fun CameraPanel(activity: ComponentActivity) {
         hasPermission = granted
         if (!granted) status = "Доступ к камере не предоставлен. Разрешите его в настройках приложения."
     }
-
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Сканирование продукта", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Камера используется для фотографирования продуктов. Распознавание фото будет следующим шагом.")
         if (!hasPermission) {
-            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Разрешить доступ к камере")
-            }
+            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) { Text("Разрешить доступ к камере") }
         } else {
             AndroidView(
-                factory = { ctx ->
-                    PreviewView(ctx).apply {
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 280.dp, max = 480.dp),
+                factory = { ctx -> PreviewView(ctx).apply {
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                }},
+                modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 480.dp),
                 update = { previewView ->
-                    val providerFuture = ProcessCameraProvider.getInstance(context)
-                    providerFuture.addListener({
+                    val future = ProcessCameraProvider.getInstance(context)
+                    future.addListener({
                         try {
-                            val provider = providerFuture.get()
+                            val provider = future.get()
                             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                             val imageCapture = ImageCapture.Builder().build()
                             captureUseCase = imageCapture
@@ -139,20 +206,17 @@ private fun CameraPanel(activity: ComponentActivity) {
             )
             Button(onClick = {
                 val capture = captureUseCase
-                if (capture == null) {
-                    status = "Камера ещё запускается. Попробуйте снова."
-                } else {
-                    val file = File(context.cacheDir, "domio-photo-${System.currentTimeMillis()}.jpg")
-                    val options = ImageCapture.OutputFileOptions.Builder(file).build()
-                    capture.takePicture(options, ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
-                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                            status = "Фото сделано. Файл сохранён временно; распознавание ещё не подключено."
-                            Toast.makeText(context, "Фото сделано", Toast.LENGTH_SHORT).show()
-                        }
-                        override fun onError(exception: ImageCaptureException) {
-                            status = "Ошибка съёмки: ${exception.message}"
-                        }
-                    })
+                if (capture == null) status = "Камера ещё запускается. Попробуйте снова."
+                else {
+                    val photo = File(context.cacheDir, "domio-photo-${System.currentTimeMillis()}.jpg")
+                    capture.takePicture(ImageCapture.OutputFileOptions.Builder(photo).build(), ContextCompat.getMainExecutor(context),
+                        object : ImageCapture.OnImageSavedCallback {
+                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                status = "Фото сделано. Распознавание пока не подключено."
+                                Toast.makeText(context, "Фото сделано", Toast.LENGTH_SHORT).show()
+                            }
+                            override fun onError(exception: ImageCaptureException) { status = "Ошибка съёмки: ${exception.message}" }
+                        })
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сделать фото") }
         }
