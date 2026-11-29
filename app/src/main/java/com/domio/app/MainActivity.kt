@@ -3,6 +3,8 @@ package com.domio.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,8 +52,37 @@ private fun DomioScreen(activity: ComponentActivity) {
     var grams by remember { mutableStateOf("100") }
     var calorieEntries by remember { mutableStateOf(listOf<String>()) }
     var calorieTotal by remember { mutableIntStateOf(0) }
+    var agentMessage by remember { mutableStateOf("DOMIO готов слушать команды.") }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        if (spoken.isNotBlank()) {
+            val command = spoken.lowercase().trim()
+            when {
+                command.contains("добав") && (command.contains("покуп") || command.contains("спис")) -> {
+                    val itemText = command.substringAfter("добав").replace("в покупки", "").replace("в список", "").trim()
+                    shopping = shopping + itemText.split(Regex(",| и |\\s+и\\s+")).map { it.trim() }.filter { it.isNotBlank() }
+                    agentMessage = "Добавил в покупки: $itemText"
+                }
+                command.contains("покуп") && (command.contains("открой") || command.contains("покажи")) -> { selected = "Покупки"; agentMessage = "Открываю покупки." }
+                command.contains("камер") || command.contains("скан") -> { selected = "Камера"; agentMessage = "Открываю камеру." }
+                command.contains("холод") || command.contains("запас") -> { selected = "Запасы"; agentMessage = "Открываю домашние запасы." }
+                command.contains("калор") || command.contains("съел") || command.contains("питан") -> { agentMessage = "Сегодня записано $calorieTotal ккал. Ввод еды доступен на главной."; selected = "Главная" }
+                command.contains("очист") && command.contains("спис") -> { shopping = emptyList(); agentMessage = "Список покупок очищен." }
+                command.contains("глав") || command.contains("домой") -> { selected = "Главная"; agentMessage = "Открываю главную." }
+                else -> agentMessage = "Понял: «$spoken». Пока могу управлять покупками, камерой, запасами и показывать калории."
+            }
+        }
+    }
+    fun startVoice() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду для DOMIO")
+        }
+        try { voiceLauncher.launch(intent) } catch (_: Exception) { agentMessage = "На устройстве не найден сервис распознавания речи." }
+    }
     val green = Color(0xFF174B37)
-    Scaffold(containerColor = Color(0xFFF4F7F3), bottomBar = {
+    Scaffold(containerColor = Color(0xFFF4F7F3), floatingActionButton = { FloatingActionButton(onClick = { startVoice() }, containerColor = Color(0xFF174B37), contentColor = Color.White) { Text("🎙") } }, bottomBar = {
         NavigationBar(containerColor = Color.White) {
             listOf("Главная", "Покупки", "Камера", "Сравнение", "Запасы").forEach { tab ->
                 NavigationBarItem(selected = selected == tab, onClick = { selected = tab },
@@ -67,6 +98,15 @@ private fun DomioScreen(activity: ComponentActivity) {
             }
             when(selected) {
                 "Главная" -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2E8))) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("DOMIO AI · Голосовой помощник", color = green, fontWeight = FontWeight.Bold)
+                                Text(agentMessage, color = green)
+                                OutlinedButton(onClick = { startVoice() }, modifier = Modifier.fillMaxWidth()) { Text("🎙 Сказать команду") }
+                            }
+                        }
+                    }
                     item {
                         Text("Привет! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF123D2C))\n                        Text("Спланируем покупки на эту неделю?", color = Color(0xFF66746B))
                         Text("Список покупок на основе бюджета, состава семьи и срока.")
