@@ -26,28 +26,31 @@ private val Panel = Color(0xFF13243A)
 private val Cyan = Color(0xFF58D4FF)
 
 class MainActivity : ComponentActivity() {
-    private var config by mutableStateOf("")
-    private var message by mutableStateOf("Импортируйте WireGuard .conf для подключения")
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { u ->
-            runCatching { contentResolver.openInputStream(u)?.bufferedReader()?.use { it.readText() } ?: "" }
-                .onSuccess { text ->
-                    if (text.contains("[Interface]") && text.contains("[Peer]") && text.contains("PrivateKey") && text.contains("Endpoint")) {
-                        config = text
-                        getSharedPreferences("nova", MODE_PRIVATE).edit().putString("config", text).apply()
-                        message = "Конфигурация загружена. Реальный туннель пока не активирован."
-                    } else message = "Некорректный WireGuard файл"
-                }.onFailure { message = "Не удалось прочитать файл" }
-        }
-    }
+    private var message by mutableStateOf("Offline test mode — no server required")
+    private var running by mutableStateOf(false)
     private val permission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) message = "Разрешение Android получено. Подключение требует WireGuard runtime."
+        if (result.resultCode == Activity.RESULT_OK) startLocalTunnel()
+        else message = "VPN permission was declined"
+    }
+    private fun toggleTunnel() {
+        if (running) {
+            startService(Intent(this, NovaVpnService::class.java).setAction(NovaVpnService.ACTION_STOP))
+            running = false
+            message = "Local test tunnel stopped"
+            return
+        }
+        val intent = VpnService.prepare(this)
+        if (intent == null) startLocalTunnel() else permission.launch(intent)
+    }
+    private fun startLocalTunnel() {
+        startService(Intent(this, NovaVpnService::class.java).setAction(NovaVpnService.ACTION_START))
+        running = true
+        message = "Local test interface active. No internet exit server."
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        config = getSharedPreferences("nova", MODE_PRIVATE).getString("config", "") ?: ""
         setContent {
-            var server by remember { mutableStateOf("🇩🇪 Германия · тестовый узел") }
+            var server by remember { mutableStateOf("📱 This device · Offline test") }
             var expanded by remember { mutableStateOf(false) }
             MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Panel)) {
                 Surface(Modifier.fillMaxSize(), color = Navy) {
@@ -62,23 +65,24 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(32.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(28.dp)) {
                             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("ТЕСТОВЫЙ РЕЖИМ", color = Color(0xFF48D6A1), fontWeight = FontWeight.Bold)
+                                Text(if (running) "LOCAL TEST ACTIVE" else "OFFLINE TEST MODE", color = if (running) Color(0xFF48D6A1) else Cyan, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(20.dp))
                                 Box(Modifier.size(132.dp).background(Color(0xFF1C3855), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PowerSettingsNew, null, tint = Cyan, modifier = Modifier.size(72.dp))
+                                    Icon(if (running) Icons.Default.Shield else Icons.Default.PowerSettingsNew, null, tint = Cyan, modifier = Modifier.size(72.dp))
                                 }
                                 Spacer(Modifier.height(18.dp))
-                                Text("VPN-туннель не запущен", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(20.dp))
-                                OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Импортировать WireGuard .conf")
+                                Text(if (running) "Test tunnel enabled" else "No remote VPN server", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(18.dp))
+                                Button(onClick = { toggleTunnel() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (running) Color(0xFFB94A58) else Color(0xFF1E8BD0))) {
+                                    Text(if (running) "STOP TEST TUNNEL" else "START LOCAL TEST")
                                 }
-                                Text(if (config.isBlank()) "Конфигурация не выбрана" else "Конфигурация сохранена", color = if (config.isBlank()) Color.LightGray else Color(0xFF48D6A1))
+                                Spacer(Modifier.height(10.dp))
+                                Text("Local test only: private subnet routing. This does not hide your public IP or tunnel internet traffic.", color = Color(0xFFB9C7D6, style = androidx.compose.ui.text.TextStyle()), style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(16.dp))
                                 Box {
                                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(server); Spacer(Modifier.weight(1f)); Text("⌄") }
                                     DropdownMenu(expanded, { expanded = false }) {
-                                        listOf("🇩🇪 Германия · тестовый узел", "🇳🇱 Нидерланды", "🇹🇷 Турция", "🇫🇮 Финляндия", "📱 Локальный телефон (эксперимент)").forEach {
+                                        listOf("📱 This device · Offline test", "🇩🇪 Germany · future server", "🇳🇱 Netherlands · future server", "🇹🇷 Turkey · future server").forEach {
                                             DropdownMenuItem(text = { Text(it) }, onClick = { server = it; expanded = false })
                                         }
                                     }
@@ -88,12 +92,12 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(18.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                             Column(Modifier.padding(16.dp)) {
-                                Text("Состояние", color = Cyan, fontWeight = FontWeight.Bold)
+                                Text("Status", color = Cyan, fontWeight = FontWeight.Bold)
                                 Text(message, color = Color.White)
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        Text("Build 0.2.0 · сервер устройства требует отдельной настройки", color = Color(0xFF71869D))
+                        Text("NOVA VPN · Offline build 0.2.1", color = Color(0xFF71869D))
                     }
                 }
             }
