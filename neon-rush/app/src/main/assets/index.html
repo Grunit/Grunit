@@ -21,9 +21,27 @@ function upgrade(){menu='upgrade';overlay.style.display='flex';let cost=weaponLv
 function levelInfo(){overlay.style.display='flex';overlay.innerHTML='<div class="panel"><h1>УРОВНИ</h1><h2>Текущий уровень: '+level+'</h2><p>Каждые 5 уровней — босс!</p><p>Уровни повышают скорость и плотность астероидов.</p><p>Награды: кристаллы за уничтожение врагов и сбор ◆</p><button id="back" class="secondary">← НАЗАД</button></div>';document.getElementById('back').onclick=menuMain;}
 function startGame(){player={x:W/2,y:H*.82,r:20*devicePixelRatio,hp:ships[shipIndex].hp};bullets=[];rocks=[];crystals=[];score=0;lives=player.hp;crystalCount=0;spawn=0;level=1;boss=null;playing=true;overlay.style.display='none';}
 function drawShip(){ctx.save();ctx.translate(player.x,player.y);ctx.shadowBlur=24;ctx.shadowColor='#00efff';ctx.fillStyle=['#55f4ff','#70ff91','#ffbd61'][shipIndex];ctx.beginPath();ctx.moveTo(0,-24*devicePixelRatio);ctx.lineTo(18*devicePixelRatio,22*devicePixelRatio);ctx.lineTo(0,13*devicePixelRatio);ctx.lineTo(-18*devicePixelRatio,22*devicePixelRatio);ctx.closePath();ctx.fill();ctx.restore();}
+function drawWorld(t){
+const biomes=[{name:'NEBULA',a:'#100b34',b:'#030611',glow:'#7c43ff'},{name:'ICE RING',a:'#071b32',b:'#030711',glow:'#39d9ff'},{name:'CRIMSON WASTES',a:'#2b0919',b:'#050611',glow:'#ff376e'},{name:'CRYSTAL FIELDS',a:'#092a29',b:'#030611',glow:'#5dffc7'},{name:'VOID',a:'#18152b',b:'#01030b',glow:'#a79aff'}];
+const biome=biomes[Math.floor((level-1)/3)%biomes.length];
+let bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,biome.a);bg.addColorStop(1,biome.b);ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+// distant stars, multiple parallax layers
+for(let i=0;i<170;i++){let x=(i*137.51+Math.sin(i*12.1)*23*devicePixelRatio)%W;if(x<0)x+=W;let speed=.012+(i%5)*.015,y=(i*79.3+t*speed*devicePixelRatio)%H;let tw=.45+Math.abs(Math.sin(t*.001+i))*1.3;ctx.globalAlpha=.35+(i%6)*.1;ctx.fillStyle=i%17===0?'#b6e9ff':'#d9e7ff';ctx.fillRect(x,y,tw*devicePixelRatio,tw*devicePixelRatio);}ctx.globalAlpha=1;
+// moving nebula clouds
+for(let n=0;n<5;n++){let x=(W*(.12+n*.22)+Math.sin(t*.00018+n)*W*.08),y=H*(.18+n*.17),r=(90+n*35)*devicePixelRatio;let g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,biome.glow+'55');g.addColorStop(.45,biome.glow+'20');g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);}
+// distant planet and rings, biome-shifted
+let px=W*(.78+Math.sin(t*.00012)*.04),py=H*.22,pr=Math.min(W,H)*.105;
+let pg=ctx.createRadialGradient(px-pr*.4,py-pr*.45,pr*.1,px,py,pr);pg.addColorStop(0,'#d3f7ff');pg.addColorStop(.22,biome.glow);pg.addColorStop(.7,'#26305d');pg.addColorStop(1,'#080b1c');
+ctx.save();ctx.shadowBlur=24*devicePixelRatio;ctx.shadowColor=biome.glow;ctx.fillStyle=pg;ctx.beginPath();ctx.arc(px,py,pr,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+ctx.strokeStyle=biome.glow+'88';ctx.lineWidth=3*devicePixelRatio;ctx.beginPath();ctx.ellipse(px,py,pr*1.55,pr*.38,-.25,0,Math.PI*2);ctx.stroke();ctx.restore();
+// distant asteroid belt, slow drift
+for(let i=0;i<28;i++){let x=(i*151.7+t*.025*devicePixelRatio)%W,y=H*.43+(i%7)*H*.045;ctx.globalAlpha=.18+(i%4)*.08;ctx.fillStyle='#8291b5';ctx.beginPath();ctx.arc(x,y,(2+i%5)*devicePixelRatio,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
+// rare shooting star
+if(Math.floor(t/2400)%9===0){let sx=(t*.18)%W,sy=(t*.07)%H;ctx.strokeStyle='#b5f8ff';ctx.lineWidth=2*devicePixelRatio;ctx.globalAlpha=.65;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx-45*devicePixelRatio,sy-25*devicePixelRatio);ctx.stroke();ctx.globalAlpha=1;}
+}
 function rand(a,b){return a+Math.random()*(b-a)}
 function spawnBoss(){boss={x:W/2,y:100*devicePixelRatio,r:48*devicePixelRatio,hp:level*40,max:level*40,dir:1};rocks=[];bossShot=0;}
-function frame(t){let dt=Math.min((t-last)/16||1,2);last=t;ctx.clearRect(0,0,W,H);ctx.fillStyle='#050611';ctx.fillRect(0,0,W,H);for(let i=0;i<80;i++){let x=(i*97%W),y=(i*53+t*.04)%H;ctx.fillStyle='#7893b8';ctx.fillRect(x,y,2*devicePixelRatio,2*devicePixelRatio);}
+function frame(t){let dt=Math.min((t-last)/16||1,2);last=t;ctx.clearRect(0,0,W,H);drawWorld(t);
 if(playing){player.x+=(keys.right?1:0)*7*ships[shipIndex].speed*devicePixelRatio*dt;player.x-=(keys.left?1:0)*7*ships[shipIndex].speed*devicePixelRatio*dt;player.x=Math.max(25*devicePixelRatio,Math.min(W-25*devicePixelRatio,player.x));if(keys.fire&&Math.random()<.48)bullets.push({x:player.x,y:player.y-25*devicePixelRatio,damage:weaponDamage});
 spawn+=dt;if(!boss&&spawn>Math.max(12,35-level*2)){spawn=0;rocks.push({x:rand(20,W-20),y:-30,r:rand(12,26)*devicePixelRatio,v:rand(2,3+level*.45)*devicePixelRatio,hp:1});if(Math.random()<.3)crystals.push({x:rand(20,W-20),y:-20,v:2.5*devicePixelRatio});}
 if(!boss&&level%5===0&&bossClearedLevel!==level&&score>=(level*180)){spawnBoss();}if(!boss&&score>=level*500&&level%5!==0)level++;
