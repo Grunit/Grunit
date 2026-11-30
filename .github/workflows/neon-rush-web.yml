@@ -1,0 +1,32 @@
+name: Deploy NEON RUSH Web
+on:
+  push:
+    branches: [neon-rush-web]
+    paths:
+      - 'neon-rush-web/**'
+      - 'neon-rush/app/src/main/assets/index.html'
+      - '.github/workflows/neon-rush-web.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble web app folder
+        run: cp neon-rush/app/src/main/assets/index.html neon-rush-web/game.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: neon-rush-web
+      - id: deployment
+        uses: actions/deploy-pages@v4
