@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>NEON RUSH</title>
+<style>
+*{box-sizing:border-box;touch-action:none}body{margin:0;background:#050611;color:#e8faff;font-family:system-ui;overflow:hidden}canvas{width:100vw;height:100vh;display:block}
+#hud{position:fixed;top:12px;left:0;right:0;display:flex;justify-content:space-around;font-weight:800;text-shadow:0 0 12px #00eaff;pointer-events:none}
+#overlay{position:fixed;inset:0;background:#050611bb;display:flex;align-items:center;justify-content:center;text-align:center}
+.panel{padding:28px;border:1px solid #00eaff66;border-radius:22px;background:#0c1027ee;box-shadow:0 0 30px #00d9ff33;max-width:90%}h1{color:#63efff;letter-spacing:4px;margin:0 0 8px}button{background:linear-gradient(135deg,#00d9ff,#784bff);border:0;border-radius:14px;color:white;font-weight:900;font-size:18px;padding:15px 28px;margin-top:16px}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}#controls button{pointer-events:auto;width:74px;height:66px;margin:0;padding:0;background:#101b3aaa;border:1px solid #54edff99;font-size:26px}
+</style>
+<body><canvas id="game"></canvas><div id="hud"><span id="score">SCORE 0</span><span id="lives">❤❤❤</span><span id="crystals">◆ 0</span></div>
+<div id="controls"><button id="left">◀</button><button id="fire">✦</button><button id="right">▶</button></div>
+<div id="overlay"><div class="panel"><h1>NEON RUSH</h1><div>Уклоняйся · Стреляй · Собирай кристаллы</div><div id="best">Рекорд: 0</div><button id="start">СТАРТ</button></div></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');let W,H,player,bullets,rocks,crystals,score,lives,best=+localStorage.neonBest||0,playing=false,keys={},last=0,spawn=0,crystalCount=0;
+const overlay=document.getElementById('overlay');document.getElementById('best').textContent='Рекорд: '+best;
+function resize(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio;}addEventListener('resize',resize);resize();
+function reset(){player={x:W/2,y:H*.82,r:20*devicePixelRatio};bullets=[];rocks=[];crystals=[];score=0;lives=3;crystalCount=0;spawn=0;playing=true;overlay.style.display='none';}
+function drawShip(){ctx.save();ctx.translate(player.x,player.y);ctx.shadowBlur=24;ctx.shadowColor='#00efff';ctx.fillStyle='#55f4ff';ctx.beginPath();ctx.moveTo(0,-24*devicePixelRatio);ctx.lineTo(18*devicePixelRatio,22*devicePixelRatio);ctx.lineTo(0,13*devicePixelRatio);ctx.lineTo(-18*devicePixelRatio,22*devicePixelRatio);ctx.closePath();ctx.fill();ctx.restore();}
+function rand(a,b){return a+Math.random()*(b-a)}
+function frame(t){let dt=Math.min((t-last)/16||1,2);last=t;ctx.clearRect(0,0,W,H);ctx.fillStyle='#050611';ctx.fillRect(0,0,W,H);
+for(let i=0;i<80;i++){let x=(i*97%W),y=(i*53+t*.04)%H;ctx.fillStyle='#7893b8';ctx.fillRect(x,y,2*devicePixelRatio,2*devicePixelRatio);}
+if(playing){player.x+=(keys.right?1:0)*7*devicePixelRatio*dt;player.x-=(keys.left?1:0)*7*devicePixelRatio*dt;player.x=Math.max(25*devicePixelRatio,Math.min(W-25*devicePixelRatio,player.x));
+if(keys.fire&&Math.random()<.45)bullets.push({x:player.x,y:player.y-25*devicePixelRatio});
+spawn+=dt;if(spawn>Math.max(14,42-score/120)){spawn=0;rocks.push({x:rand(20,W-20),y:-30,r:rand(12,26)*devicePixelRatio,v:rand(2,4+score/600)*devicePixelRatio});if(Math.random()<.23)crystals.push({x:rand(20,W-20),y:-20,v:2.5*devicePixelRatio});}
+bullets.forEach(b=>b.y-=12*devicePixelRatio*dt);rocks.forEach(r=>r.y+=r.v*dt);crystals.forEach(d=>d.y+=d.v*dt);
+for(let b of bullets)for(let r of rocks)if(!r.dead&&Math.hypot(b.x-r.x,b.y-r.y)<r.r){r.dead=true;b.dead=true;score+=10;}
+for(let r of rocks)if(!r.dead&&Math.hypot(player.x-r.x,player.y-r.y)<r.r+player.r*.5){r.dead=true;lives--;if(lives<=0)end();}
+for(let d of crystals)if(!d.dead&&Math.hypot(player.x-d.x,player.y-d.y)<32*devicePixelRatio){d.dead=true;score+=50;crystalCount++;}
+bullets=bullets.filter(b=>!b.dead&&b.y>0);rocks=rocks.filter(r=>!r.dead&&r.y<H+50);crystals=crystals.filter(d=>!d.dead&&d.y<H+30);score+=.04*dt;
+drawShip();ctx.shadowBlur=15;ctx.shadowColor='#ff4be5';ctx.fillStyle='#ff4be5';rocks.forEach(r=>{ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,Math.PI*2);ctx.fill();});
+ctx.shadowColor='#45faff';ctx.fillStyle='#45faff';bullets.forEach(b=>ctx.fillRect(b.x-2*devicePixelRatio,b.y,4*devicePixelRatio,15*devicePixelRatio));
+ctx.fillStyle='#ffe66d';crystals.forEach(d=>{ctx.save();ctx.translate(d.x,d.y);ctx.rotate(Math.PI/4);ctx.fillRect(-7*devicePixelRatio,-7*devicePixelRatio,14*devicePixelRatio,14*devicePixelRatio);ctx.restore();});
+document.getElementById('score').textContent='SCORE '+Math.floor(score);document.getElementById('lives').textContent='❤'.repeat(lives);document.getElementById('crystals').textContent='◆ '+crystalCount;
+}else{drawShip();}
+requestAnimationFrame(frame);}
+function end(){playing=false;best=Math.max(best,Math.floor(score));localStorage.neonBest=best;overlay.style.display='flex';document.querySelector('.panel').innerHTML='<h1>GAME OVER</h1><div>Счёт: '+Math.floor(score)+' · Кристаллы: '+crystalCount+'</div><div>Рекорд: '+best+'</div><button id="start">ЕЩЁ РАЗ</button>';document.getElementById('start').onclick=reset;}
+document.getElementById('start').onclick=reset;
+function bind(id,key){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;el.setPointerCapture?.(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false));}
+bind('left','left');bind('right','right');bind('fire','fire');addEventListener('keydown',e=>{keys.left=e.key==='ArrowLeft'||e.key.toLowerCase()==='a';keys.right=e.key==='ArrowRight'||e.key.toLowerCase()==='d';keys.fire=e.key===' '||e.key==='ArrowUp';});addEventListener('keyup',e=>{keys.left=keys.right=keys.fire=false;});
+requestAnimationFrame(frame);
+</script></body></html>
