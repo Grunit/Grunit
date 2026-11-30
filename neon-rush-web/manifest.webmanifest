@@ -1,0 +1,12 @@
+{
+  "name": "NEON RUSH — Космическая аркада",
+  "short_name": "NEON RUSH",
+  "description": "Космическая аркада с боссами, кораблями и улучшениями.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050611",
+  "theme_color": "#050611",
+  "icons": [{"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
