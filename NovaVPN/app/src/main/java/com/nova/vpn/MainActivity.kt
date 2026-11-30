@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                                     Text(if (running) "STOP TEST TUNNEL" else "START LOCAL TEST")
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Text("Local test only: private subnet routing. This does not hide your public IP or tunnel internet traffic.", color = Color(0xFFB9C7D6, style = androidx.compose.ui.text.TextStyle()), style = MaterialTheme.typography.bodySmall)
+                                Text("Local test only: private subnet routing. This does not hide your public IP or tunnel internet traffic.", color = Color(0xFFB9C7D6), style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(16.dp))
                                 Box {
                                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(server); Spacer(Modifier.weight(1f)); Text("⌄") }
