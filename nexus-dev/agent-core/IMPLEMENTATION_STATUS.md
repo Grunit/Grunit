@@ -28,3 +28,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `learning-progress.js`: injected-storage tracker for candidate/started/practiced/verified statuses, exercise IDs, evidence notes, JSON export/import.
 - Added `learning-progress.test.js` and schema/verification rules. Tests have not been executed in this environment.
 - Added `skills/security-practice/SKILL.md` covering trust boundaries, injection, path traversal, secret hygiene, approvals, and bounded tool use.
+
+
+## Capability safety gate
+- Added `agent-capabilities.js` as an authorization decision helper: known capability allowlist, exact scope grant, explicit approval checks for write/edit/delete/terminal/network/dependency install.
+- Added tests and `CAPABILITY_POLICY.md`. This is not a sandbox or executor; host enforcement is still required. Tests have not been executed.
