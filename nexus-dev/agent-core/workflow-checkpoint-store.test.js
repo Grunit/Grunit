@@ -41,3 +41,18 @@ test("rejects invalid timestamps, empty profile, and timestamp regression",()=>{
  assert.throws(()=>store.save({...sample,profile:""}),/Invalid workflow checkpoint/);
  store.save(sample);assert.throws(()=>store.save({...sample,updatedAt:0}),/timestamp cannot regress/);
 });
+
+
+test("resumable returns only nonterminal checkpoints newest first",()=>{
+ const store=createWorkflowCheckpointStore(memory());
+ store.save({...sample,id:"flow-old",updatedAt:1});
+ store.save({...sample,id:"flow-new",updatedAt:3});
+ store.save({...sample,id:"flow-terminal",phase:"denied",updatedAt:2});
+ assert.deepEqual(store.resumable().map(x=>x.id),["flow-new","flow-old"]);
+});
+test("resumable includes checkpoints that are currently creating or created",()=>{
+ const store=createWorkflowCheckpointStore(memory());store.save(sample);
+ store.save({...sample,phase:"creating",updatedAt:2});
+ store.save({...sample,phase:"created",updatedAt:3});
+ assert.deepEqual(store.resumable().map(x=>x.phase),["created"]);
+});
