@@ -6,6 +6,7 @@ const TEMPLATES=Object.freeze([
 function safeName(value){const name=String(value||"").trim();if(!name||name.length>MAX_NAME||/[<>\u0000-\u001f]/.test(name))throw new TypeError("Invalid project name");return name;}
 function safePackage(value){const p=String(value||"").trim();if(p.length>180||!/^(?:[a-z][a-z0-9_]*)(?:\.[a-z][a-z0-9_]*){1,8}$/.test(p))throw new TypeError("Invalid Java package identifier");return p;}
 function xml(value){return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
+function kotlinText(value){return value.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\$/g,"\\$");}
 function html(value){return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
 function file(path,content){return {operation:"create",path,content,expectedContent:null};}
 function android(name,pkg){
@@ -38,7 +39,7 @@ function android(name,pkg){
  file("app/src/main/java/"+pkgPath+"/MainActivity.kt",[
  "package "+pkg,"","import android.app.Activity","import android.os.Bundle","import android.view.Gravity","import android.widget.TextView","","class MainActivity : Activity() {",
  "    override fun onCreate(savedInstanceState: Bundle?) {","        super.onCreate(savedInstanceState)","        val title = TextView(this).apply {",
- '            text = "'+name.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"',"            textSize = 24f","            gravity = Gravity.CENTER","            contentDescription = text","        }",
+ '            text = "'+kotlinText(name)+'"',"            textSize = 24f","            gravity = Gravity.CENTER","            contentDescription = text","        }",
  "        setContentView(title)","    }","}"
  ].join("\n")+"\n"),
  file("README.md",[
