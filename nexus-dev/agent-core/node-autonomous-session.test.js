@@ -227,3 +227,36 @@ test("database schema generation does not write without approval",async()=>{
   assert.deepEqual(await fs.readdir(root),[]);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("API layer creation is approval-gated and writes contract plus service",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-api-approved-"));
+ try{
+  let request;
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"{}",networkEnabled:false},
+   approval:async value=>{request=value;return true;}
+  });
+  const result=await session.createApiLayer({resourceName:"tasks",fields:[{name:"title",type:"string",required:true}]});
+  assert.equal(result.status,"applied");
+  assert.equal(result.networkAllowed,false);
+  assert.equal(request.kind,"api_layer");
+  const contract=JSON.parse(await fs.readFile(path.join(root,"api","tasks-contract.json"),"utf8"));
+  const service=await fs.readFile(path.join(root,"api","tasks-service.js"),"utf8");
+  assert.equal(contract.resource,"tasks");
+  assert.match(service,/transport.request/);
+  assert.doesNotMatch(service,/\bfetch\s*\(/);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test("API layer creation does not write when approval is denied",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-api-denied-"));
+ try{
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"{}",networkEnabled:false},
+   approval:async()=>false
+  });
+  const result=await session.createApiLayer({resourceName:"tasks",fields:[{name:"id",type:"integer"}]});
+  assert.equal(result.status,"denied");
+  assert.equal(result.networkAllowed,false);
+  assert.deepEqual(await fs.readdir(root),[]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
