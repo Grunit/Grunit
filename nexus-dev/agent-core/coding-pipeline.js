@@ -12,7 +12,12 @@ export async function runCodingPipeline(handlers, task, options={}){
  const analyzed=await handlers.analyze(text);log("analyze","completed");state="analyzed";
  const plan=await handlers.plan(text,analyzed);if(!plan||!Array.isArray(plan.steps)||plan.steps.length>30)throw new Error("invalid plan");log("plan","completed",{steps:plan.steps.length});state="planned";
  const proposal=await handlers.propose(text,plan,analyzed);if(!Array.isArray(proposal.operations)||proposal.operations.length>25)throw new Error("invalid proposal");log("propose","completed",{operations:proposal.operations.length});state="proposed";
- if(options.approved!==true){log("apply","awaiting_approval");return {state:"awaiting_approval",trace,plan,proposal};}
+ let approved=options.approved===true;
+ if(!approved&&typeof options.approveProposal==="function"){
+  approved=await options.approveProposal({task:text,plan,proposal})===true;
+  log("approval",approved?"granted":"denied");
+ }
+ if(!approved){log("apply","awaiting_approval");return {state:typeof options.approveProposal==="function"?"approval_denied":"awaiting_approval",trace,plan,proposal};}
  const applied=await handlers.apply(proposal.operations);log("apply","completed");state="applied";
  const testResult=await handlers.test(plan,applied);log("test",testResult&&testResult.status||"returned");state="tested";
  let review=await handlers.review(text,plan,proposal,applied,testResult);log("review",review&&review.accepted?"accepted":"needs_changes");state="reviewed";
