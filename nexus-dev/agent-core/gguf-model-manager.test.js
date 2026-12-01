@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { assessModel, createModelCatalog, transitionModelStatus } from "./gguf-model-manager.js";
+const model={id:"tiny-gguf",sizeBytes:1000,minRamBytes:1500,status:"available"};
+const assessment=assessModel(model,{availableRamBytes:2000,freeStorageBytes:5000});
+assert.equal(assessment.compatible,true);
+assert.equal(assessModel(model,{availableRamBytes:1000,freeStorageBytes:5000}).compatible,false);
+const catalog=createModelCatalog([model]);
+assert.equal(transitionModelStatus(catalog,"tiny-gguf","downloading")[0].status,"downloading");
+assert.throws(()=>createModelCatalog([{...model,id:"bad/id"}]),/Invalid/);
+assert.throws(()=>transitionModelStatus(catalog,"missing","installed"),/Unknown/);
+console.log("GGUF model manager tests passed");
