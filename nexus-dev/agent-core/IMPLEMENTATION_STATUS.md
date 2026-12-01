@@ -130,3 +130,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Rollback distinguishes complete recovery (`patch_failed_rolled_back`) from recovery with errors (`patch_failed_rollback_incomplete`); error details include failed rollback paths and attempted operations.
 - Added tests for a mid-batch mutation failure and for rollback failure reporting. Source/test edits are committed; tests have not been executed.
 - This is best-effort recovery, not an atomic filesystem transaction. Crash recovery, sandboxing, and host adapter enforcement remain external.
+
+## Proposal approval integration (2026-12-01)
+- `coding-pipeline.js` supports an injected `approveProposal` callback; exact `true` is required to proceed to apply. Denial returns `approval_denied`, absent approval remains `awaiting_approval`.
+- `core-facade.js` now connects the pipeline gate to the host approval adapter and routes approved operations through a non-reprompting internal apply path. The public direct-apply method still requests approval.
+- Regression tests added for callback approval and denial. Test execution remains unavailable; adapters are not connected to a real host UI/runtime.
