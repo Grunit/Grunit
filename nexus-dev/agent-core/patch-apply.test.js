@@ -59,14 +59,14 @@ test("rechecks target content before mutation and preserves concurrent drift",as
 test("journals snapshots before writes and marks successful operations applied",async()=>{
  const files={};const storage={data:null,getItem(){return this.data;},setItem(k,v){this.data=v;}};
  const {createRecoveryJournal}=await import("./recovery-journal.js");const journal=createRecoveryJournal(storage);
- const adapter={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c,remove:async p=>delete files[p];
+ const adapter={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c,remove:async p=>delete files[p]};
  await applyFileOperations(adapter,[{type:"create",path:"new.txt",content:"new"}],true,{journal,taskId:"task-1"});
  const rows=journal.list();assert.equal(rows.length,1);assert.equal(rows[0].status,"applied");assert.equal(rows[0].original,null);assert.equal(rows[0].proposed,"new");assert.equal(rows[0].taskId,"task-1");
 });
 test("journals attempted operation and marks it rolled back after write failure",async()=>{
  const files={"a.txt":"old"};const storage={data:null,getItem(){return this.data;},setItem(k,v){this.data=v;}};
  const {createRecoveryJournal}=await import("./recovery-journal.js");const journal=createRecoveryJournal(storage);
- const adapter={read:async p=>files[p]??null,write:async(p,c)=>{if(c==="new")throw new Error("write failure");files[p]=c;},remove:async p=>delete files[p];
+ const adapter={read:async p=>files[p]??null,write:async(p,c)=>{if(c==="new")throw new Error("write failure");files[p]=c;},remove:async p=>delete files[p]};
  await assert.rejects(applyFileOperations(adapter,[{type:"update",path:"a.txt",expectedContent:"old",content:"new"}],true,{journal}),/patch_failed_rolled_back/);
  assert.equal(journal.list()[0].status,"rolled_back");assert.equal(files["a.txt"],"old");
 });
