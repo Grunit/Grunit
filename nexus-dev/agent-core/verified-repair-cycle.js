@@ -1,7 +1,8 @@
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
 import {analyzeDependencyImpact} from "./dependency-impact-analyzer.js";
-import {evaluateRegressionRisk} from "./regression-guard.js";\nimport {selectAdaptiveTests} from "./test-selection-engine.js";
+import {evaluateRegressionRisk} from "./regression-guard.js";
+import {selectAdaptiveTests} from "./test-selection-engine.js";
 const MAX_ATTEMPTS=2,MAX_LOG=12000,MAX_ERRORS=10;
 function bounded(value){return String(value??"").replace(/[\u0000-\u001F]/g," ").slice(0,MAX_LOG);}
 function safeVerification(result){
