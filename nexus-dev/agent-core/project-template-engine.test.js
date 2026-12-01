@@ -13,8 +13,8 @@ test("creates a safe Android Kotlin project proposal",()=>{
  assert.match(p.files.find(x=>x.path==="app/build.gradle.kts").content,/jvmTarget = "17"/);
 });
 test("creates dependency-free accessible web starter",()=>{
- const p=createProjectTemplate({templateId:"web-vanilla",projectName:"Demo <App>"});
- assert.ok(p.files.some(x=>x.path==="index.html"&&x.content.includes("Demo &lt;App&gt;")));
+ const p=createProjectTemplate({templateId:"web-vanilla",projectName:"Demo & App"});
+ assert.ok(p.files.some(x=>x.path==="index.html"&&x.content.includes("Demo &amp; App")));
  assert.ok(p.files.some(x=>x.path==="app.js"));
  assert.match(p.files.find(x=>x.path==="index.html").content,/aria-live="polite"/);
 });
