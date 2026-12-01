@@ -32,8 +32,8 @@ export function createNexusCore(adapters = {}) {
   const changedPaths=changedPathsFrom(applied);
   const context=await inspectWorkspace({changedPaths});
   const impact=context.projectIntelligence.dependencyImpact;
-  const catalog=typeof adapters.testCatalog==="function"?await adapters.testCatalog(context):testCatalogFrom(context);
-  const selection=selectAdaptiveTests({changedFiles:changedPaths,affectedFiles:impact.affectedFiles,suggestedTests:impact.suggestedTests,testCatalog:Array.isArray(catalog)?catalog:[],regressionRisk:adapters.regressionRisk||{}});
+  const catalogValue=typeof adapters.testCatalog==="function"?await adapters.testCatalog(context):Array.isArray(adapters.testCatalog)?adapters.testCatalog:testCatalogFrom(context);
+  const selection=selectAdaptiveTests({changedFiles:changedPaths,affectedFiles:impact.affectedFiles,suggestedTests:impact.suggestedTests,testCatalog:Array.isArray(catalogValue)?catalogValue.slice(0,500):[],regressionRisk:adapters.regressionRisk||{}});
   const verification={changedPaths,impact,selection,sourceScan:context.sourceScan,advisoryOnly:true};
   return adapters.runTests({...plan,verification},applied);
  };

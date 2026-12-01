@@ -11,6 +11,7 @@ test("reads bounded source files and returns dependency-aware planning context",
  assert.ok(result.planningGuidance.startWith.some(x=>x.path==="src/main.js"));
  assert.ok(result.projectIntelligence.dependencyImpact.suggestedTests.includes("src/core.test.js"));
  assert.equal(result.executionEnabled,false);
+ assert.ok(result.contextCharacters<=24000);
  assert.ok(reads.length<=MAX_SOURCE_FILES);
 });
 test("ignores oversized and unreadable source files without aborting scan",async()=>{
@@ -29,4 +30,11 @@ test("enforces total source budget and records bounded scan",async()=>{
  const result=await inspectWorkspaceIntelligence({list:async()=>listing,read:async()=> "x".repeat(25000)});
  assert.ok(result.sourceScan.characters<=MAX_TOTAL_CHARS);
  assert.ok(result.sourceScan.readFiles<=MAX_SOURCE_FILES);
+});
+
+test("filters unsafe and generated paths before reading",async()=>{
+ const reads=[];
+ const result=await inspectWorkspaceIntelligence({list:async()=>["../outside.js","C:/secret.js","src\\\\hidden.js","node_modules/pkg/index.js","src/safe.js","src/safe.js"],read:async p=>{reads.push(p);return "export default 1;";}});
+ assert.deepEqual(reads,["src/safe.js"]);
+ assert.deepEqual(result.files.map(x=>x.path),["src/safe.js"]);
 });
