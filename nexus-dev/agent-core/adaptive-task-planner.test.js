@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {planTasks} from "./adaptive-task-planner.js";
+import test from "node:test";import assert from "node:assert/strict";import {planTasks,replanWithDetours} from "./adaptive-task-planner.js";
 test("prioritizes ready tasks and returns bounded plan",()=>{const r=planTasks({tasks:[{id:"a",title:"A",priority:30},{id:"b",title:"B",priority:90,risk:"low"},{id:"c",title:"C",dependencies:["a"],priority:100}]});assert.equal(r.tasks[0].id,"b");assert.equal(r.metrics.ready,2);});
 test("respects dependencies and completed tasks",()=>{const r=planTasks({tasks:[{id:"a",dependencies:["b"]},{id:"b"}],completed:["b"]});assert.equal(r.tasks[0].id,"a");});
 test("reports missing dependencies and unresolved cycles",()=>{const r=planTasks({tasks:[{id:"a",dependencies:["unknown"]},{id:"b",dependencies:["c"]},{id:"c",dependencies:["b"]}]});assert.equal(r.metrics.blocked,1);assert.equal(r.metrics.cyclesOrUnresolved,2);assert.equal(r.metrics.missingDependencies,1);});
@@ -6,3 +6,6 @@ test("bounds output and rejects oversized catalog",()=>{const tasks=Array.from({
 test("filters unsafe file paths",()=>{const r=planTasks({tasks:[{id:"safe",files:["src/a.js","../bad","/absolute"]}]});assert.deepEqual(r.tasks[0].files,["src/a.js"]);});
 
 test("reports dependency cycle groups distinctly",()=>{const r=planTasks({tasks:[{id:"a",dependencies:["b"]},{id:"b",dependencies:["a"]},{id:"c",dependencies:["d"]},{id:"d",dependencies:["c"]}]});assert.deepEqual(r.cycleGroups,[["a","b"],["c","d"]]);assert.equal(r.metrics.cycleGroups,2);assert.ok(r.warnings.some(x=>x.includes("Dependency cycles")));});
+
+test("bounded detours replan tasks while filtering invalid dependencies",()=>{const r=replanWithDetours({tasks:[{id:"base"}],completed:["base"],detours:[{id:"detour1",title:"Fix blocker",dependencies:["base"]},{id:"detour2",title:"Other detour",dependencies:["../base"]},{id:"base",title:"Duplicate"}],maxDetours:2});assert.equal(r.detoursAdded,2);assert.ok(r.tasks.some(x=>x.id==="detour1"));assert.equal(r.tasks.find(x=>x.id==="detour2").dependencies.length,0);});
+test("detour bounds",()=>{assert.equal(replanWithDetours({tasks:[],detours:[{id:"a",title:"A"},{id:"b",title:"B"},{id:"c",title:"C"}],maxDetours:99}).detoursAdded,3);assert.throws(()=>replanWithDetours({tasks:[],detours:Array(11).fill({id:"a",title:"A"})}),RangeError);});
