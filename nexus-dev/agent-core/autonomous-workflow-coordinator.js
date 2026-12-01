@@ -29,6 +29,12 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
  }
  function analyzeProject(options={}){latestProjectIntelligence=analyzeProjectIntelligence(options);return latestProjectIntelligence;}
  function suggestWork(options={}){return suggestProjectTasks(options.projectIntelligence||latestProjectIntelligence,options);}
+ function planSuggestedWork(options={}){
+  const discovery=suggestWork(options);
+  const catalog=discovery.tasks.map(t=>({...t,risk:t.priority>=90?"high":t.priority>=70?"medium":"low",estimatedMinutes:t.category==="diagnostic"?45:30}));
+  const planned=plan(catalog,{maxTasks:options.maxTasks||100});
+  return {...planned,discovery:{metrics:discovery.metrics,generatedTasks:discovery.tasks.length},executionEnabled:false,advisoryOnly:true};
+ }
  function selectWork(options={}){return selectNextWork({...options,projectIntelligence:options.projectIntelligence||latestProjectIntelligence});}
  async function recordProjectOutcome(input={}){return projectLearning.recordOutcome(input);}
  async function recommendProjectStrategies(options={}){return projectLearning.recommendations(options);}
@@ -40,5 +46,5 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
  }
  async function recommendRepair(query,options={}){return learning.rank(clean(query,400),options);}
  async function report(){return {queue:queue.list(),learning:await learning.stats(),projectLearning:await projectLearning.stats(),safety:{planningAdvisory:true,executionEnabled:false,approvalRequiredForWrites:true}};}
- return Object.freeze({plan,replanBlocked,analyzeProject,suggestWork,selectWork,recordProjectOutcome,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
+ return Object.freeze({plan,replanBlocked,analyzeProject,suggestWork,planSuggestedWork,selectWork,recordProjectOutcome,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
 }
