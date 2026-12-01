@@ -18,13 +18,14 @@ export function validateCommand(spec, limits = DEFAULT_LIMITS) {
 
 export function createCommandRunner({ hostRun, approval, limits = DEFAULT_LIMITS } = {}) {
   if (typeof hostRun !== "function" || typeof approval !== "function") throw new TypeError("Host runner and approval required");
+  const effectiveLimits = Object.freeze({...DEFAULT_LIMITS,...limits});
   return async spec => {
-    const command = validateCommand(spec, limits);
+    const command = validateCommand(spec, effectiveLimits);
     if (!await approval(command)) return Object.freeze({ status: "denied" });
     // Host must enforce OS sandboxing, timeout, cwd containment and output caps.
-    const result = await hostRun(command, { outputBytes: limits.outputBytes });
+    const result = await hostRun(command, { outputBytes: effectiveLimits.outputBytes });
     if (!result || !Number.isInteger(result.exitCode)) throw new Error("Malformed host result");
     return Object.freeze({ status: result.exitCode === 0 ? "passed" : "failed", exitCode: result.exitCode,
-      stdout: String(result.stdout || "").slice(0, limits.outputBytes), stderr: String(result.stderr || "").slice(0, limits.outputBytes) });
+      stdout: String(result.stdout || "").slice(0, effectiveLimits.outputBytes), stderr: String(result.stderr || "").slice(0, effectiveLimits.outputBytes) });
   };
 }
