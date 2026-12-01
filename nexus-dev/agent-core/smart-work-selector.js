@@ -3,7 +3,7 @@ const MAX_TASKS=200,MAX_FILES=100,MAX_OUTPUT=20;
 const clean=(v,n=500)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
 function safePath(p){return typeof p==="string"&&p.length<=300&&!p.startsWith("/")&&!p.includes("\\")&&!/^[a-z]:/i.test(p)&&!p.split("/").some(x=>!x||x==="..");}
 function classify(t){const s=(t.title+" "+t.description).toLowerCase();if(/crash|security|vulner|broken|fail|bug|error|regression/.test(s))return "repair";if(/test|verify|validation|coverage/.test(s))return "verification";if(/document|readme|comment/.test(s))return "documentation";if(/refactor|architecture|dependency/.test(s))return "architecture";return "feature";}
-const weights={repair:1.25,verification:1.1,architecture:1,feature:0.95,documentation:0.7};
+const weights={repair:1.4,verification:1.1,architecture:1,feature:0.95,documentation:0.7};
 export function selectNextWork({tasks=[],completed=[],projectIntelligence=null,maxTasks=MAX_OUTPUT}={}){
  if(!Array.isArray(tasks)||tasks.length>MAX_TASKS)throw new RangeError("Task catalog limit exceeded");
  const intelligence=projectIntelligence&&typeof projectIntelligence==="object"?projectIntelligence:null;
