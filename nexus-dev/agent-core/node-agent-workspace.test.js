@@ -15,3 +15,36 @@ test("persists recovery journal snapshots in workspace-private metadata",async()
   assert.equal(reopened.journal.list().length,2);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+test("rejects a symlinked recovery metadata directory",async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-link-"));
+ const outside=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-outside-"));
+ try{
+  await fs.symlink(outside,path.join(dir,".nexus"),"dir");
+  assert.throws(()=>createNodeAgentWorkspace(dir),/recovery_storage_directory_unsafe/);
+ }finally{await fs.rm(dir,{recursive:true,force:true});await fs.rm(outside,{recursive:true,force:true});}
+});
+test("rejects a symlinked journal file without reading its target",async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-file-link-"));
+ const outside=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-target-"));
+ try{
+  await fs.mkdir(path.join(dir,".nexus"));
+  const target=path.join(outside,"secret.json");
+  await fs.writeFile(target,'[{"private":"must-not-be-read"}]');
+  await fs.symlink(target,path.join(dir,".nexus","recovery-journal.json"));
+  assert.throws(()=>createNodeAgentWorkspace(dir),/recovery_storage_file_unsafe/);
+ }finally{await fs.rm(dir,{recursive:true,force:true});await fs.rm(outside,{recursive:true,force:true});}
+});
+test("uses exclusive unique temporary files and leaves a stale temp symlink untouched",async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-temp-link-"));
+ const outside=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-temp-target-"));
+ try{
+  const w=createNodeAgentWorkspace(dir);
+  const target=path.join(outside,"sentinel");
+  await fs.writeFile(target,"unchanged");
+  const stale=path.join(dir,".nexus","recovery-journal.json.tmp");
+  await fs.symlink(target,stale);
+  await w.write("src/a.js","safe",{approved:true});
+  assert.equal(await fs.readFile(target,"utf8"),"unchanged");
+  assert.equal((await fs.lstat(stale)).isSymbolicLink(),true);
+ }finally{await fs.rm(dir,{recursive:true,force:true});await fs.rm(outside,{recursive:true,force:true});}
+});
