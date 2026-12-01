@@ -7,5 +7,3 @@ function makeRequest(prompt,opts){opts=opts||{};return {prompt:cleanText(prompt,
 async function generate(runtime,prompt,opts){validateRuntime(runtime);const request=makeRequest(prompt,opts);const result=await runtime.generate(request);const text=typeof result==="string"?result:result&&result.text;if(typeof text!=="string")throw new Error("Runtime returned no text");cleanText(text,LIMITS.output,"Model output");return text;}
 const api={LIMITS,cleanText,validateRuntime,makeRequest,generate};if(typeof module!=="undefined"&&module.exports)module.exports=api;if(root)root.NexusModelRuntimeContract=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
-
-export default api;
