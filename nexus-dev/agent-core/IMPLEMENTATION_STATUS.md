@@ -283,3 +283,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `source-diagnostics.js`: bounded offline diagnostics for unresolved relative JS/TS imports, malformed package manifests, empty npm scripts, missing Gradle module build files, and Android exported-attribute requirements for target SDK 31+.
 - Added `source-diagnostics.test.js` with coverage for the above and input bounds; added `SOURCE_DIAGNOSTICS.md`.
 - Diagnostics are advisory and explicitly report false-positive/coverage limits. No compiler, Gradle, package manager, or test runner was executed in this environment.
+
+## Local-model repair planning (2026-12-01)
+- Added `repair-context.js`: bounded, redacted failure feedback containing failed steps, diagnostics, recurring error signatures, and a small set of historical verified patterns. Feedback is explicitly untrusted and grants no permissions.
+- `node-autonomous-session.js` now has a default local-model repair planner; a custom injected planner remains supported. Repair feedback is passed to the planner, recurring errors are recorded when available, and prior verified solutions can be retrieved as advisory context.
+- Added repair-context unit tests and autonomous-session integration tests.
+- Every repair still passes through the existing change quality gate and explicit approval; build/test verification remains a separate host operation. No model inference or test execution was performed in this environment.
