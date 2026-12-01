@@ -16,7 +16,7 @@ export function buildVerificationReport(results, options = {}) {
     const output = String(r.output || "").slice(0, MAX_OUTPUT);
     const exitCode = r.exitCode === null || r.exitCode === undefined ? null : Number(r.exitCode);
     if (exitCode !== null && !Number.isInteger(exitCode)) throw new TypeError("exitCode must be an integer or null");
-    if (status === "passed" && exitCode !== 0) throw new TypeError("Passed results require exit code 0");
+    if (status === "passed" && exitCode !== 0) throw new TypeError("Passed results require an exit code 0");
     if (status === "failed" && exitCode === 0) throw new TypeError("Failed results cannot have exit code 0");
     if ((status === "passed" || status === "failed") && exitCode === null) throw new TypeError("Executed results require an exit code");
     return { id: String(r.id || "test-" + (index + 1)).slice(0, 100), command: String(r.command || "").slice(0, 500), status, exitCode, output, verifiedByHost: status === "passed" || status === "failed" };
