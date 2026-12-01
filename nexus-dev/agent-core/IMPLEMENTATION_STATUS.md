@@ -248,3 +248,12 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Integrated the proposer with `createSafeStepExecutor` as the default executor in `node-autonomous-session.js`; callers may still inject a custom step executor.
 - Denied or empty file proposals now fail the scheduled step and cannot be reported as completed. The same checked execution path is used during bounded repair.
 - Added tests and updated session documentation. Tests have not been run in this environment. The bridge requires a real offline runtime and OS-level sandboxing; no model inference or APK build was performed here.
+
+
+## Verified solution reuse (2026-12-01)
+- Added `verified-solution-library.js`: bounded injected-storage library with relevance search, project scoping, secret-pattern redaction, and provenance/evidence fields.
+- The library rejects records unless the host verification result explicitly reports `passed === true`, and requires explicit evidence plus a reusable pattern.
+- Integrated optional retrieval into `node-autonomous-session.js`; matching historical solutions are passed into planner context with an untrusted-data boundary.
+- `runAndVerify` can save a caller-supplied lesson only after the predefined host verifier passes. Storage errors are reported separately and do not falsify the verification result.
+- Added tests and documentation. Tests are authored but have not been executed; no real model inference or project build was run in this environment.
+- Storage encryption, durability, locking, and trust in the host-supplied verification result remain host responsibilities.
