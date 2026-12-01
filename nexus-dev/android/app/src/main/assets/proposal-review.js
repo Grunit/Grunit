@@ -2,19 +2,19 @@
 "use strict";
 const MAX_OPERATIONS=25,MAX_PATH=240,MAX_FILE_CHARS=20000,MAX_TOTAL_CHARS=120000;
 function safePath(path){
- if(typeof path!=="string"||!path||path.length>MAX_PATH||path.startsWith("/")||path.includes("\\")||/^[A-Za-z]:/.test(path)||/[\\u0000-\\u001f\\u007f]/.test(path))return false;
+ if(typeof path!=="string"||!path||path.length>MAX_PATH||path.startsWith("/")||path.includes("\\")||/^[A-Za-z]:/.test(path)||/[\u0000-\u001f\u007f]/.test(path))return false;
  const parts=path.split("/");
  if(parts.length>32||parts.some(p=>!p||p==="."||p===".."||p.startsWith(".")))return false;
- if(/(^|\\/)(?:\.env(?:\\..*)?|id_rsa|id_ed25519|credentials(?:\\.json)?|secrets?\\.json)$/i.test(path))return false;
+ if(/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|credentials(?:\.json)?|secrets?\.json)$/i.test(path))return false;
  return true;
 }
 function previewDiff(before,after){
- const a=String(before??"").split(/\\r?\\n/),b=String(after??"").split(/\\r?\\n/);
+ const a=String(before??"").split(/\r?\n/),b=String(after??"").split(/\r?\n/);
  let start=0;while(start<a.length&&start<b.length&&a[start]===b[start])start++;
  let endA=a.length,endB=b.length;while(endA>start&&endB>start&&a[endA-1]===b[endB-1]){endA--;endB--;}
  const removed=a.slice(start,endA),added=b.slice(start,endB);
  return {before:String(before??""),after:String(after??""),removedLines:removed.length,addedLines:added.length,
-  excerpt:[...removed.map(x=>"- "+x),...added.map(x=>"+ "+x)].slice(0,240).join("\\n")||"Изменений текста нет"};
+  excerpt:[...removed.map(x=>"- "+x),...added.map(x=>"+ "+x)].slice(0,240).join("\n")||"Изменений текста нет"};
 }
 /** Validates model-generated operations against the exact, read-only workspace snapshot. Never writes files. */
 function validateProposalReview(raw,snapshot){
