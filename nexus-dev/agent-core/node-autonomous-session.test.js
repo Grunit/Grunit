@@ -11,9 +11,9 @@ function makeSession({approval=async()=>true,repairPlanner}={}){
   commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}
  });
 }
-test("session requires injected runtime and step executor",()=>{
+test("session requires an offline runtime and supplies a safe default executor",()=>{
  assert.throws(()=>createNodeAutonomousSession(".",{}),/local runtime/);
- assert.throws(()=>createNodeAutonomousSession(".",{runtime:{generate:async()=>"",networkEnabled:false}}),/stepExecutor/);
+ const session=createNodeAutonomousSession(".",{runtime:{generate:async()=>"",networkEnabled:false},approval:async()=>true});\n assert.equal(typeof session.executeStep,"function");
 });
 test("session exposes planning, execution, verification and repair",()=>{
  const session=makeSession();
