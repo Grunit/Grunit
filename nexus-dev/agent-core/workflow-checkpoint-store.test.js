@@ -37,3 +37,12 @@ test("checkpoint task and profile identity cannot be rewritten",()=>{
  assert.equal(store.get("flow-1").task,sample.task);
  assert.equal(store.get("flow-1").profile,sample.profile);
 });
+
+
+test("rejects invalid checkpoint timestamps and empty profile",()=>{
+ const store=createWorkflowCheckpointStore(memory());
+ assert.throws(()=>store.save({...sample,updatedAt:NaN}),/Invalid workflow checkpoint/);
+ assert.throws(()=>store.save({...sample,updatedAt:-1}),/Invalid workflow checkpoint/);
+ assert.throws(()=>store.save({...sample,updatedAt:"1"}),/Invalid workflow checkpoint/);
+ assert.throws(()=>store.save({...sample,profile:""}),/Invalid workflow checkpoint/);
+});
