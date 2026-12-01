@@ -264,3 +264,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Integrated optional error indexing into autonomous runs: failed step errors are recorded as diagnostics; diagnostic persistence failures are reported without hiding the original run failure.
 - Repeated errors are explicitly not treated as verified fixes and do not authorize retries or commands. Reuse remains gated by the verified-solution library.
 - Added unit and integration tests plus documentation. Tests remain unexecuted in this environment.
+
+
+## Static change quality gate (2026-12-01)
+- Added `change-quality-gate.js`: bounded deterministic checks for path traversal, protected credential/VCS paths, likely embedded secrets, disabled TLS verification, dynamic code execution, shell-capable process execution, unsafe HTML sinks, duplicate targets, oversized changes, deletion, debugger statements, and unfinished placeholders.
+- Critical and high-risk findings block before approval; medium/low findings are included in the approval review. Every accepted change still requires explicit approval.
+- Integrated the gate into `safe-step-executor.js` and added regression tests.
+- This is heuristic static screening only, not SAST, test coverage measurement, dependency audit, runtime verification, or a sandbox. Tests are authored but not executed here.
