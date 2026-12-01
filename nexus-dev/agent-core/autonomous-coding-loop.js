@@ -1,7 +1,7 @@
 // Deterministic orchestration state machine. Adapters (LLM, filesystem, tests) are injected elsewhere.
 const MAX_STEPS=40,MAX_ATTEMPTS=3,MAX_TEXT=4000;
 const text=(v,n=MAX_TEXT)=>String(v??"").slice(0,n);
-const allowed=new Set(["plan","scan","select","generate","review","apply","test","diagnose","repair","checkpoint","complete","paused","failed"]);
+const allowed=new Set(["created","plan","scan","select","generate","review","apply","test","diagnose","repair","checkpoint","complete","paused","failed"]);
 const transitions={
  created:["plan","paused"],plan:["scan","paused","failed"],scan:["select","paused","failed"],
  select:["generate","paused","failed"],generate:["review","paused","failed"],
