@@ -1,0 +1,6 @@
+/** Policy-only command builder. Does not spawn processes. */
+(function(root){ "use strict";
+const ALLOWED={node:["--test"],npm:["test","run","build","lint"],gradle:["test","assembleDebug","assembleRelease","lint"],python:["-m"],git:["status","diff","log"]};
+function validate(name,args,opts){opts=opts||{};const executable=String(name||"").trim();if(!Object.prototype.hasOwnProperty.call(ALLOWED,executable))throw new Error("Executable not allow-listed");const argv=Array.isArray(args)?args.map(String):[];if(argv.length>12)throw new Error("Argument count limit exceeded");if(argv.some(a=>/[;&|\x60$<>\n\r]/.test(a)))throw new Error("Unsafe argument rejected");const first=argv[0]||"";if(!ALLOWED[executable].includes(first))throw new Error("Command not allow-listed");if(opts.network===true&&opts.approved!==true)throw new Error("Network approval required");return {executable,args:argv,timeoutMs:Math.max(1000,Math.min(120000,Number(opts.timeoutMs)||30000)),maxOutputBytes:Math.max(1024,Math.min(1048576,Number(opts.maxOutputBytes)||200000)),networkAllowed:Boolean(opts.network&&opts.approved)};}
+const api={ALLOWED,validate};if(typeof module!=="undefined"&&module.exports)module.exports=api;if(root)root.NexusCommandPolicy=api;
+})(typeof globalThis!=="undefined"?globalThis:this);
