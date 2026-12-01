@@ -111,3 +111,11 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - This is a source-level fix; test execution remains unverified.
 
 - Runtime contract hardened: local inference adapter must explicitly declare `networkEnabled: false`; otherwise rejected. Request generation always disables network and bounds prompt/output/token parameters. Tests updated but not run.
+
+
+## Input-boundary audit (2026-12-01)
+- Reviewed coding pipeline, core facade, workspace manager, patch apply, agent session, session store, project map, command runner, patch validator and pipeline contract at source level.
+- Hardened project-map listing limits: invalid maxFiles values now fail closed; drive-absolute paths are rejected; byte estimates are capped/normalized.
+- Added regression tests for Windows drive path rejection, invalid maxFiles, and byte-size handling.
+- Found unresolved integration limitation: the facade currently requires commandHost even for proposal-only usage, and its runTask pipeline intentionally never applies changes (approved=false). Approval-bound execution needs an explicit workflow design and adapter integration tests.
+- No runtime/test execution was available; commits are source changes, not verified execution.
