@@ -10,14 +10,14 @@ export function evaluateProjectQuality({files=[],tests=[],diagnostics=[],coverag
  const testPaths=testList.filter(x=>x&&safePath(x.path)).map(x=>clean(x.path,400)),testSet=new Set(testPaths);
  const findings=[];
  for(const d of diag){findings.push({severity:["critical","high","medium","low"].includes(d.severity)?d.severity:"medium",category:"diagnostic",path:safePath(d.path)?clean(d.path,400):"",message:clean(d.message,500),source:"provided-diagnostic"});}
- const sourceFiles=normalized.filter(x=>/.(js|mjs|cjs|ts|tsx|jsx|java|kt|swift|py|go|rs)$/i.test(x.path));
+ const sourceFiles=normalized.filter(x=>/\\.(js|mjs|cjs|ts|tsx|jsx|java|kt|swift|py|go|rs)$/i.test(x.path));
  const testCandidates=sourceFiles.filter(x=>/test|spec/i.test(x.path)),testCount=testCandidates.length+testPaths.length;
  const untested=sourceFiles.filter(x=>!testSet.has(x.path)&&!testCandidates.some(t=>clean(t.path,400)===x.path));
  for(const x of untested.slice(0,20))findings.push({severity:"low",category:"test-mapping",path:clean(x.path,400),message:"No directly mapped test file detected (heuristic).",source:"inventory"});
  const duplicateNames=new Map();for(const x of normalized){const base=clean(x.path.split("/").pop(),200);duplicateNames.set(base,(duplicateNames.get(base)||0)+1);}
  for(const [name,n] of duplicateNames)if(n>1)findings.push({severity:"low",category:"duplicate-basename",path:"",message:"Multiple files share basename "+name,source:"inventory"});
  const diagWeight=diag.reduce((n,x)=>n+(x.severity==="critical"?18:x.severity==="high"?12:x.severity==="medium"?6:2),0);
- const testing=score(100-(sourceFiles.length?Math.min(65,untested.length/sourceFiles.length*65):0)+(coverage&&Number.isFinite(Number(coverage.percent))?0:0));
+ const coveragePercent=Number(coverage?.percent);\n const testing=score(100-(sourceFiles.length?Math.min(65,untested.length/sourceFiles.length*65):0)-(Number.isFinite(coveragePercent)?Math.min(35,Math.max(0,100-coveragePercent)*.35):0));
  const securityScore=score(100-(diag.filter(x=>x.category==="security"||x.severity==="critical").length*20)-Math.max(0,Number(security?.riskPenalty)||0));
  const architectureScore=score(100-Math.max(0,Number(architecture?.penalty)||0)-Math.min(10,Number(architecture?.bonus)||0));
  const maintainability=score(100-Math.min(60,diagWeight)-Math.min(20,findings.filter(x=>x.category==="duplicate-basename").length*4));
