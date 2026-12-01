@@ -356,7 +356,8 @@ test("natural-language project creation rejects ambiguous unsafe project names b
 test("full project orchestration inspects, plans, creates, and verifies through approval gates",async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-orchestrate-"));
  try{
-  let approvals=0,verified=0;
+  await fs.writeFile(path.join(root,"package.json"),JSON.stringify({name:"workflow-fixture",version:"1.0.0",scripts:{test:"node -e \\"process.exit(0)\\""}}));
+  let approvals=0;
   const session=createNodeAutonomousSession(root,{
    runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},
    approval:async()=>{approvals++;return true;},
@@ -365,7 +366,7 @@ test("full project orchestration inspects, plans, creates, and verifies through 
   const result=await session.orchestrateProject("Create an Android task planner",{profile:"node-test"});
   assert.equal(result.status,"completed");
   assert.equal(result.completed,true);
-  assert.equal(result.projectContext.inventory.fileCount,0);
+  assert.equal(result.projectContext.inventory.fileCount,1);
   assert.equal(result.planning.source,"local-model");
   assert.equal(result.creation.status,"applied");
   assert.equal(result.verification.passed,true);
