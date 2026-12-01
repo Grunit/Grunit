@@ -11,7 +11,7 @@ export function createNodeWorkspaceHost(root,{maxFiles=MAX_FILES}={}){
   const target=path.resolve(base,valid.path);if(!target.startsWith(base+path.sep))throw new Error("Path escape rejected");
   await ensureRoot();
   const parent=path.dirname(target);let realParent;
-  try{realParent=await fs.realpath(parent);}catch(e){if(!allowMissing||e.code!=="ENOENT")throw e;let ancestor=parent;while(true){try{realParent=await fs.realpath(ancestor);break;}catch(err){if(err.code!=="ENOENT")throw err;ancestor=path.dirname(ancestor);if(ancestor===base||ancestor===path.dirname(ancestor))throw err;}}}
+  try{realParent=await fs.realpath(parent);}catch(e){if(!allowMissing||e.code!=="ENOENT")throw e;let ancestor=parent;while(true){try{realParent=await fs.realpath(ancestor);break;}catch(err){if(err.code!=="ENOENT")throw err;ancestor=path.dirname(ancestor);if(ancestor===path.dirname(ancestor))throw err;}}}
   if(realParent!==base&&!realParent.startsWith(base+path.sep))throw new Error("Symlink escape rejected");
   try{const st=await fs.lstat(target);if(st.isSymbolicLink())throw new Error("Symlink target denied");}catch(e){if(e.code!=="ENOENT")throw e;}
   return target;
