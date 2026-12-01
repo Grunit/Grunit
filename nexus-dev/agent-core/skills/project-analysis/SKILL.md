@@ -1,0 +1,3 @@
+# Project Analysis Skill
+
+Before coding, inventory the workspace using available file listing tools. Detect project types from build/config/manifest files, read the project README and entry points, inspect test scripts, and identify dependency/tool requirements. Avoid scanning generated directories, binary files, credentials, and unrelated folders. Summarize architecture and the smallest safe patch plan. If project markers conflict, report all detected types and inspect rather than assume. Offline mode: never install or download dependencies automatically; identify missing local tools/caches and stop with a clear blocker.
