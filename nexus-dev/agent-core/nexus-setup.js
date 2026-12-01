@@ -54,3 +54,14 @@ export function formatSetupReport(report) {
   lines.push("Note: this report checks prerequisites only; it does not install software, download models, or run project builds.");
   return lines.join("\n");
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  const options=parseSetupArgs(process.argv.slice(2));
+  if(options.help) {
+    process.stdout.write("Usage: node nexus-setup.js [--json] [--help]\\n");
+  } else {
+    const report=await inspectEnvironment({modelPath:process.env.NEXUS_MODEL_PATH||""});
+    process.stdout.write(options.json?JSON.stringify(report,null,2)+"\\n":formatSetupReport(report)+"\\n");
+    if(!report.ready)process.exitCode=1;
+  }
+}
