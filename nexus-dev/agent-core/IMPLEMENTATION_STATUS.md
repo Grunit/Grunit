@@ -257,3 +257,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `runAndVerify` can save a caller-supplied lesson only after the predefined host verifier passes. Storage errors are reported separately and do not falsify the verification result.
 - Added tests and documentation. Tests are authored but have not been executed; no real model inference or project build was run in this environment.
 - Storage encryption, durability, locking, and trust in the host-supplied verification result remain host responsibilities.
+
+
+## Verified learning and recurring diagnostics (2026-12-01)
+- Added `error-pattern-index.js`: bounded project-scoped diagnostic signatures, normalization of changing paths/line numbers/hashes, and repeated-failure counts.
+- Integrated optional error indexing into autonomous runs: failed step errors are recorded as diagnostics; diagnostic persistence failures are reported without hiding the original run failure.
+- Repeated errors are explicitly not treated as verified fixes and do not authorize retries or commands. Reuse remains gated by the verified-solution library.
+- Added unit and integration tests plus documentation. Tests remain unexecuted in this environment.
