@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeUiQuality} from "./ui-quality-diagnostics.js";
+import {analyzeUiQuality} from "./ui-quality-diagnostics.mjs";
 test("detects images without alt text",()=>{
  const r=analyzeUiQuality([{path:"index.html",content:'<img src="hero.png"><img src="decoration.png" alt="">'}]);
  assert.equal(r.findings.length,1);assert.equal(r.findings[0].code,"UI_IMAGE_ALT_MISSING");
