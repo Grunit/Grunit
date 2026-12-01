@@ -45,7 +45,7 @@ function renderProposalReview(raw){
   review.operations.forEach(op=>{
    const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
    summary.textContent=(op.type==='create'?'Создать':op.type==='update'?'Изменить':'Удалить')+' · '+op.path;
-   pre.textContent=op.diff.excerpt+'\\n\\n--- Полный вариант после изменения ---\\n'+(op.after===null?'[файл будет удалён]':op.after);
+   pre.textContent=op.diff.excerpt+'\n\n--- Полный вариант после изменения ---\n'+(op.after===null?'[файл будет удалён]':op.after);
    pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#080d14;padding:10px;border-radius:8px';
    details.append(summary,pre);panel.append(details);
   });
