@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createNexusCore} from "./core-facade.js";
 
 function adapters(overrides={}){
- const files={"package.json":'{"dependencies":{"vite":"1"}}',"src/main.js":"import {run} from './core'; run();","src/core.js":"export function run() {}","src/core.test.js":"import {run} from './core';"};
+ const files={"package.json":'{"dependencies":{"vite":"1"}}',"vite.config.js":"export default {};", "src/main.js":"import {run} from './core'; run();","src/core.js":"export function run() {}","src/core.test.js":"import {run} from './core';"};
  const state={files,planned:null,testPlan:null,applied:0};
  const base={
   storage:{get:()=>[],set:()=>{}},
