@@ -1,0 +1,6 @@
+/** Bounded repair loop. Host/model callbacks are injected; no model or tools invoked here. */
+(function(root){ "use strict";
+const MAX_REPAIRS=3;
+async function run(task,initial,callbacks,opts){opts=opts||{};const max=Math.max(0,Math.min(MAX_REPAIRS,Number.isInteger(opts.maxRepairs)?opts.maxRepairs:2));if(!callbacks||typeof callbacks.execute!=="function"||typeof callbacks.replan!=="function")throw new Error("execute and replan callbacks required");let plan=initial,history=[];for(let attempt=0;attempt<=max;attempt++){const result=await callbacks.execute(plan,{task,attempt});history.push({attempt,result});if(result&&result.status==="done")return {status:"done",attempts:attempt,plan,result,history};if(attempt===max)break;const feedback=String(result&&result.error||result&&result.summary||"Execution failed").slice(0,4000);plan=await callbacks.replan({task,previousPlan:plan,feedback,attempt:attempt+1});if(!plan) return {status:"blocked",attempts:attempt+1,history,error:"Repair planner returned no plan"};}return {status:"failed",attempts:max,history,error:"Repair limit reached"};}
+const api={MAX_REPAIRS,run};if(typeof module!=="undefined"&&module.exports)module.exports=api;if(root)root.NexusRepairLoop=api;
+})(typeof globalThis!=="undefined"?globalThis:this);
