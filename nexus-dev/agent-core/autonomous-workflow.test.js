@@ -22,7 +22,7 @@ test("rejects unknown dependency and cycle", () => {
   assert.throws(() => createWorkflow({ steps: [{ id: "a", dependsOn: ["b"] }, { id: "b", dependsOn: ["a"] }] }), /cycle/);
 });
 test("rejects duplicate IDs and oversized plans", () => {
-  assert.throws(() => createWorkflow({ steps: [{ id: "x" }, { id: "x" } }));
+  assert.throws(() => createWorkflow({ steps: [{ id: "x" }, { id: "x" }] }));
   assert.throws(() => createWorkflow({ steps: Array.from({ length: 41 }, (_, i) => ({ id: "s" + i })) }));
 });
 test("cannot start dependent step before prerequisite or start twice", () => {
