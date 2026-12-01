@@ -113,7 +113,6 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     }
     std::rewind(file);
     auto model_params = llama_model_default_params();
-    model_params.use_mmap = true;
     llama_model * model = llama_model_load_from_file_ptr(file, model_params);
     if (!model) {
         std::fclose(file);

@@ -173,7 +173,7 @@ public final class MainActivity extends Activity {
         JSONObject result = new JSONObject();
         try {
             result.put("available", nativeLoaded);
-            result.put("runtime", "llama.cpp_not_linked");
+            result.put("runtime", nativeLoaded ? "llama.cpp" : "unavailable");
             if (!nativeLoaded) {
                 result.put("message", "Нативный мост не загружен");
                 return result;
