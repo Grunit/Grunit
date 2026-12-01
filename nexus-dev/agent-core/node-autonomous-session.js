@@ -71,8 +71,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
     "ORIGINAL TASK:",String(task||"").slice(0,7000),
     "FAILURE FEEDBACK:",JSON.stringify(feedback.repairFeedback)
    ].join("\\n\\n");
-   return (await planWithLocalModel(runtime,repairTask,repairContext)).steps.length
-    ?await planWithLocalModel(runtime,repairTask,repairContext):null;
+   return await planWithLocalModel(runtime,repairTask,repairContext);
   }});
  }
  return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,runtime,executeStep});
