@@ -53,8 +53,14 @@ export async function applyFileOperations(adapter, operations, approved=false, o
   const rollbackErrors=[];
   for(const op of applied.slice().reverse()){
    try{
-    if(op.original===null){const current=await adapter.read(op.path);if(current!==null&&current!==undefined)await adapter.remove(op.path);}
-    else await adapter.write(op.path,op.original);
+    const current=await adapter.read(op.path);
+    // Roll back only if the target still matches our attempted mutation.
+    // Never overwrite/delete unrelated concurrent changes during recovery.
+    if(op.original===null){
+     if(current===op.proposed)await adapter.remove(op.path);
+     else if(current!==null&&current!==undefined)throw new Error("rollback_create_drift");
+    }else if(current===op.proposed)await adapter.write(op.path,op.original);
+    else if(current!==op.original)throw new Error("rollback_update_drift");
     if(op.journalId)journal.markRolledBack(op.journalId);
    }catch(error){
     rollbackErrors.push({path:op.path,error:String(error?.message||error)});
