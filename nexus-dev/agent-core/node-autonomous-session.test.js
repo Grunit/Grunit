@@ -82,3 +82,15 @@ test("failed steps are recorded in the optional recurring error index",async()=>
  assert.equal(result.diagnostics.length,1);
  assert.equal(errors[0].projectId,"android-app");
 });
+
+test("quality-gate block fails the autonomous step instead of counting it complete",async()=>{
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{generate:async()=>JSON.stringify(validPlan),networkEnabled:false},
+  approval:async()=>true,
+  stepExecutor:async()=>({status:"blocked",reason:"quality_gate_blocked"})
+ });
+ const result=await session.run("add risky code");
+ assert.equal(result.completed,false);
+ assert.equal(result.execution.status,"failed");
+ assert.match(result.execution.errors[0].error,/quality gate blocked/);
+});
