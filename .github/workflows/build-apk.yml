@@ -2,7 +2,7 @@ name: NEXUS DEV validation and Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, nexus-dev]
+    branches: [main, nexus-dev, 'nexus-*']
 permissions:
   contents: read
 concurrency:
