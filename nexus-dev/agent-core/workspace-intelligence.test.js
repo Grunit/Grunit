@@ -30,3 +30,10 @@ test("enforces total source budget and records bounded scan",async()=>{
  assert.ok(result.sourceScan.characters<=MAX_TOTAL_CHARS);
  assert.ok(result.sourceScan.readFiles<=MAX_SOURCE_FILES);
 });
+
+test("filters unsafe and generated paths before reading",async()=>{
+ const reads=[];
+ const result=await inspectWorkspaceIntelligence({list:async()=>["../outside.js","C:/secret.js","src\\\\hidden.js","node_modules/pkg/index.js","src/safe.js","src/safe.js"],read:async p=>{reads.push(p);return "export default 1;";}});
+ assert.deepEqual(reads,["src/safe.js"]);
+ assert.deepEqual(result.files.map(x=>x.path),["src/safe.js"]);
+});
