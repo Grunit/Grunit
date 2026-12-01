@@ -20,3 +20,5 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 ## Curriculum
 - [Advanced curriculum](ADVANCED_CURRICULUM.md)
 - [Core curriculum](../CURRICULUM.md)
+
+- [Local model runtime](model-runtime/SKILL.md)
