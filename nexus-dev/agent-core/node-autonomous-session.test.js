@@ -122,3 +122,20 @@ test("custom repair planner receives diagnostic feedback and remains offline",as
  assert.equal(received.networkAllowed,false);
  assert.match(JSON.stringify(received.feedback.repairFeedback),/missing import/);
 });
+
+test("repairAndVerify does not learn when host verification is denied",async()=>{
+ let approvals=0,writes=0;
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{networkEnabled:false,generate:async()=>JSON.stringify(validPlan)},
+  approval:async()=>{approvals++;return false;},
+  stepExecutor:async()=>({status:"ok"}),
+  solutionLibrary:{search:async()=>[],record:async()=>{writes++;}}
+ });
+ const result=await session.repairAndVerify("repair project",validPlan,"node-test",{},{
+  summary:"A reusable fix",pattern:"A safe pattern",evidence:["test evidence"]
+ });
+ assert.equal(result.verified,false);
+ assert.equal(result.verification.status,"denied");
+ assert.equal(approvals,1);
+ assert.equal(writes,0);
+});
