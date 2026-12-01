@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { createInstalledModel, addInstalledModel, removeInstalledModel, serializeModelLibrary, restoreModelLibrary } from "./gguf-model-library.js";
+const model=createInstalledModel({id:"m1",filename:"model-q4.gguf",sizeBytes:100,checksum:"a".repeat(64),installedAt:123});
+const lib=addInstalledModel([],model);
+assert.equal(lib.length,1);
+assert.equal(restoreModelLibrary(serializeModelLibrary(lib))[0].id,"m1");
+assert.equal(removeInstalledModel(lib,"m1").length,0);
+assert.throws(()=>addInstalledModel(lib,model),/Duplicate/);
+assert.throws(()=>restoreModelLibrary("bad"),/JSON/);
+assert.throws(()=>createInstalledModel({id:"m2",filename:"../x.gguf",sizeBytes:4}),/filename/);
+console.log("GGUF model library tests passed");
