@@ -140,3 +140,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Patch application now checks required rollback adapter methods before mutation: create requires remove, update requires write, delete requires write+remove.
 - Added a regression test for missing remove capability on create; tests remain unexecuted in this environment.
 - Documentation added in `ROLLBACK_CAPABILITIES.md`.
+
+## Recovery journal prototype (2026-12-01)
+- Added `recovery-journal.js`: injected-storage journal for file-operation snapshots, bounded history, statuses, and JSON export/import.
+- Added `recovery-journal.test.js` and `RECOVERY_JOURNAL.md`.
+- Journal is not yet integrated with patch-apply; runtime/tests are not executed in this environment. Storage durability and encryption are host responsibilities.
