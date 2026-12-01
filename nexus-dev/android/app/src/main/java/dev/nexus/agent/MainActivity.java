@@ -27,6 +27,8 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 2404;
     private static final int MODEL_PICKER_REQUEST = 2405;
+    private static final int WORKSPACE_PICKER_REQUEST = 2406;
+    private static final String WORKSPACE_PREFS = "nexus_workspace";
     private static final String PREFS = "nexus_model";
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -81,6 +83,34 @@ public final class MainActivity extends Activity {
     }
 
     private final class AndroidBridge {
+        @JavascriptInterface
+        public void chooseWorkspace() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try {
+                    startActivityForResult(intent, WORKSPACE_PICKER_REQUEST);
+                } catch (android.content.ActivityNotFoundException error) {
+                    publishWorkspaceStatus(workspaceStatus("error", "Системный выбор папки недоступен"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getWorkspaceStatus() {
+            SharedPreferences prefs = getSharedPreferences(WORKSPACE_PREFS, MODE_PRIVATE);
+            String uri = prefs.getString("uri", "");
+            JSONObject status = workspaceStatus(uri.isEmpty() ? "missing" : "selected",
+                    uri.isEmpty() ? "Папка проекта не выбрана" : "Рабочая папка подключена");
+            try {
+                status.put("name", prefs.getString("name", ""));
+                status.put("uri", uri);
+            } catch (JSONException ignored) { }
+            return status.toString();
+        }
+
         @JavascriptInterface
         public void chooseModel() {
             runOnUiThread(() -> {
@@ -145,6 +175,46 @@ public final class MainActivity extends Activity {
                 status.put("nativeInspection", inspectNativeModel(Uri.parse(uri)));
             } catch (JSONException ignored) { }
             return status.toString();
+        }
+    }
+
+    private JSONObject workspaceStatus(String state, String message) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("state", state);
+            result.put("message", message);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishWorkspaceStatus(JSONObject status) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")", null));
+    }
+
+    private void handleWorkspaceResult(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            publishWorkspaceStatus(workspaceStatus("missing", "Выбор папки отменён"));
+            return;
+        }
+        Uri uri = data.getData();
+        if (!"content".equalsIgnoreCase(uri.getScheme())) {
+            publishWorkspaceStatus(workspaceStatus("error", "Поддерживаются только папки системного хранилища Android"));
+            return;
+        }
+        int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        try {
+            getContentResolver().takePersistableUriPermission(uri, flags);
+            String name = uri.getLastPathSegment();
+            if (name == null || name.isEmpty()) name = "Рабочая папка";
+            getSharedPreferences(WORKSPACE_PREFS, MODE_PRIVATE).edit()
+                    .putString("uri", uri.toString()).putString("name", name).putInt("permissionFlags", flags).apply();
+            JSONObject status = workspaceStatus("selected", "Папка подключена. Чтение файлов ещё не запускалось.");
+            status.put("name", name);
+            publishWorkspaceStatus(status);
+        } catch (Exception error) {
+            publishWorkspaceStatus(workspaceStatus("error", "Не удалось сохранить доступ к папке: " + error.getClass().getSimpleName()));
         }
     }
 
@@ -316,6 +386,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == WORKSPACE_PICKER_REQUEST) {
+            handleWorkspaceResult(resultCode, data);
+            return;
+        }
         if (requestCode == MODEL_PICKER_REQUEST) {
             handleModelResult(resultCode, data);
             return;
