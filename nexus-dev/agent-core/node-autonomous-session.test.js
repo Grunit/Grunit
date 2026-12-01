@@ -5,6 +5,15 @@ import os from "node:os";
 import path from "node:path";
 import {createNodeAutonomousSession} from "./node-autonomous-session.js";
 const validPlan={summary:"Test plan",steps:[{id:"s1",title:"Create feature"}]};
+const validProjectPlan={
+ summary:"Create an Android task planner",
+ project:{platform:"android",projectName:"Planner",screenId:"workspace",screenTitle:"Task Planner",screenDescription:"Plan and track tasks",includeDatabase:true,includeApi:true,tableName:"tasks",resourceName:"tasks"},
+ steps:[
+  {id:"inspect",title:"Inspect requirements"},
+  {id:"design",title:"Design task data model",dependsOn:["inspect"]},
+  {id:"generate",title:"Generate application layers",dependsOn:["design"]}
+ ]
+};
 function makeSession({approval=async()=>true,repairPlanner}={}){
  return createNodeAutonomousSession(process.cwd(),{
   runtime:{generate:async()=>JSON.stringify(validPlan),networkEnabled:false},
@@ -21,7 +30,7 @@ test("session requires an offline runtime and supplies a safe default executor",
 });
 test("session exposes planning, execution, verification and repair",()=>{
  const session=makeSession();
- for(const key of ["run","plan","runAndVerify","verify","repair"])assert.equal(typeof session[key],"function");
+ for(const key of ["run","plan","planProject","createProjectFromTask","runAndVerify","verify","repair"])assert.equal(typeof session[key],"function");
 });
 test("runAndVerify refuses verification when execution is incomplete",async()=>{
  const session=createNodeAutonomousSession(process.cwd(),{
