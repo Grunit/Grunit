@@ -2,7 +2,6 @@
 
 Skills are reusable offline workflows. They are not model-weight training. Retrieve relevant skills before planning and apply their checklists. Skills can be updated after verified outcomes; safety rules require review.
 
-
 - [Android debugging](android-debugging/SKILL.md)
 - [Offline web apps](web-offline/SKILL.md)
 - [Testing and repair](testing-and-repair/SKILL.md)
@@ -11,5 +10,13 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [UI design](ui-design/SKILL.md)
 - [Git workflow](git-workflow/SKILL.md)
 - [Security review](security-review/SKILL.md)
+- [Database](database/SKILL.md)
+- [Performance](performance/SKILL.md)
 
-Planned: Kotlin/Java, JavaScript/TypeScript, APK packaging, performance profiling, code review, API design, databases, and migrations.
+## Runtime modules
+- `skill-loader.js`: fetches allow-listed local skill files, never executes them.
+- `task-context.js`: combines routed skills with verified local lessons to create a bounded task context.
+
+## Curriculum
+- [Advanced curriculum](ADVANCED_CURRICULUM.md)
+- [Core curriculum](../CURRICULUM.md)
