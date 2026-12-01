@@ -175,7 +175,8 @@ test("approved template creation writes only validated create operations",async(
   assert.equal(result.networkAllowed,false);
   const html=await fs.readFile(path.join(root,"index.html"),"utf8");
   assert.match(html,/Generated Demo/);
-  assert.equal((await fs.readdir(root)).length,4);
+  assert.equal((await fs.readdir(root)).filter(name=>name!==".nexus").length,4);
+  assert.ok((await fs.stat(path.join(root,".nexus","recovery-journal.json"))).isFile());
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 
