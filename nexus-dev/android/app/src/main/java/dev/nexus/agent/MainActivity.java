@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
                 status.put("uri", uri);
                 status.put("inference", false);
                 status.put("nativeBridge", nativeLoaded);
-                status.put("nativeInspection", inspectNativeModel(Uri.parse(uri)).toString());
+                status.put("nativeInspection", inspectNativeModel(Uri.parse(uri)));
             } catch (JSONException ignored) { }
             return status.toString();
         }
