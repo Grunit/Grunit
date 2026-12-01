@@ -14,5 +14,5 @@
     <path android:fillColor="#20C9F5" android:pathData="M27,77V31c0,-5 6,-8 10,-4l34,35V30c0,-5 7,-6 10,-1v48c0,5 -6,8 -10,4L37,46v31z"/>
     <path android:fillColor="#8B53FF" android:fillAlpha="0.92" android:pathData="M64,58l7,7V30c0,-5 7,-6 10,-1v48c0,5 -6,8 -10,4L64,74z"/>
     <!-- Tiny accent nodes -->
-    <path android:fillColor="#21D7F7" android:pathData="M48,14a3,3 0,1 0,6 3,3 0,1 0,-6 0 M48,91a3,3 0,1 0,6 3,3 0,1 0,-6 0"/>
+    <path android:fillColor="#21D7F7" android:pathData="M48,12h6v6h-6z M48,90h6v6h-6z"/>
 </vector>
