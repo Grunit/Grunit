@@ -324,13 +324,15 @@ test("natural-language project creation analyzes request and uses one approval",
  try{
   let approvals=0,request;
   const session=createNodeAutonomousSession(root,{
-   runtime:{generate:async()=>"{}",networkEnabled:false},
+   runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},
    approval:async value=>{approvals++;request=value;return true;}
   });
   const result=await session.createProjectFromTask("Создай Android приложение для планирования задач с базой данных и API",{projectName:"Planner"});
   assert.equal(result.status,"applied");
-  assert.equal(result.analysis.templateId,"android-kotlin-basic");
-  assert.equal(result.analysis.screenTitle,"Workspace");
+  assert.equal(result.planning.project.templateId,"android-kotlin-basic");
+  assert.equal(result.planning.project.screenTitle,"Task Planner");
+  assert.equal(result.planning.steps.length,3);
+  assert.equal(result.planning.source,"local-model");
   assert.equal(request.kind,"complete_project");
   assert.equal(approvals,1);
   assert.ok(result.manifest.some(item=>item.path.endsWith("MainActivity.kt")));
@@ -342,7 +344,7 @@ test("natural-language project creation rejects ambiguous unsafe project names b
  try{
   let approvals=0;
   const session=createNodeAutonomousSession(root,{
-   runtime:{generate:async()=>"{}",networkEnabled:false},
+   runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},
    approval:async()=>{approvals++;return true;}
   });
   await assert.rejects(session.createProjectFromTask("Создай приложение",{projectName:"../escape"}));
