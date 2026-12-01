@@ -343,3 +343,11 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added factory unit tests and autonomous-session integration tests for approval, denial, full composition, and optional layers.
 - The blueprint does not execute builds or install dependencies. Android Activity/layout wiring, Gradle wrapper bootstrap, API backend, authentication, and transport remain separate work.
 - CI verification for this milestone is pending.
+
+
+## Natural-language project orchestration (2026-12-01)
+- Added `project-request-analyzer.js`: bounded deterministic intent analysis for Android/APK versus web, shopping/task screens, and database/API requirements.
+- Added `createProjectFromTask(task, options)` to autonomous session. It converts a request into a reviewed configuration and delegates to the unified factory, retaining the single quality-gate/approval/write path.
+- Added multilingual analyzer tests and end-to-end approval tests.
+- This analyzer is a conservative keyword-based first pass, not model training or semantic LLM understanding. Ambiguous requests default to offline web starter and are marked low confidence.
+- CI verification for this milestone is pending.
