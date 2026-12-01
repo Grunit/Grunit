@@ -68,3 +68,17 @@ function createNodeAgentHostlessDeniedSession(solutionLibrary){
   stepExecutor:async()=>({status:"ok"})
  });
 }
+
+test("failed steps are recorded in the optional recurring error index",async()=>{
+ const errors=[];
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{generate:async()=>JSON.stringify(validPlan),networkEnabled:false},
+  approval:async()=>true,stepExecutor:async()=>{throw new Error("Gradle build failed: missing dependency");},
+  errorIndex:{record:async(error,meta)=>{const item={error,...meta};errors.push(item);return item;}},
+  projectId:"android-app"
+ });
+ const result=await session.run("build android");
+ assert.equal(result.completed,false);
+ assert.equal(result.diagnostics.length,1);
+ assert.equal(errors[0].projectId,"android-app");
+});
