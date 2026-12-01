@@ -319,3 +319,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Integrated `createUiScreen()` into the autonomous session. It validates the proposal, runs the change-quality gate, requires explicit host approval, then applies through the workspace. Network access remains disabled.
 - Added generator and session integration tests plus `UI_SCREEN_GENERATOR.md`.
 - GitHub Actions run `46671903847` executed the complete agent-core suite: 254 passed, 0 failed, 0 skipped. This is CI evidence, not a local-device test.
+
+## SQLite schema and repository generation (2026-12-01)
+- Added `database-schema-generator.js`: deterministic SQLite DDL and optional JavaScript repository adapter proposals.
+- Validates identifiers, limits field count, permits only TEXT/INTEGER/REAL/BLOB, and requires exactly one non-null primary key.
+- Repository operations use parameterized values and an injected run/all/get adapter; no driver, migration execution, or network client is included.
+- Integrated `createDatabaseSchema()` into autonomous session with proposal validation, static quality gate, explicit approval, and create-only workspace application.
+- Added generator and session integration tests. CI verification is pending; no local execution is claimed.
