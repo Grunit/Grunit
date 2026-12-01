@@ -58,3 +58,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Patch proposal validation
 - Added `patch-validator.js`: validates bounded patch text, paths, duplicate operations, file/line limits, and update hunk markers; does not apply patches.
 - Added `patch-validator.test.js` and `PATCH_VALIDATOR.md`. Tests authored but not executed.
+
+
+## Advisory test catalog
+- Added `test-catalog.js`: bounded file-list analysis suggests likely Node, Gradle, Python, and npm lint commands. Candidates always require review; it does not read scripts or execute commands.
+- Added `test-catalog.test.js` and `TEST_CATALOG.md`. Tests are authored but not executed.
