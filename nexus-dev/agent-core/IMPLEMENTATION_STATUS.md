@@ -68,3 +68,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Verification report prototype
 - Added `verification-report.js`: summarizes bounded host-reported test outcomes and prevents success claims when results are failed, skipped, not run, or absent. It does not execute tests or independently verify host evidence.
 - Added `verification-report.test.js` and `VERIFICATION_REPORT.md`. Tests are authored but not executed.
+
+
+## Workspace and patch application prototypes
+- Added `workspace-manager.js`: host-injected workspace list/read/write/remove facade with relative-path validation and approval gates; no filesystem access.
+- Added `workspace-manager.test.js` and `WORKSPACE_MANAGER.md`. Tests are authored but not executed.
+- Added `patch-apply.js`: applies create/update/delete operations through an injected adapter after approval, with exact-content conflict checks for updates/deletes and bounded operations/content.
+- Added `patch-apply.test.js` and `PATCH_APPLY.md`. Tests are authored but not executed. This is not transactional and does not provide a sandbox.
