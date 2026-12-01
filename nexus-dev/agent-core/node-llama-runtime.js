@@ -24,7 +24,7 @@ export function createLlamaCppRuntime(config,{timeoutMs=180000,outputBytes=16000
    timer=setTimeout(()=>{timedOut=true;child.kill("SIGTERM");killTimer=setTimeout(()=>{if(!finished)child.kill("SIGKILL");},2000);},timeoutMs);
    child.on("error",e=>{clearTimers();if(!finished){finished=true;reject(e);}});
    child.on("close",(exitCode,signal)=>{clearTimers();if(finished)return;finished=true;const out=Buffer.concat(stdout).toString("utf8"),err=Buffer.concat(stderr).toString("utf8");if(timedOut)reject(new Error("Local model timeout"));else if(exitCode!==0)reject(new Error("llama-cli failed: "+err.slice(0,2000)));else resolve({text:out.trim(),offline:true,networkAllowed:false,signal});});
-   child.stdin.on("error",e=>{if(e.code!=="EPIPE")stderr+=String(e.message).slice(0,200);});
+   child.stdin.on("error",e=>{if(e.code!=="EPIPE"&&size<outputBytes){const part=Buffer.from(String(e.message).slice(0,200),"utf8").subarray(0,outputBytes-size);stderr.push(part);size+=part.length;}});
    child.stdin.end(prompt);
   });
  }
