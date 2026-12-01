@@ -150,3 +150,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `plan-scheduler.js`: bounded DAG scheduler state transitions; ready promotion after dependencies complete; blocked/retry/failed handling and summaries.
 - Added `plan-scheduler.test.js` and `PLAN_SCHEDULER.md`.
 - Standalone prototype, not yet connected to orchestrator; tests authored but not executed in this environment.
+
+## Code intelligence prototype (2026-12-01)
+- Added bounded static analyzer for supplied JS/TS source file listings: relative import mapping, missing-local-import reporting, file/extension summaries and entrypoint hints.
+- Added tests and documentation. It does not read files or execute code; host supplies content. Test execution is not verified here.
