@@ -14,7 +14,7 @@ export function createPlanScheduler(plan){
  const visiting=new Set(),visited=new Set();
  function visit(id){if(visiting.has(id))throw new Error("Dependency cycle");if(visited.has(id))return;visiting.add(id);for(const d of deps.get(id))visit(d);visiting.delete(id);visited.add(id);}
  for(const id of order)visit(id);
- function ready(){return order.filter(id=>steps.get(id).status==="pending"&&deps.get(id).every(d=>steps.get(d).status==="done")).map(id=>{steps.get(id).status="ready";return steps.get(id);});}
+ function ready(){return order.filter(id=>{const s=steps.get(id);if(s.status==="ready")return true;if(s.status==="pending"&&deps.get(id).every(d=>steps.get(d).status==="done")){s.status="ready";return true;}return false;}).map(id=>steps.get(id));}
  function get(id){const s=steps.get(id);return s?{...s}:null;}
  function requireStatus(id,status){const s=steps.get(id);if(!s)throw new Error("Unknown step "+id);if(s.status!==status)throw new Error("Invalid step state "+s.status+" expected "+status);return s;}
  function start(id){const s=requireStatus(id,"ready");s.status="running";s.attempts++;return get(id);}
