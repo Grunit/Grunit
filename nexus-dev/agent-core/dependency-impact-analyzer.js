@@ -11,7 +11,7 @@ export function analyzeDependencyImpact({files=[],edges=[],changedPaths=[]}={}){
  const changes=unique(changedPaths.filter(safePath));const invalid=changedPaths.length-changes.length;
  const reverse=new Map(paths.map(p=>[p,[]]));let rejectedEdges=0;
  for(const edge of edges){if(!edge||!safePath(edge.from)||!safePath(edge.to)||!known.has(edge.from)||!known.has(edge.to)){rejectedEdges++;continue;}reverse.get(edge.to).push(edge.from);}
- const affected=new Set(changes.filter(p=>known.has(p))),queue=[...affected];
+ const affected=new Set(changes),queue=[...affected];
  while(queue.length){const current=queue.shift();for(const parent of reverse.get(current)||[]){if(!affected.has(parent)){affected.add(parent);queue.push(parent);}}}
  const missing=changes.filter(p=>!known.has(p)),testFiles=new Set();
  for(const p of affected){if(/(?:\.test|\.spec)\.(?:js|ts|tsx|jsx)$/i.test(p)){testFiles.add(p);continue;}for(const candidate of testCandidates(p))if(known.has(candidate))testFiles.add(candidate);}
