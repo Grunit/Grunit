@@ -18,3 +18,15 @@ test("rejects unsafe path and oversized operation list",async()=>{
  await assert.rejects(applyFileOperations(a,[{type:"create",path:"../x",content:""}],true),/unsafe_path/);
  await assert.rejects(applyFileOperations(a,new Array(26).fill({type:"create",path:"a",content:""}),true),RangeError);
 });
+
+test("preflights all operations so a later validation failure prevents earlier writes",async()=>{
+ const files={"existing.txt":"old"};let writes=0;
+ const a={read:async p=>files[p]??null,write:async(p,c)=>{writes++;files[p]=c},remove:async p=>delete files[p]};
+ await assert.rejects(applyFileOperations(a,[{type:"create",path:"new.txt",content:"first"},{type:"update",path:"existing.txt",expectedContent:"wrong",content:"later"}],true),/stale_content_conflict/);
+ assert.equal(files["new.txt"],undefined);assert.equal(writes,0);
+});
+test("rejects duplicate paths during preflight",async()=>{
+ const files={};const a={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c};
+ await assert.rejects(applyFileOperations(a,[{type:"create",path:"x.txt",content:"1"},{type:"create",path:"x.txt",content:"2"}],true),/duplicate_operation_path/);
+ assert.equal(files["x.txt"],undefined);
+});
