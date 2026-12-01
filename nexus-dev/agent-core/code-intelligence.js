@@ -1,6 +1,6 @@
 const MAX_FILES=500,MAX_CONTENT=50000,MAX_TOTAL=2000000;
 const EXTENSIONS=['.js','.mjs','.cjs','.ts','.tsx','.jsx','.json'];
-function normalizePath(p){const stack=[];for(const part of String(p||'').replace(/\\\\/g,'/').split('/')){if(!part||part==='.')continue;if(part==='..'){if(stack.length)stack.pop();continue;}stack.push(part);}return stack.join('/');}
+function normalizePath(p){const stack=[];for(const part of String(p||'').split('/')){if(!part||part==='.')continue;if(part==='..'){if(stack.length)stack.pop();continue;}stack.push(part);}return stack.join('/');}
 function isSafePath(p){return !!p&&!p.startsWith('/')&&!p.split('/').includes('..')&&p.length<=500;}
 function collectImports(path,content){const found=[];const patterns=[/(?:import|export)\s+(?:[^'\"]*?\s+from\s+)?['\"]([^'\"]+)['\"]/g,/require\(\s*['\"]([^'\"]+)['\"]\s*\)/g,/import\(\s*['\"]([^'\"]+)['\"]\s*\)/g];for(const re of patterns){let m;while((m=re.exec(content))!==null)found.push(m[1]);}return [...new Set(found)].filter(x=>x.startsWith('.')).map(spec=>({from:path,spec}));}
 function resolveLocal(from,spec,paths){const base=normalizePath(from).split('/').slice(0,-1).join('/');const joined=normalizePath(base?base+'/'+spec:spec);const candidates=[joined,...EXTENSIONS.map(e=>joined+e),...EXTENSIONS.map(e=>joined+'/index'+e)];return candidates.find(c=>paths.has(c))||null;}
