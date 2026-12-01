@@ -298,3 +298,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Expanded `.github/workflows/build-apk.yml`: pushes to both `main` and `nexus-dev` now trigger a NEXUS DEV Node test job (`node --test nexus-dev/agent-core/*.test.js`) and a DOMIO Android job (unit tests + debug APK build + APK artifact upload).
 - Workflow commit created on `nexus-dev`; GitHub Actions run has not yet appeared in the repository API, so no CI result or APK is claimed.
 - Static language diagnostics are heuristic and do not replace compilers, Android Lint, Python tooling, dependency resolution, or actual builds.
+
+## CI validation milestone (2026-12-01)
+- GitHub Actions run [46668420020](https://github.com/Grunit/Grunit/actions/runs/46668420020) completed successfully for commit `30cd96cb14f6436da81e63bb351319e79aa41f47`.
+- NEXUS DEV Node suite: **224 tests passed, 0 failed** on Node.js 22.
+- Android job: `testDebugUnitTest assembleDebug` succeeded; APK existence check passed and artifact `DOMIO-debug-apk` (30,425,889 bytes) was uploaded. This artifact is the repository's existing DOMIO Android app, not an installable NEXUS DEV agent.
+- Artifact expires 2026-12-31. This confirms a CI build for that commit only; no device install or runtime interaction test was performed.
