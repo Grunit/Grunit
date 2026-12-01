@@ -18,7 +18,7 @@ export function analyzeAndroidProject({listing=[],sources=[]}={}){
  const paths=new Set([...listing.map(x=>normalize(x?.path)).filter(Boolean),...clean.map(x=>x.path)]);
  const byPath=new Map(clean.map(x=>[x.path,x]));
  const buildFiles=clean.filter(x=>BUILD.test(x.path));
- const isAndroid=buildFiles.length>0||[...paths].some(p=>/AndroidManifest\.xml$|settings\.gradle(?:\.kts)?$/i.test(p));
+ const isAndroid=buildFiles.length>0||[...paths].some(p=>BUILD.test(p)||/AndroidManifest\.xml$|settings\.gradle(?:\.kts)?$/i.test(p));
  const findings=[],facts={modules:[],wrapperPresent:hasFile(paths,"gradlew")||[...paths].some(p=>p.endsWith("/gradlew")),wrapperPropertiesPresent:[...paths].some(p=>/gradle\/wrapper\/gradle-wrapper\.properties$/i.test(p)),manifestPresent:[...paths].some(p=>MANIFEST.test(p))};
  if(!isAndroid)return {detected:false,status:"not_android",facts,findings:[],counts:{high:0,medium:0,low:0},limitations:["Android project detection relies on conventional Gradle and manifest paths."]};
  if([...paths].some(p=>BUILD.test(p))&&buildFiles.length===0)findings.push(finding("ANDROID_BUILD_SOURCE_UNAVAILABLE","low","","Gradle build files are listed but their contents were not supplied for analysis"));
