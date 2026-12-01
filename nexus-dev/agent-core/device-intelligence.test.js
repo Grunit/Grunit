@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { analyzeDevice, recommendQuantization, estimatePerformance } from "./device-intelligence.js";
+const d=analyzeDevice({totalRamBytes:8e9,availableRamBytes:4e9,freeStorageBytes:10e9,cpuCores:8,cpuMhz:2200});
+assert.ok(d.score>0);
+assert.equal(d.missing.length,0);
+const q=recommendQuantization(2e9,{availableRamBytes:5e9,freeStorageBytes:5e9});
+assert.ok(q.recommended);
+assert.equal(recommendQuantization(2e9,{availableRamBytes:1,freeStorageBytes:1}).recommended,null);
+assert.equal(estimatePerformance({},7).band,"unknown");
+assert.ok(["fast","moderate","slow"].includes(estimatePerformance({cpuCores:8,cpuMhz:2000,availableRamBytes:4e9},7).band);
+assert.throws(()=>recommendQuantization(0,{}),/size/);
+console.log("Device intelligence tests passed");
