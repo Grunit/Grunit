@@ -87,3 +87,21 @@ test("does not mutate when journal cannot persist pre-change snapshot",async()=>
  await assert.rejects(applyFileOperationsCore(adapter,[{type:"create",path:"new.txt",content:"x"}],true,{journal}),/journal_storage_full/);
  assert.equal(writes,0);assert.equal(files["new.txt"],undefined);
 });
+
+
+test("rollback does not delete a concurrent file created after a failed create",async()=>{
+ const files={};const storage={data:null,getItem(){return this.data;},setItem(k,v){this.data=v;}};
+ const {createRecoveryJournal}=await import("./recovery-journal.js");const journal=createRecoveryJournal(storage);
+ const adapter={read:async p=>files[p]??null,write:async(p,c)=>{if(c==="ours"){files[p]="concurrent";throw new Error("disk failure");}files[p]=c;},remove:async p=>delete files[p]};
+ await assert.rejects(applyFileOperations(adapter,[{type:"create",path:"new.txt",content:"ours"}],true,{journal}),err=>err.message==="patch_failed_rollback_incomplete");
+ assert.equal(files["new.txt"],"concurrent");
+});
+
+test("rollback refuses to overwrite concurrent content drift after update failure",async()=>{
+ const files={"a.txt":"old"};let fail=true;
+ const storage={data:null,getItem(){return this.data;},setItem(k,v){this.data=v;}};
+ const {createRecoveryJournal}=await import("./recovery-journal.js");const journal=createRecoveryJournal(storage);
+ const adapter={read:async p=>files[p]??null,write:async(p,c)=>{if(c==="new"&&fail){fail=false;files[p]="concurrent";throw new Error("write failure");}files[p]=c;},remove:async p=>delete files[p]};
+ await assert.rejects(applyFileOperations(adapter,[{type:"update",path:"a.txt",expectedContent:"old",content:"new"}],true,{journal}),err=>err.message==="patch_failed_rollback_incomplete");
+ assert.equal(files["a.txt"],"concurrent");
+});
