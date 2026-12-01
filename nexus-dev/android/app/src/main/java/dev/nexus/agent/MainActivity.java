@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
     private static final String DEFAULT_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
     private static final String DEFAULT_MODEL_FILE = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
     private static final long MIN_MODEL_BYTES = 100L * 1024L * 1024L;
-    private static final long MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L;
+    private static final long MAX_MODEL_BYTES = 10L * 1024L * 1024L * 1024L;
     private static final long MIN_FREE_BYTES = 1350L * 1024L * 1024L;
     private volatile boolean modelDownloadInProgress = false;
     private static final int WORKSPACE_MAX_DEPTH = 5;
