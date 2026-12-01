@@ -30,6 +30,8 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `patch-validator.js`: bounded validation of proposed patch metadata and paths; it never applies changes.
 - `test-catalog.js`: bounded advisory detection of test/lint command candidates; no command execution.
 - `verification-report.js`: builds a truthful bounded report from host-supplied test results; does not execute or independently verify them.
+- `workspace-manager.js`: host-injected workspace path/list/read/write/remove facade with approval checks; no filesystem access.
+- `patch-apply.js`: host-injected approved create/update/delete helper with exact-content conflict guards; no shell/filesystem access.
 - [Agent session lifecycle](../AGENT_SESSION.md)
 - [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
@@ -47,3 +49,5 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [Patch proposal validator](../PATCH_VALIDATOR.md)
 - [Test command catalog](../TEST_CATALOG.md)
 - [Verification report](../VERIFICATION_REPORT.md)
+- [Workspace manager](../WORKSPACE_MANAGER.md)
+- [Patch application](../PATCH_APPLY.md)
