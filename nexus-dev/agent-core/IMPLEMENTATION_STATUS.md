@@ -326,3 +326,11 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Repository operations use parameterized values and an injected run/all/get adapter; no driver, migration execution, or network client is included.
 - Integrated `createDatabaseSchema()` into autonomous session with proposal validation, static quality gate, explicit approval, and create-only workspace application.
 - Added generator and session integration tests. CI verification is pending; no local execution is claimed.
+
+
+## Offline API layer generation (2026-12-01)
+- Added `api-layer-generator.js`: bounded resource/field validation, JSON resource contract, and JavaScript CRUD service adapter.
+- Generated service delegates to an explicitly injected `transport.request`; it does not implement fetch/network access. Resource identifiers in paths are URL-encoded.
+- Integrated `createApiLayer()` into the autonomous session with pipeline-contract validation, static quality gate, explicit approval, and create-only workspace writes.
+- Added generator tests and approval/denial integration tests. Latest CI run is pending; no test pass is claimed yet.
+- The generator creates a client contract/adapter only; it does not deploy a backend server or provide authentication, authorization, persistence, or transport security.
