@@ -17,7 +17,13 @@ export function createLocalCodeProposer({runtime,workspace}={}){
  return async function proposeChanges({task,context={},plan,step,attempt=0,completedResults={}}={}){
   const paths=await workspace.list();
   if(!Array.isArray(paths)||paths.length>2000)throw new Error("Invalid workspace inventory");
-  const selected=paths.filter(p=>typeof p==="string"&&!/(^|\/)(node_modules|\.git|build|dist|\.gradle)(\/|$)/.test(p)).slice(0,MAX_FILES);
+  const selected=paths.filter(p=>{
+   if(typeof p!=="string")return false;
+   try{validateProjectRelativePath(p);}catch{return false;}
+   if(/(^|\/)(node_modules|\.git|build|dist|\.gradle|\.ssh|\.aws|\.gnupg)(\/|$)/i.test(p))return false;
+   if(/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|credentials(?:\.json)?|secrets?\.json)$/i.test(p))return false;
+   return true;
+  }).slice(0,MAX_FILES);
   const files=[];
   let budget=24000;
   for(const filePath of selected){

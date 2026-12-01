@@ -42,3 +42,17 @@ test("rejects traversal, absolute, Windows and malformed paths before workspace 
  await assert.rejects(propose({task:"update",step:{title:"Update"}}),/Unsafe project path/);
  assert.equal(reads,1,"only the initial project snapshot may be read; unsafe model path must be rejected");
 });
+
+test("does not read unsafe or secret-bearing files into the model context",async()=>{
+ const files={"src/app.js":"safe","../outside.js":"outside","/etc/passwd":"root","src/.env":"SECRET=not-for-model","src/credentials.json":"token","src/id_rsa":"PRIVATE KEY","src/.aws/config":"secret"};
+ const reads=[];
+ const runtime={networkEnabled:false,generate:async req=>{
+  const prompt=typeof req==="string"?req:req.prompt;
+  assert.match(prompt,/src\/app\.js/);
+  for(const forbidden of ["outside.js","SECRET=not-for-model","credentials.json","PRIVATE KEY",".aws/config"])assert.equal(prompt.includes(forbidden),false,forbidden+" must not enter model prompt");
+  return JSON.stringify({operations:[]});
+ }};
+ const propose=createLocalCodeProposer({runtime,workspace:{list:async()=>Object.keys(files),read:async p=>{reads.push(p);return files[p]??null;}}});
+ await propose({task:"inspect",step:{title:"Inspect"}});
+ assert.deepEqual(reads,["src/app.js"]);
+});
