@@ -44,7 +44,7 @@ export function analyzeAndroidProject({listing=[],sources=[]}={}){
   if(!hasRepositories&&settings.length===0)findings.push(finding("ANDROID_REPOSITORIES_UNCLEAR","low",f.path,"No repository declarations detected in module build file; repositories may be centralized elsewhere"));
  }
  for(const f of settings){
-  const include=/\\binclude\\s*(?:\\(([^)]*)\\)|([^\\n;]+))/g;let m;
+  const include=/\binclude\s*(?:\(([^)]*)\)|([^\n;]+))/g;let m;
   while((m=include.exec(f.content))!==null){
    const refs=m[1]??m[2]??"";
    for(const ref of refs.matchAll(/["'](:[A-Za-z0-9_:-]+)["']/g)){
