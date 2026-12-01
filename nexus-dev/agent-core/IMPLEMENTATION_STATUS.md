@@ -277,3 +277,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Quality-gate reports now accompany approval requests; high and critical findings stop the change before approval or mutation.
 - Autonomous session treats a blocked result as a failed step, never as successful completion.
 - Added regression coverage for the quality-gate stop condition. Tests remain authored but unexecuted.
+
+
+## Deterministic source diagnostics (2026-12-01)
+- Added `source-diagnostics.js`: bounded offline diagnostics for unresolved relative JS/TS imports, malformed package manifests, empty npm scripts, missing Gradle module build files, and Android exported-attribute requirements for target SDK 31+.
+- Added `source-diagnostics.test.js` with coverage for the above and input bounds; added `SOURCE_DIAGNOSTICS.md`.
+- Diagnostics are advisory and explicitly report false-positive/coverage limits. No compiler, Gradle, package manager, or test runner was executed in this environment.
