@@ -20,7 +20,8 @@ test("rejects a symlinked recovery metadata directory",async()=>{
  const outside=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-outside-"));
  try{
   await fs.symlink(outside,path.join(dir,".nexus"),"dir");
-  assert.throws(()=>createNodeAgentWorkspace(dir),/recovery_storage_directory_unsafe/);
+  const w=createNodeAgentWorkspace(dir);
+  assert.throws(()=>w.journal.list(),/recovery_storage_directory_unsafe/);
  }finally{await fs.rm(dir,{recursive:true,force:true});await fs.rm(outside,{recursive:true,force:true});}
 });
 test("rejects a symlinked journal file without reading its target",async()=>{
@@ -31,7 +32,8 @@ test("rejects a symlinked journal file without reading its target",async()=>{
   const target=path.join(outside,"secret.json");
   await fs.writeFile(target,'[{"private":"must-not-be-read"}]');
   await fs.symlink(target,path.join(dir,".nexus","recovery-journal.json"));
-  assert.throws(()=>createNodeAgentWorkspace(dir),/recovery_storage_file_unsafe/);
+  const w=createNodeAgentWorkspace(dir);
+  assert.throws(()=>w.journal.list(),/recovery_storage_file_unsafe/);
  }finally{await fs.rm(dir,{recursive:true,force:true});await fs.rm(outside,{recursive:true,force:true});}
 });
 test("uses exclusive unique temporary files and leaves a stale temp symlink untouched",async()=>{
@@ -39,6 +41,7 @@ test("uses exclusive unique temporary files and leaves a stale temp symlink unto
  const outside=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-temp-target-"));
  try{
   const w=createNodeAgentWorkspace(dir);
+  w.journal.list();
   const target=path.join(outside,"sentinel");
   await fs.writeFile(target,"unchanged");
   const stale=path.join(dir,".nexus","recovery-journal.json.tmp");
