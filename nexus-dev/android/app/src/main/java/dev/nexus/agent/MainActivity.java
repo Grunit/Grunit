@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -20,6 +21,14 @@ import org.json.JSONObject;
 
 import java.io.InputStream;
 import java.io.DataInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,6 +39,10 @@ public final class MainActivity extends Activity {
     private static final int WORKSPACE_PICKER_REQUEST = 2406;
     private static final String WORKSPACE_PREFS = "nexus_workspace";
     private static final String PREFS = "nexus_model";
+    private static final int WORKSPACE_MAX_DEPTH = 5;
+    private static final int WORKSPACE_MAX_FILES = 200;
+    private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
+    private static final int WORKSPACE_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static boolean nativeLoaded;
@@ -95,6 +108,14 @@ public final class MainActivity extends Activity {
                 } catch (android.content.ActivityNotFoundException error) {
                     publishWorkspaceStatus(workspaceStatus("error", "Системный выбор папки недоступен"));
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public void scanWorkspace() {
+            inferenceExecutor.execute(() -> {
+                try { publishWorkspaceScan(scanWorkspaceFiles()); }
+                catch (Exception error) { publishWorkspaceScan(workspaceScanError("Не удалось прочитать проект: " + error.getClass().getSimpleName())); }
             });
         }
 
@@ -191,6 +212,175 @@ public final class MainActivity extends Activity {
         if (webView == null) return;
         webView.post(() -> webView.evaluateJavascript(
                 "window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")", null));
+    }
+
+
+    private JSONObject workspaceScanError(String message) {
+        JSONObject result = new JSONObject();
+        try { result.put("ok", false); result.put("message", message); }
+        catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishWorkspaceScan(JSONObject result) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusWorkspaceScan && window.onNexusWorkspaceScan(" + result.toString() + ")", null));
+    }
+
+    private JSONObject scanWorkspaceFiles() throws Exception {
+        String stored = getSharedPreferences(WORKSPACE_PREFS, MODE_PRIVATE).getString("uri", "");
+        if (stored.isEmpty()) return workspaceScanError("Сначала выбери папку проекта");
+        Uri treeUri = Uri.parse(stored);
+        String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+        Uri rootUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
+        org.json.JSONArray files = new org.json.JSONArray();
+        int[] totalBytes = new int[]{0};
+        int[] scanned = new int[]{0};
+        int[] skipped = new int[]{0};
+        Set<String> visited = new HashSet<>();
+        scanWorkspaceDirectory(treeUri, rootUri, "", 0, files, totalBytes, scanned, skipped, visited);
+        JSONObject result = new JSONObject();
+        result.put("ok", true);
+        result.put("message", "Анализ завершён. Файлы только прочитаны, изменения не выполнялись.");
+        result.put("files", files);
+        result.put("fileCount", files.length());
+        result.put("scanned", scanned[0]);
+        result.put("skipped", skipped[0]);
+        result.put("totalBytes", totalBytes[0]);
+        result.put("limits", "depth=5; files=200; file=128KiB; total=2MiB");
+        return result;
+    }
+
+    private void scanWorkspaceDirectory(Uri treeUri, Uri directoryUri, String parentPath, int depth,
+            org.json.JSONArray files, int[] totalBytes, int[] scanned, int[] skipped,
+            Set<String> visited) throws Exception {
+        if (depth > WORKSPACE_MAX_DEPTH || files.length() >= WORKSPACE_MAX_FILES
+                || totalBytes[0] >= WORKSPACE_MAX_TOTAL_BYTES) return;
+        String directoryId = DocumentsContract.getDocumentId(directoryUri);
+        if (!visited.add(directoryId)) return;
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, directoryId);
+        String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE
+        };
+        try (Cursor cursor = getContentResolver().query(childrenUri, projection, null, null, null)) {
+            if (cursor == null) return;
+            int idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+            int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
+            while (cursor.moveToNext() && files.length() < WORKSPACE_MAX_FILES
+                    && totalBytes[0] < WORKSPACE_MAX_TOTAL_BYTES) {
+                String documentId = cursor.getString(idColumn);
+                String name = cursor.getString(nameColumn);
+                String mime = cursor.getString(mimeColumn);
+                if (name == null || name.isEmpty() || documentId == null) { skipped[0]++; continue; }
+                if (name.equals(".") || name.equals("..") || (name.startsWith(".") && !isAllowedDotFile(name))) {
+                    skipped[0]++; continue;
+                }
+                String lower = name.toLowerCase(Locale.ROOT);
+                Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    if (isIgnoredDirectory(lower)) { skipped[0]++; continue; }
+                    if (depth < WORKSPACE_MAX_DEPTH) {
+                        scanWorkspaceDirectory(treeUri, childUri,
+                                parentPath.isEmpty() ? name : parentPath + "/" + name,
+                                depth + 1, files, totalBytes, scanned, skipped, visited);
+                    } else skipped[0]++;
+                    continue;
+                }
+                if (!isAllowedWorkspaceFile(name)) { skipped[0]++; continue; }
+                long reportedSize = sizeColumn >= 0 && !cursor.isNull(sizeColumn) ? cursor.getLong(sizeColumn) : -1;
+                if (reportedSize > WORKSPACE_MAX_FILE_BYTES
+                        || reportedSize > WORKSPACE_MAX_TOTAL_BYTES - totalBytes[0]) {
+                    skipped[0]++; continue;
+                }
+                byte[] bytes;
+                try (InputStream input = getContentResolver().openInputStream(childUri)) {
+                    if (input == null) { skipped[0]++; continue; }
+                    bytes = readBounded(input, Math.min(WORKSPACE_MAX_FILE_BYTES,
+                            WORKSPACE_MAX_TOTAL_BYTES - totalBytes[0]));
+                } catch (Exception unreadable) { skipped[0]++; continue; }
+                if (bytes.length == 0 || bytes.length > WORKSPACE_MAX_FILE_BYTES
+                        || bytes.length > WORKSPACE_MAX_TOTAL_BYTES - totalBytes[0]) {
+                    skipped[0]++; continue;
+                }
+                String content;
+                try {
+                    content = StandardCharsets.UTF_8.newDecoder()
+                            .onMalformedInput(CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(bytes)).toString();
+                } catch (CharacterCodingException invalidText) { skipped[0]++; continue; }
+                if (content.indexOf('\u0000') >= 0) { skipped[0]++; continue; }
+                String relativePath = parentPath.isEmpty() ? name : parentPath + "/" + name;
+                JSONObject item = new JSONObject();
+                item.put("path", relativePath);
+                item.put("size", bytes.length);
+                item.put("sha256", sha256(bytes));
+                item.put("content", content);
+                files.put(item);
+                totalBytes[0] += bytes.length;
+                scanned[0]++;
+            }
+        }
+    }
+
+    private byte[] readBounded(InputStream input, int maximum) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream(Math.min(maximum, 8192));
+        byte[] buffer = new byte[8192];
+        int remaining = maximum + 1;
+        while (remaining > 0) {
+            int count = input.read(buffer, 0, Math.min(buffer.length, remaining));
+            if (count < 0) break;
+            output.write(buffer, 0, count);
+            remaining -= count;
+        }
+        return output.toByteArray();
+    }
+
+    private String sha256(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte value : digest) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return hex.toString();
+    }
+
+    private boolean isIgnoredDirectory(String name) {
+        return name.equals(".git") || name.equals("node_modules") || name.equals("build")
+                || name.equals(".gradle") || name.equals(".idea") || name.equals(".expo")
+                || name.equals("dist") || name.equals("vendor") || name.equals("target")
+                || name.equals(".next") || name.equals("Pods");
+    }
+
+    private boolean isAllowedDotFile(String name) {
+        return name.equals(".gitignore") || name.equals(".editorconfig") || name.equals(".npmrc")
+                || name.equals(".nvmrc") || name.equals(".env.example");
+    }
+
+    private boolean isAllowedWorkspaceFile(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        int dot = lower.lastIndexOf('.');
+        if (dot >= 0) {
+            String extension = lower.substring(dot);
+            return extension.equals(".java") || extension.equals(".kt") || extension.equals(".kts")
+                    || extension.equals(".js") || extension.equals(".mjs") || extension.equals(".cjs")
+                    || extension.equals(".ts") || extension.equals(".tsx") || extension.equals(".jsx")
+                    || extension.equals(".html") || extension.equals(".css") || extension.equals(".scss")
+                    || extension.equals(".json") || extension.equals(".xml") || extension.equals(".gradle")
+                    || extension.equals(".md") || extension.equals(".txt") || extension.equals(".py")
+                    || extension.equals(".c") || extension.equals(".h") || extension.equals(".cc")
+                    || extension.equals(".cpp") || extension.equals(".hpp") || extension.equals(".cmake")
+                    || extension.equals(".yml") || extension.equals(".yaml") || extension.equals(".toml")
+                    || extension.equals(".properties") || extension.equals(".sh") || extension.equals(".sql")
+                    || extension.equals(".swift") || extension.equals(".dart") || extension.equals(".go")
+                    || extension.equals(".rs") || extension.equals(".vue") || extension.equals(".svelte");
+        }
+        return lower.equals("readme") || lower.equals("makefile") || lower.equals("dockerfile")
+                || lower.equals("cmakelists.txt") || lower.equals("license");
     }
 
     private void handleWorkspaceResult(int resultCode, Intent data) {
