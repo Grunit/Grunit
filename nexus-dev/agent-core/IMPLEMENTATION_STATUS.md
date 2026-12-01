@@ -104,3 +104,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `pipeline-contract.test.js` and `PIPELINE_CONTRACT.md` added. Tests are not run here.
 
 - `pipeline-contract.js` hardened: rejects empty plans, duplicate IDs, unknown dependencies, cycles; requires expected content for update/delete proposals. Integrated in facade. Tests expanded, not executed.
+
+
+## Integration audit fixes
+- Audited `coding-pipeline.js`: repair loop could call missing optional `proposeRepair` before checking availability. Fixed guard and added regression test for rejected review without repair handler.
+- This is a source-level fix; test execution remains unverified.
