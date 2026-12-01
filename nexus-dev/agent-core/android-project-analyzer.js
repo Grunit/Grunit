@@ -44,11 +44,14 @@ export function analyzeAndroidProject({listing=[],sources=[]}={}){
   if(!hasRepositories&&settings.length===0)findings.push(finding("ANDROID_REPOSITORIES_UNCLEAR","low",f.path,"No repository declarations detected in module build file; repositories may be centralized elsewhere"));
  }
  for(const f of settings){
-  const include=/include\s*\(?\s*["'](:[A-Za-z0-9_:-]+)["']/g;let m;
+  const include=/\\binclude\\s*(?:\\(([^)]*)\\)|([^\\n;]+))/g;let m;
   while((m=include.exec(f.content))!==null){
-   const dir=m[1].slice(1).split(":").filter(Boolean).join("/");
-   if(!modulePaths.some(p=>p===dir||p===dir+"/app")&&!hasFile(paths,dir+"/build.gradle")&&!hasFile(paths,dir+"/build.gradle.kts"))
-    findings.push(finding("ANDROID_INCLUDED_MODULE_UNRESOLVED","medium",f.path,"Included Gradle module has no detected build file",m[1]));
+   const refs=m[1]??m[2]??"";
+   for(const ref of refs.matchAll(/["'](:[A-Za-z0-9_:-]+)["']/g)){
+    const dir=ref[1].slice(1).split(":").filter(Boolean).join("/");
+    if(!modulePaths.some(p=>p===dir||p===dir+"/app")&&!hasFile(paths,dir+"/build.gradle")&&!hasFile(paths,dir+"/build.gradle.kts"))
+     findings.push(finding("ANDROID_INCLUDED_MODULE_UNRESOLVED","medium",f.path,"Included Gradle module has no detected build file",ref[1]));
+   }
   }
  }
  const hasKotlin=[...paths].some(p=>/\.kt$/i.test(p)),hasJava=[...paths].some(p=>/\.java$/i.test(p));
