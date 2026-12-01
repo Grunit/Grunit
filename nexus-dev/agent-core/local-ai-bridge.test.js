@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import { buildLocalAiRequest, createGenerationController } from "./local-ai-bridge.js";
+const request = buildLocalAiRequest({task:"Fix a bug",context:"file: main.js",history:[{role:"user",content:"hello"}]});
+assert.ok(request.prompt.includes("Fix a bug"));
+assert.throws(()=>buildLocalAiRequest({task:""}),/Task/);
+assert.throws(()=>buildLocalAiRequest({task:"x",context:"a".repeat(17000)}),/budget/);
+let streamed="";
+const bridge=createGenerationController({async generate(req,{onToken}){onToken("Hi"); return "Hi";}});
+const result=await bridge.generate(request,{onToken:t=>streamed+=t});
+assert.equal(result.status,"completed");
+assert.equal(streamed,"Hi");
+const stoppedBridge=createGenerationController({async generate(req,{isStopped}){while(!isStopped()) await Promise.resolve(); return "ignored";}});
+const pending=stoppedBridge.generate(request);
+stoppedBridge.stop();
+const stopped=await pending;
+assert.equal(stopped.status,"stopped");
+console.log("local ai bridge tests passed");
