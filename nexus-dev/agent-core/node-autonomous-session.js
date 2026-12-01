@@ -8,6 +8,7 @@ import {buildRepairContext} from "./repair-context.js";
 import {createProjectTemplate} from "./project-template-engine.js";
 import {generateUiScreen} from "./ui-screen-generator.js";
 import {generateDatabaseSchema} from "./database-schema-generator.js";
+import {generateApiLayer} from "./api-layer-generator.js";
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
@@ -57,6 +58,16 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   if(await host.workspace.approve(request)!==true)return {status:"denied",tableName:database.tableName,quality,networkAllowed:false};
   const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
   return {status:"applied",tableName:database.tableName,result,quality,notes:database.notes,networkAllowed:false};
+ }
+ async function createApiLayer(options={}){
+  const api=generateApiLayer(options);
+  const proposal=validateProposal({operations:api.files});
+  const quality=assessChangeQuality(proposal.operations);
+  if(!quality||quality.status==="blocked")return {status:"blocked",resourceName:api.resourceName,quality,networkAllowed:false};
+  const request={kind:"api_layer",resourceName:api.resourceName,basePath:api.basePath,operations:proposal.operations.map(op=>({type:op.type,path:op.path,characters:op.content?.length||0})),quality};
+  if(await host.workspace.approve(request)!==true)return {status:"denied",resourceName:api.resourceName,quality,networkAllowed:false};
+  const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
+  return {status:"applied",resourceName:api.resourceName,basePath:api.basePath,result,quality,notes:api.notes,networkAllowed:false};
  }
  async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
  async function run(task,context={}){
@@ -120,5 +131,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
