@@ -13,6 +13,7 @@
 <main class="main"><div class="top"><div><div class="eyebrow">AUTONOMOUS DEVELOPMENT SYSTEM</div><div class="h1">Рабочая панель</div><div class="muted">Центр управления разработкой и AI-агентами</div></div><div class="pill">● CORE: ПРОТОТИП</div></div>
 <div class="grid"><div class="card"><div class="label">Проекты</div><div class="stat">0</div><div class="muted">Активных проектов</div></div><div class="card"><div class="label">Задачи в очереди</div><div class="stat" id="taskCount">0</div><div class="muted">Запланировано</div></div><div class="card"><div class="label">Автономный режим</div><div class="stat">OFF</div><div class="muted">Безопасный режим</div></div><div class="card"><div class="label">Сборки</div><div class="stat">0</div><div class="muted">APK / Web</div></div></div>
 <div class="section">Создать задачу агенту</div><div class="card"><form id="taskForm"><label class="label">Опиши, что нужно разработать</label><textarea id="taskInput" class="input" rows="3" placeholder="Например: Создай приложение привычек для Android с красивым интерфейсом..."></textarea><div class="actions"><button class="btn" type="submit">＋ Добавить в очередь</button><button type="button" class="btn secondary" id="clearBtn">Очистить</button></div></form></div>
+<div class="section">Рабочее пространство проекта</div><div class="card"><div style="font-weight:700">Подключение папки проекта</div><div class="muted" id="workspaceStatus" style="margin-top:8px">Папка проекта не выбрана</div><div class="actions"><button class="btn" id="chooseWorkspace">Выбрать папку проекта</button></div><div class="label" style="margin-top:10px">На этом этапе сохраняется доступ к папке. Чтение и изменение исходников пока отключены.</div></div>
 <div class="section">Обзор рабочего пространства</div><div class="two"><div class="card"><div style="font-weight:700;margin-bottom:12px">Очередь задач</div><div id="taskList"><div class="muted">Пока нет задач. Добавь первую задачу выше.</div></div></div><div class="card"><div style="font-weight:700;margin-bottom:12px">Системный журнал</div><div class="terminal" id="log">[NEXUS] Интерфейс запущен
 [CORE] Панель готова
 [INFO] Агент ожидает задачу пользователя
@@ -27,5 +28,10 @@ function escapeHtml(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>
 function writeLog(s){log.textContent+='\n['+new Date().toLocaleTimeString()+'] '+s;log.scrollTop=log.scrollHeight}
 form.onsubmit=e=>{e.preventDefault();const v=input.value.trim();if(!v)return;tasks.push(v);input.value='';render();writeLog('Задача добавлена: '+v)};
 document.querySelector('#clearBtn').onclick=()=>input.value='';
+const workspaceStatus=document.querySelector('#workspaceStatus');
+function refreshWorkspace(){try{const s=JSON.parse(NexusAndroid.getWorkspaceStatus());workspaceStatus.textContent=s.name?s.message+' · '+s.name:s.message;}catch(e){workspaceStatus.textContent='Рабочее пространство доступно только в Android-приложении';}}
+document.querySelector('#chooseWorkspace').onclick=()=>{if(window.NexusAndroid)NexusAndroid.chooseWorkspace();};
+window.onNexusWorkspaceStatus=s=>{workspaceStatus.textContent=s.name?s.message+' · '+s.name:s.message;writeLog('Рабочая папка: '+s.message);};
+if(window.NexusAndroid)refreshWorkspace();
 document.querySelector('#ping').onclick=()=>writeLog('Проверка интерфейса: OK. Backend-агент ещё не подключён.');
 </script></body></html>
