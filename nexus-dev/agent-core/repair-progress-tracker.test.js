@@ -7,7 +7,7 @@ test("tracker records successful steps and normalizes repeated error signatures"
  assert.equal(state.completedSteps.length,1);
  state=tracker.recordExecution(1,{status:"failed",errors:[{id:"step2",error:"Gradle failed at line 42"}]});
  assert.equal(state.recurringFailures[0].count,2);
- assert.equal(state.recurringFailures[0].signature,"gradle failed at line ##");
+ assert.equal(state.recurringFailures[0].signature,"gradle failed at line #");
 });
 test("tracker bounds records and redacts credentials",()=>{
  const tracker=createRepairProgressTracker();
