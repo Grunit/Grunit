@@ -234,3 +234,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `nexus-setup.test.js` for injected prerequisite probes and report formatting, plus `NEXUS_SETUP.md`.
 - The checker does not install software, download models, alter system configuration, or use network access. It is a readiness diagnostic only.
 - Tests are authored but have not been run here. Local model loading and APK builds remain unverified; Android SDK/Build Tools and OS sandboxing are still outstanding.
+
+## Integrated autonomous verification (2026-12-01)
+- Extended `node-agent-host.js` with `verifyProject(profile)`, exposing only predefined Node, web-build, and Android verification profiles through the existing approval-gated command runner.
+- Added host tests for unknown profile rejection and denied verification; a denied run cannot be reported as passed.
+- Extended `node-autonomous-session.js` with `verify(profile)` and `runAndVerify(task, profile, context)`. Verification is skipped if planned execution fails; overall completion requires an explicit passing verification result.
+- Added regression tests and updated integration documentation.
+- Source changes committed to `nexus-dev`; tests remain unexecuted in this environment. This integration still requires a real local runtime, safe injected step executor, and OS-level sandboxing before production use.
