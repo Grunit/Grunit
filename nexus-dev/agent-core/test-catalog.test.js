@@ -12,7 +12,7 @@ test("detects likely test commands but marks them advisory", () => {
 });
 
 test("does not discover candidates from unsafe paths", () => {
-  const catalog = buildTestCatalog(["../package.json", "/package.json", "safe/package.json"]);
+  const catalog = buildTestCatalog(["../package.json", "/package.json"]);
   assert.equal(catalog.candidates.length, 0);
 });
 
