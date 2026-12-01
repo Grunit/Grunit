@@ -11,3 +11,15 @@ test("command runner reports denied approval without execution",async()=>{
  const r=await host.runCommand({executable:"node",args:["-e","process.stdout.write('should-not-run')"]});
  assert.equal(r.status,"denied");
 });
+test("project verifier is exposed and rejects unknown profiles",async()=>{
+ const host=createNodeAgentHost(process.cwd(),{approval:async()=>false});
+ assert.equal(typeof host.verifyProject,"function");
+ await assert.rejects(host.verifyProject("arbitrary-shell"),/Unknown verification profile/);
+});
+test("project verification uses the same explicit approval gate",async()=>{
+ let approvals=0;
+ const host=createNodeAgentHost(process.cwd(),{approval:async()=>{approvals++;return false;}});
+ const result=await host.verifyProject("node-test");
+ assert.equal(result.status,"denied");
+ assert.equal(approvals,1);
+});
