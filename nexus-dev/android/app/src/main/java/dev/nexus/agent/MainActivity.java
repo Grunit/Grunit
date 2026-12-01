@@ -101,11 +101,11 @@ public final class MainActivity extends Activity {
             inferenceExecutor.execute(() -> {
                 String uriText = getSharedPreferences(PREFS, MODE_PRIVATE).getString("uri", "");
                 if (uriText.isEmpty()) {
-                    publishInferenceStatus("{\\"ok\\":false,\\"message\\":\\"Сначала выбери GGUF-модель\\"}");
+                    publishInferenceStatus(inferenceError("Сначала выбери GGUF-модель"));
                     return;
                 }
                 if (!nativeLoaded) {
-                    publishInferenceStatus("{\\"ok\\":false,\\"message\\":\\"Нативный движок не загружен\\"}");
+                    publishInferenceStatus(inferenceError("Нативный движок не загружен"));
                     return;
                 }
                 try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(Uri.parse(uriText), "r")) {
@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
                     String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
                     publishInferenceStatus(result);
                 } catch (Exception error) {
-                    publishInferenceStatus("{\\"ok\\":false,\\"message\\":\\"Ошибка загрузки: " + error.getClass().getSimpleName() + "\\"}");
+                    publishInferenceStatus(inferenceError("Ошибка загрузки: " + error.getClass().getSimpleName()));
                 }
             });
         }
@@ -125,7 +125,7 @@ public final class MainActivity extends Activity {
                     String result = nativeGenerate(prompt, 256);
                     publishGenerated(result);
                 } catch (Exception error) {
-                    publishGenerated("{\\"ok\\":false,\\"message\\":\\"Ошибка генерации: " + error.getClass().getSimpleName() + "\\"}");
+                    publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
                 }
             });
         }
@@ -146,6 +146,15 @@ public final class MainActivity extends Activity {
             } catch (JSONException ignored) { }
             return status.toString();
         }
+    }
+
+    private String inferenceError(String message) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("ok", false);
+            result.put("message", message);
+        } catch (JSONException ignored) { }
+        return result.toString();
     }
 
     private void publishInferenceStatus(String result) {

@@ -120,7 +120,9 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
         return json_string(env, "{\"ok\":false,\"message\":\"llama.cpp не смог загрузить GGUF-модель\"}");
     }
     auto context_params = llama_context_default_params();
-    const int context_size = requested_context < 512 ? 512 : (requested_context > 4096 ? 4096 : requested_context);
+    const int requested = requested_context < 512 ? 512 : (requested_context > 4096 ? 4096 : requested_context);
+    const int trained = llama_model_n_ctx_train(model);
+    const int context_size = trained > 0 && trained < requested ? trained : requested;
     context_params.n_ctx = static_cast<uint32_t>(context_size);
     context_params.n_batch = 512;
     context_params.n_ubatch = 512;
