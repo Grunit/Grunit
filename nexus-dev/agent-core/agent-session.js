@@ -25,6 +25,7 @@ export function createAgentSession({id, task, context = ""} = {}) {
     history.push({type:cleanText(type,40), message:cleanText(message,1000), at:new Date().toISOString()});
     if (history.length > MAX_HISTORY) history = history.slice(-MAX_HISTORY);
   }
+  function snapshot() { return {id,task:taskText,context:contextText,state,actions,retries,history:history.slice()}; }
   function transition(next, detail = "") {
     if (!STATES.includes(next)) throw new TypeError("Unknown session state");
     const allowed = {
@@ -47,7 +48,7 @@ export function createAgentSession({id, task, context = ""} = {}) {
     retry() { if (retries>=MAX_RETRIES) throw new Error("Retry limit reached"); retries++; return retries; },
     setContext(value) { contextText=cleanText(value,MAX_CONTEXT); },
     record,
-    snapshot() { return {id,task:taskText,context:contextText,state,actions,retries,history:history.slice()}; }
+    snapshot
   };
 }
 export { STATES, MAX_ACTIONS, MAX_RETRIES, MAX_HISTORY };
