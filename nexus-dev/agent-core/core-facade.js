@@ -13,7 +13,8 @@ export function createNexusCore(adapters = {}) {
  const queue=createTaskQueue({storage:adapters.storage});
  const workspace=createWorkspaceManager(adapters.workspace,adapters.workspaceOptions);
  const runCommand=createCommandRunner({hostRun:adapters.commandHost,approval:adapters.approve,limits:adapters.commandLimits});
- const applyOperations=async operations=>{const approved=await adapters.approve({capability:"file_changes",operations});if(approved!==true) return {status:"denied"};return applyFileOperations(adapters.applyOperations,operations,true,adapters.patchOptions);};
+ const applyApprovedOperations=operations=>applyFileOperations(adapters.applyOperations,operations,true,adapters.patchOptions);
+ const applyOperations=async operations=>{const approved=await adapters.approve({capability:"file_changes",operations});if(approved!==true) return {status:"denied"};return applyApprovedOperations(operations);};
  return Object.freeze({
   queue,workspace,runCommand,
   createSession:(sessionOptions)=>createAgentSession(sessionOptions),
@@ -22,10 +23,10 @@ export function createNexusCore(adapters = {}) {
    analyze:async text=>workspace.list(),
    plan:async(text,analysis)=>validatePlan(await adapters.plan(text,analysis)),
    propose:async(text,plan,analysis)=>validateProposal(await adapters.propose(text,plan,analysis)),
-   apply:applyOperations,
+   apply:applyApprovedOperations,
    test:adapters.runTests,
    review:adapters.review,
    proposeRepair:adapters.proposeRepair
-  },task,{approved:false})
+  },task,{...options,approved:false,approveProposal:async request=>adapters.approve({capability:"file_changes",task:request.task,plan:request.plan,proposal:request.proposal})})
  });
 }
