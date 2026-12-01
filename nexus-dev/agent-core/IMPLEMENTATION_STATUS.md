@@ -53,3 +53,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Offline project map analyzer
 - Added `project-map.js`: analyzes host-provided listings, classifies file extensions, summarizes likely entry points, estimates bytes, and warns about missing lockfiles/Gradle wrappers. It does not access the filesystem.
 - Added `project-map.test.js` and `PROJECT_MAP.md`. Tests are authored but not run.
+
+
+## Patch proposal validation
+- Added `patch-validator.js`: validates bounded patch text, paths, duplicate operations, file/line limits, and update hunk markers; does not apply patches.
+- Added `patch-validator.test.js` and `PATCH_VALIDATOR.md`. Tests authored but not executed.
