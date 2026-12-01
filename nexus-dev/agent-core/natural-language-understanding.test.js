@@ -37,3 +37,17 @@ test("rejects empty and oversized text", () => {
   assert.throws(() => analyzeNaturalLanguage(""));
   assert.throws(() => analyzeNaturalLanguage("x".repeat(4001)));
 });
+
+
+test("understands casual requests with polite words and typos", () => {
+  const result = analyzeNaturalLanguage("Ну, сделай мне приложение для андройда, чтобы оно не вылетало");
+  assert.equal(result.primaryIntent, "create_project");
+  assert.equal(result.platform, "android");
+  assert.ok(result.normalized.includes("андроида"));
+});
+
+test("recognizes everyday phrases for repair and design", () => {
+  assert.ok(analyzeNaturalLanguage("Оно вообще не запускается").intents.includes("fix_bug"));
+  assert.ok(analyzeNaturalLanguage("Сделай интерфейс попроще").intents.includes("improve_design"));
+  assert.ok(analyzeNaturalLanguage("Можешь добавить возможность фотографировать").intents.includes("add_feature"));
+});
