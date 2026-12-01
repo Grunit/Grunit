@@ -14,3 +14,10 @@ test("rejects excessive listing or sources",()=>{
  assert.throws(()=>buildProjectContext({listing:new Array(3001).fill({path:"a.js"})}),/listing limit/);
  assert.throws(()=>buildProjectContext({sources:new Array(101).fill({path:"a.js",content:""})}),/source file limit/);
 });
+
+test("includes bounded source diagnostics for planner context",()=>{
+ const out=buildProjectContext({listing:[{path:"settings.gradle"}],sources:[{path:"src/main.js",content:"import x from './missing';"}]});
+ assert.equal(out.diagnostics.status,"review");
+ assert.equal(out.diagnostics.findings[0].code,"UNRESOLVED_RELATIVE_IMPORT");
+ assert.ok(out.contextCharacters<=MAX_CONTEXT_CHARS);
+});
