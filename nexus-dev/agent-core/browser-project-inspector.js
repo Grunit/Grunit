@@ -1,14 +1,14 @@
 (function(root){
 "use strict";
 const MAX_FILES=300,MAX_FILE_BYTES=512*1024,MAX_TOTAL_BYTES=5*1024*1024;
-const TEXT_EXT=new Set(["js","jsx","ts","tsx","java","kt","kts","gradle","json","xml","html","css","scss","py","md","yml","yaml","toml","properties","sh","sql","go","rs","swift","dart","vue","svelte"]);
+const TEXT_EXT=new Set(["js","jsx","ts","tsx","java","kt","kts","gradle","json","xml","html","css","scss","py","md","yml","yaml","toml","properties","sh","sql","go","rs","swift","dart","vue","svelte","txt"]);
 function analyzeProject(files){
  if(!Array.isArray(files)||files.length===0)throw new TypeError("Select at least one project file");
  if(files.length>MAX_FILES)throw new RangeError("Project contains too many files");
  let total=0,scanned=0;const extensions={},paths=[],findings=[],stack=new Set();
  const add=(severity,code,message,path)=>findings.push({severity,code,message,path:path||""});
  for(const file of files){
-  const path=String(file.path||file.name||"").replace(/\\\\/g,"/").replace(/^\\.\\//,"");
+  const path=String(file.path||file.name||"").replace(/\\/g,"/").replace(/^\.\//,"");
   if(!path||path.startsWith("/")||path.split("/").includes("..")){add("warning","UNSAFE_PATH","Пропущен путь с недопустимыми сегментами",path);continue;}
   const content=String(file.content||"");const bytes=Number(file.size)||new TextEncoder().encode(content).length;
   if(bytes>MAX_FILE_BYTES){add("info","FILE_TOO_LARGE","Файл пропущен: превышен лимит 512 КБ",path);continue;}
@@ -24,16 +24,16 @@ function analyzeProject(files){
   if(lower.endsWith("requirements.txt")||lower.endsWith("pyproject.toml"))stack.add("Python");
   if(lower.endsWith("cargo.toml"))stack.add("Rust");
   if(lower.endsWith("go.mod"))stack.add("Go");
-  text.split(/\\r?\\n/).forEach((line,index)=>{
-   if(/\\b(TODO|FIXME|HACK)\\b/i.test(line))add("info","TODO_MARKER","Найден маркер TODO/FIXME/HACK · строка "+(index+1),path);
-   if(/\\beval\\s*\\(/.test(line))add("warning","DYNAMIC_EVAL","Вызов eval требует ручной проверки · строка "+(index+1),path);
-   if(/\\binnerHTML\\s*=/.test(line))add("info","HTML_INJECTION_SURFACE","Присваивание innerHTML требует проверки источника данных · строка "+(index+1),path);
+  text.split(/\r?\n/).forEach((line,index)=>{
+   if(/\b(TODO|FIXME|HACK)\b/i.test(line))add("info","TODO_MARKER","Найден маркер TODO/FIXME/HACK · строка "+(index+1),path);
+   if(/\beval\s*\(/.test(line))add("warning","DYNAMIC_EVAL","Вызов eval требует ручной проверки · строка "+(index+1),path);
+   if(/\binnerHTML\s*=/.test(line))add("info","HTML_INJECTION_SURFACE","Присваивание innerHTML требует проверки источника данных · строка "+(index+1),path);
    if(/-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/.test(line))add("critical","PRIVATE_KEY","Похоже на приватный ключ в исходниках",path);
-   if(/(?:api[_-]?key|secret|password)\\s*[:=]\\s*["'][^"']{12,}["']/i.test(line))add("warning","POSSIBLE_SECRET","Возможный секрет или ключ в исходниках · строка "+(index+1),path);
+   if(/(?:api[_-]?key|secret|password)\s*[:=]\s*["'][^"']{12,}["']/i.test(line))add("warning","POSSIBLE_SECRET","Возможный секрет или ключ в исходниках · строка "+(index+1),path);
   });
-  if(/(^|\\/)src\\/test\\//i.test(path)||/\\.test\\.[jt]sx?$/.test(path)||/Test\\.java$/.test(path))stack.add("Tests");
+  if(/(^|\/)src\/test\//i.test(path)||/\.test\.[jt]sx?$/.test(path)||/Test\.java$/.test(path))stack.add("Tests");
  }
- if(stack.has("Android")&&!paths.some(p=>/(^|\\/)app\\/build\\.gradle(\\.kts)?$/i.test(p))&&!paths.some(p=>/(^|\\/)build\\.gradle(\\.kts)?$/i.test(p)))add("info","ANDROID_BUILD_FILE_MISSING","Android manifest найден, но Gradle build file не попал в импорт");
+ if(stack.has("Android")&&!paths.some(p=>/(^|\/)app\/build\.gradle(\.kts)?$/i.test(p))&&!paths.some(p=>/(^|\/)build\.gradle(\.kts)?$/i.test(p)))add("info","ANDROID_BUILD_FILE_MISSING","Android manifest найден, но Gradle build file не попал в импорт");
  const counts={critical:0,warning:0,info:0};findings.forEach(f=>counts[f.severity]=(counts[f.severity]||0)+1);
  return {name:"Imported project",analyzedAt:new Date().toISOString(),files:scanned,totalBytes:total,extensions,stack:Array.from(stack).sort(),findings:findings.slice(0,500),counts,limits:{maxFiles:MAX_FILES,maxFileBytes:MAX_FILE_BYTES,maxTotalBytes:MAX_TOTAL_BYTES},executionEnabled:false};
 }
