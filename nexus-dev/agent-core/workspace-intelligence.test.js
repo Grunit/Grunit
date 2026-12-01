@@ -11,6 +11,7 @@ test("reads bounded source files and returns dependency-aware planning context",
  assert.ok(result.planningGuidance.startWith.some(x=>x.path==="src/main.js"));
  assert.ok(result.projectIntelligence.dependencyImpact.suggestedTests.includes("src/core.test.js"));
  assert.equal(result.executionEnabled,false);
+ assert.ok(result.contextCharacters<=24000);
  assert.ok(reads.length<=MAX_SOURCE_FILES);
 });
 test("ignores oversized and unreadable source files without aborting scan",async()=>{
