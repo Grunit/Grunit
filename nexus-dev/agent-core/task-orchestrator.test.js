@@ -1,7 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),o=require("./task-orchestrator");
 test("creates task and bounded iterations",()=>{const t=o.create("build web app",{maxIterations:99});assert.equal(t.maxIterations,10);assert.equal(o.nextIteration(t),true);assert.equal(t.iteration,1);});
 test("permissions default denied and explicit",()=>{const t=o.create("change files");assert.equal(o.requestPermission(t,"write"),false);const u=o.create("execute",{allowExecute:true});assert.equal(o.requestPermission(u,"execute"),true);});
-test("plan transitions and step statuses",()=>{const t=o.create("task");o.setPlan(t,["inspect","edit","test"]);o.markStep(t,"step-1","done");assert.equal(t.plan[0].status,"done");o.transition(t,"planning","plan made");assert.equal(t.phase,"planning");});
+test("plan transitions and step statuses",()=>{const t=o.create("task");o.setPlan(t,["inspect","edit","test"]);o.markStep(t,"step-1","approved");o.markStep(t,"step-1","running");o.markStep(t,"step-1","done");assert.equal(t.plan[0].status,"done");o.transition(t,"planning","plan made");assert.equal(t.phase,"planning");});
 test("cancel is terminal",()=>{const t=o.create("cancel me");o.cancel(t);assert.throws(()=>o.transition(t,"planning"));});
 
 test("rejects invalid phase skips and enforces approval phase",()=>{const t=o.create("secure flow");assert.throws(()=>o.transition(t,"executing"),/Invalid transition/);o.transition(t,"planning");assert.throws(()=>o.transition(t,"executing"),/Invalid transition/);o.transition(t,"awaiting-approval");o.transition(t,"executing");assert.equal(t.phase,"executing");});
@@ -9,3 +9,5 @@ test("failed tasks may retry planning but completed tasks are terminal",()=>{con
 
 test("bounds task descriptions, plan size, step text, and event log",()=>{const t=o.create("x".repeat(o.MAX_TASK+50));assert.equal(t.task.length,o.MAX_TASK);o.setPlan(t,Array(o.MAX_STEPS+10).fill("y".repeat(o.MAX_STEP_TEXT+20)));assert.equal(t.plan.length,o.MAX_STEPS);assert.equal(t.plan[0].description.length,o.MAX_STEP_TEXT);t.log=Array(150).fill({time:1,phase:"queued",note:"old"});o.transition(t,"planning","log trim");assert.ok(t.log.length<=o.MAX_LOG);assert.ok(t.log.at(-1).note.length<=o.MAX_NOTE);});
 test("terminal cancelled task cannot be cancelled again",()=>{const t=o.create("cancel once");o.cancel(t);assert.throws(()=>o.cancel(t),/Terminal task/);});
+
+test("task step requires approval before running and cannot skip phases",()=>{const t=o.create("step guard");o.setPlan(t,["write"]);assert.throws(()=>o.markStep(t,"step-1","running"),/Invalid step transition/);o.markStep(t,"step-1","approved");o.markStep(t,"step-1","running");assert.throws(()=>o.markStep(t,"step-1","pending"),/Invalid step transition/);o.markStep(t,"step-1","blocked");o.markStep(t,"step-1","pending");assert.equal(t.plan[0].status,"pending");});
