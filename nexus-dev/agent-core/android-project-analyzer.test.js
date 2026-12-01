@@ -32,3 +32,9 @@ test("enforces source and listing bounds",()=>{
  assert.throws(()=>analyzeAndroidProject({sources:Array(501).fill({path:"x.kt",content:""})}),/source limit/);
  assert.throws(()=>analyzeAndroidProject({listing:new Array(5001).fill({path:"x"})}),/listing limit/);
 });
+
+test("detects Android projects from inventory when build source is not loaded",()=>{
+ const r=analyzeAndroidProject({listing:[{path:"app/build.gradle"},{path:"gradlew"}],sources:[]});
+ assert.equal(r.detected,true);
+ assert.ok(r.findings.some(x=>x.code==="ANDROID_BUILD_SOURCE_UNAVAILABLE"));
+});
