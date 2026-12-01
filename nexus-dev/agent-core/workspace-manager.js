@@ -7,7 +7,7 @@ const normalizePath=(p)=>String(p||"").replace(/\\/g,"/");
 export function validateWorkspacePath(path, opts={}){
  const p=normalizePath(path), root=String(opts.root||"workspace").replace(/\\/g,"/").replace(/\/$/,"");
  if(!p||p.length>MAX_PATH||p.startsWith("/")||p.split("/").some(x=>!x||x==="."||x==="..")||/^[A-Za-z]:/.test(p)) return {ok:false,reason:"unsafe_path"};
- if(root&&p!==root&&!p.startsWith(root+"/")) return {ok:false,reason:"outside_workspace"};
+ // Paths are workspace-relative; root is passed to the host adapter, not prefixed onto paths.
  return {ok:true,path:p};
 }
 export function createWorkspaceManager(adapter, opts={}){
