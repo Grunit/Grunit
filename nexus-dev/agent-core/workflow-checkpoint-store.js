@@ -21,7 +21,7 @@ export function createWorkflowCheckpointStore(storage){
   save(snapshot){
    if(!valid(snapshot))throw new TypeError("Invalid workflow checkpoint");
    const previous=read().find(x=>x.id===snapshot.id);
-   if(previous&&!allowedTransition(previous.phase,snapshot.phase))throw new Error("Invalid workflow checkpoint transition: "+previous.phase+" -> "+snapshot.phase);
+   if(previous&&(previous.task!==snapshot.task||previous.profile!==snapshot.profile))throw new Error("Workflow checkpoint identity is immutable");\n   if(previous&&!allowedTransition(previous.phase,snapshot.phase))throw new Error("Invalid workflow checkpoint transition: "+previous.phase+" -> "+snapshot.phase);
    const rows=read().filter(x=>x.id!==snapshot.id);rows.push(snapshot);
    const trimmed=rows.slice(-MAX_ITEMS),raw=JSON.stringify(trimmed);
    if(raw.length>MAX_BYTES)throw new Error("Workflow checkpoint storage limit reached");
