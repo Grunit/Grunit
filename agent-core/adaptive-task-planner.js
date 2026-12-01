@@ -23,16 +23,17 @@ export function planTasks({tasks=[],completed=[],maxTasks=MAX_OUTPUT}={}){
  const unresolved=list.filter(t=>!done.has(t.id)&&!blocked.has(t.id)&&!scheduled.has(t.id)).map(t=>t.id);
  return {tasks:selected,metrics:{input:list.length,ready:initialReady,scheduled:ordered.length,selected:selected.length,blocked:blocked.size,missingDependencies:missing.length,cyclesOrUnresolved:unresolved.length,cycleGroups:cycleGroups.length,completed:done.size},blockedTasks:[...blocked].slice(0,MAX_TASKS),missingDependencies:missing.slice(0,MAX_TASKS),unresolved:unresolved.slice(0,MAX_TASKS),cycleGroups:cycleGroups.slice(0,MAX_TASKS),warnings:[...(duplicateIds?["Duplicate task IDs detected; later entries replace earlier ones in dependency lookup."]:[]),...(unresolved.length?["Unresolved tasks may be cyclic or depend on unresolved tasks."]:[]),...(cycleGroups.length?["Dependency cycles detected; these tasks require manual or automated replanning."]:[])],advisoryOnly:true,limits:{maxTasks:MAX_TASKS,maxOutput:MAX_OUTPUT}};
 }
-/** Add bounded, advisory detour tasks and re-run dependency planning. No execution. */
+export {MAX_TASKS,MAX_OUTPUT};
+
+/** Add bounded advisory detours and re-run dependency planning; never executes tasks. */
 export function replanWithDetours({tasks=[],completed=[],detours=[],maxDetours=3,maxTasks=MAX_OUTPUT}={}){
  if(!Array.isArray(detours)||detours.length>10)throw new RangeError("Detour catalog limit exceeded");
- const detourLimit=Math.floor(clamp(maxDetours,0,3)),existing=new Set(tasks.map(x=>String(x?.id||"")));
- const accepted=[];
- for(const d of detours.slice(0,detourLimit){
+ const limit=Math.floor(clamp(maxDetours,0,3)),existing=new Set(tasks.map(x=>String(x?.id||""))),accepted=[];
+ for(const d of detours.slice(0,limit)){
   if(!d||typeof d!=="object")continue;
   const id=String(d.id||"");
   if(!ID.test(id)||existing.has(id)||accepted.some(x=>x.id===id))continue;
-  const dependencies=Array.isArray(d.dependencies)?d.dependencies.filter(x=>ID.test(String(x))&& (existing.has(String(x))||accepted.some(y=>y.id===String(x)))).slice(0,10):[];
+  const dependencies=Array.isArray(d.dependencies)?d.dependencies.filter(x=>ID.test(String(x))&&(existing.has(String(x))||accepted.some(y=>y.id===String(x)))).slice(0,10):[];
   const title=clean(d.title,120),description=clean(d.description,MAX_TEXT);
   if(!title)continue;
   accepted.push({id,title,description,dependencies,priority:clamp(d.priority,0,100),risk:["low","medium","high","critical"].includes(d.risk)?d.risk:"medium",estimatedMinutes:clamp(d.estimatedMinutes,1,480)});
@@ -40,5 +41,3 @@ export function replanWithDetours({tasks=[],completed=[],detours=[],maxDetours=3
  const plan=planTasks({tasks:[...tasks,...accepted],completed,maxTasks});
  return {...plan,detoursAdded:accepted.length,detourIds:accepted.map(x=>x.id),advisoryOnly:true};
 }
-
-export {MAX_TASKS,MAX_OUTPUT};
