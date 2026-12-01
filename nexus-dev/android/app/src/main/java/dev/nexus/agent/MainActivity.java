@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -26,6 +27,16 @@ public final class MainActivity extends Activity {
     private static final String PREFS = "nexus_model";
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private static boolean nativeLoaded;
+    static {
+        try {
+            System.loadLibrary("nexus_native");
+            nativeLoaded = true;
+        } catch (UnsatisfiedLinkError error) {
+            nativeLoaded = false;
+        }
+    }
+    private static native String nativeInspectModel(int fileDescriptor);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,9 +100,42 @@ public final class MainActivity extends Activity {
                 status.put("size", prefs.getLong("size", 0));
                 status.put("uri", uri);
                 status.put("inference", false);
+                status.put("nativeBridge", nativeLoaded);
+                status.put("nativeInspection", inspectNativeModel(Uri.parse(uri)).toString());
             } catch (JSONException ignored) { }
             return status.toString();
         }
+    }
+
+    private JSONObject inspectNativeModel(Uri uri) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("available", nativeLoaded);
+            result.put("runtime", "llama.cpp_not_linked");
+            if (!nativeLoaded) {
+                result.put("message", "Нативный мост не загружен");
+                return result;
+            }
+            try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
+                if (descriptor == null) {
+                    result.put("available", false);
+                    result.put("message", "Не удалось открыть файловый дескриптор");
+                    return result;
+                }
+                String nativeResult = nativeInspectModel(descriptor.getFd());
+                JSONObject details = new JSONObject(nativeResult);
+                for (java.util.Iterator<String> keys = details.keys(); keys.hasNext();) {
+                    String key = keys.next();
+                    result.put(key, details.get(key));
+                }
+            }
+        } catch (Exception error) {
+            try {
+                result.put("available", false);
+                result.put("message", "Нативная проверка: " + error.getClass().getSimpleName());
+            } catch (JSONException ignored) { }
+        }
+        return result;
     }
 
     private void handleModelResult(int resultCode, Intent data) {
@@ -141,11 +185,18 @@ public final class MainActivity extends Activity {
                     .putString("name", name)
                     .putLong("size", size)
                     .apply();
-            JSONObject status = modelStatus("selected", "GGUF v" + formatVersion + ": заголовок проверен; запуск модели пока не подключён");
+            JSONObject nativeInfo = inspectNativeModel(uri);
+            if (nativeLoaded && !nativeInfo.optBoolean("seekable", false)) {
+                publishModelStatus(modelStatus("error", "Файл модели недоступен для нативного чтения: " + nativeInfo.optString("message", "неподдерживаемый источник")));
+                return;
+            }
+            JSONObject status = modelStatus("selected", "GGUF v" + formatVersion + ": заголовок проверен; llama.cpp пока не подключён");
             status.put("name", name);
             status.put("size", size);
             status.put("uri", uri.toString());
             status.put("inference", false);
+            status.put("nativeBridge", nativeLoaded);
+            status.put("nativeInspection", nativeInfo);
             publishModelStatus(status);
         } catch (Exception error) {
             publishModelStatus(modelStatus("error", "Ошибка доступа к модели: " + error.getClass().getSimpleName()));
