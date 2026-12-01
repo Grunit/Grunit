@@ -25,5 +25,5 @@ export function createLlamaCppRuntime(config,{timeoutMs=180000,outputBytes=16000
    child.stdin.end(prompt);
   });
  }
- return Object.freeze({generate,offline:true,networkAllowed:false,modelPath:model,contextSize:context,outputTokens:tokens});
+ return Object.freeze({generate,offline:true,networkAllowed:false,networkEnabled:false,modelPath:model,contextSize:context,outputTokens:tokens});
 }
