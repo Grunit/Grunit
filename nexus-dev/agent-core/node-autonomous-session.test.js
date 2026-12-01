@@ -94,3 +94,31 @@ test("quality-gate block fails the autonomous step instead of counting it comple
  assert.equal(result.execution.status,"failed");
  assert.match(result.execution.errors[0].error,/quality gate blocked/);
 });
+
+test("repair uses the local model by default and supplies bounded failure feedback",async()=>{
+ let executions=0,modelCalls=0,repairPrompt="";
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{networkEnabled:false,generate:async request=>{modelCalls++;repairPrompt=request.prompt;return JSON.stringify(validPlan);}},
+  approval:async()=>true,
+  stepExecutor:async()=>{executions++;if(executions===1)throw new Error("test compile failure");return {status:"ok"};}
+ });
+ const result=await session.repair("fix compilation",validPlan,{diagnostics:{findings:[{code:"TEST_FAILURE",severity:"high",message:"compile issue"}]}});
+ assert.equal(result.status,"completed");
+ assert.equal(executions,2);
+ assert.equal(modelCalls,1);
+ assert.match(repairPrompt,/FAILURE FEEDBACK/);
+ assert.match(repairPrompt,/test compile failure/);
+});
+test("custom repair planner receives diagnostic feedback and remains offline",async()=>{
+ let received;
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{networkEnabled:false,generate:async()=>JSON.stringify(validPlan)},
+  approval:async()=>true,
+  stepExecutor:async()=>{throw new Error("missing import");},
+  repairPlanner:async args=>{received=args;return validPlan;}
+ });
+ const result=await session.repair("fix import",validPlan,{});
+ assert.equal(result.status,"failed");
+ assert.equal(received.networkAllowed,false);
+ assert.match(JSON.stringify(received.feedback.repairFeedback),/missing import/);
+});
