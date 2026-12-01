@@ -227,3 +227,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added tests and docs for both modules. Tests/builds were authored but not executed in this environment.
 - Corrected workspace-manager default root to align project-relative paths with the Node host; exposed `networkEnabled:false` on llama.cpp runtime for the model runtime contract; allowed the repository Gradle wrapper in the command host.
 - Remaining blockers: no confirmed local Node/llama.cpp/Gradle/Android SDK environment, no actual model loaded, no end-to-end run, and OS sandboxing is still required.
+
+
+## Offline setup diagnostics (2026-12-01)
+- Added `nexus-setup.js`: CLI environment report for Node.js, llama.cpp CLI, Java, Gradle, and an optional local model path; supports human-readable and JSON output.
+- Added `nexus-setup.test.js` for injected prerequisite probes and report formatting, plus `NEXUS_SETUP.md`.
+- The checker does not install software, download models, alter system configuration, or use network access. It is a readiness diagnostic only.
+- Tests are authored but have not been run here. Local model loading and APK builds remain unverified; Android SDK/Build Tools and OS sandboxing are still outstanding.
