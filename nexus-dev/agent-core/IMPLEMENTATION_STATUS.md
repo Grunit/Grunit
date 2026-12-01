@@ -213,3 +213,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added tests and host docs; tests are authored but **not executed** in this environment.
 - Fixed async approval callback handling in `node-agent-workspace.js`.
 - Security note: command allowlisting is not an OS sandbox; use a restricted account/container and network/filesystem/process controls. Command arguments for allowlisted tools still require careful review.
+
+## Local model runtime and autonomous session integration (2026-12-01)
+- Added `node-llama-runtime.js`: host adapter for locally installed llama.cpp CLI, with offline declaration, bounded prompt/output and timeout, and no shell.
+- Added `node-autonomous-session.js`: composes local planner, Node agent host, serial scheduler, and bounded repair loop. The actual step executor remains host-injected and must safely map structured actions; arbitrary model text is never executed as a command.
+- Added docs and tests for runtime/session composition. Tests not executed in this environment.
+- Fixed syntax errors in `pipeline-contract.js` and `plan-scheduler.js` identified during source audit.
+- Real local model loading, CLI compatibility, runtime execution, and end-to-end builds remain unverified.
