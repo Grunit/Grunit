@@ -119,3 +119,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added regression tests for Windows drive path rejection, invalid maxFiles, and byte-size handling.
 - Found unresolved integration limitation: the facade currently requires commandHost even for proposal-only usage, and its runTask pipeline intentionally never applies changes (approved=false). Approval-bound execution needs an explicit workflow design and adapter integration tests.
 - No runtime/test execution was available; commits are source changes, not verified execution.
+
+## Patch preflight improvement (2026-12-01)
+- `patch-apply.js` now preflights all operations before the first mutation: validates operation types/paths, duplicate paths, existence/conflicts, adapter support, and content bounds.
+- Regression tests verify a later stale-content failure does not leave earlier create operations applied, and duplicate target paths are rejected.
+- `PATCH_PREFLIGHT.md` documents the behavior and the remaining non-transactional limitation: adapter failures during mutation can still leave partial writes. No tests executed in this environment.
