@@ -1,6 +1,9 @@
 /** Task orchestration scaffold. Tool execution is intentionally delegated and permission-gated. */
 (function(root){ "use strict";
-const MAX_TASK=2000,MAX_STEPS=100,MAX_STEP_TEXT=3000,MAX_LOG=100,MAX_NOTE=1000;\nfunction clean(value,max){return String(value??"").replace(/[\\u0000-\\u001F]/g," ").slice(0,max);}\nfunction addLog(t,phase,note){t.log.push({time:Date.now(),phase,note:clean(note,MAX_NOTE)});if(t.log.length>MAX_LOG)t.log.splice(0,t.log.length-MAX_LOG);}\nconst PHASES=["queued,"planning","awaiting-approval","executing","testing","repairing","completed","failed","cancelled"];
+const MAX_TASK=2000,MAX_STEPS=100,MAX_STEP_TEXT=3000,MAX_LOG=100,MAX_NOTE=1000;
+function clean(value,max){return String(value??"").replace(/[\\u0000-\\u001F]/g," ").slice(0,max);}
+function addLog(t,phase,note){t.log.push({time:Date.now(),phase,note:clean(note,MAX_NOTE)});if(t.log.length>MAX_LOG)t.log.splice(0,t.log.length-MAX_LOG);}
+const PHASES=["queued","planning","awaiting-approval","executing","testing","repairing","completed","failed","cancelled"];
 const ALLOWED={queued:["planning","cancelled","failed"],planning:["awaiting-approval","failed","cancelled"],"awaiting-approval":["planning","executing","failed","cancelled"],executing:["testing","repairing","failed","cancelled"],testing:["completed","repairing","failed","cancelled"],repairing:["planning","executing","testing","failed","cancelled"],failed:["planning","cancelled"],completed:[],cancelled:[]};
 function create(task,opts){const text=String(task||"").trim();if(!text)throw new Error("Task description required");return {id:"nx-"+Date.now().toString(36),task:clean(text,MAX_TASK),phase:"queued",plan:[],steps:[],iteration:0,maxIterations:Math.max(1,Math.min(10,Number(opts&&opts.maxIterations)||3)),permissions:{write:Boolean(opts&&opts.allowWrite),execute:Boolean(opts&&opts.allowExecute),network:Boolean(opts&&opts.allowNetwork)},log:[],createdAt:Date.now()};}
 function transition(t,next,note){if(!PHASES.includes(next))throw new Error("Unknown phase");if(!ALLOWED[t.phase]?.includes(next))throw new Error("Invalid transition: "+t.phase+" -> "+next);t.phase=next;if(note)addLog(t,next,note);return t;}
