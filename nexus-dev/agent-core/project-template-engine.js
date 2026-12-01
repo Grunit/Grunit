@@ -3,12 +3,12 @@ const TEMPLATES=Object.freeze([
  {id:"android-kotlin-basic",name:"Android Kotlin starter",platform:"android",description:"Single-activity Android application using Kotlin and Gradle Kotlin DSL."},
  {id:"web-vanilla",name:"Offline web starter",platform:"web",description:"Dependency-free HTML, CSS, and JavaScript application."}
 ]);
-function safeName(value){const name=String(value||"").trim();if(!name||name.length>MAX_NAME||/[<>\u0000-\u001f]/.test(name))throw new TypeError("Invalid project name");return name;}
+function safeName(value){const name=String(value||"").trim();if(!name||name.length>MAX_NAME||/[<>/\\\u0000-\u001f]/.test(name))throw new TypeError("Invalid project name");return name;}
 function safePackage(value){const p=String(value||"").trim();if(p.length>180||!/^(?:[a-z][a-z0-9_]*)(?:\.[a-z][a-z0-9_]*){1,8}$/.test(p))throw new TypeError("Invalid Java package identifier");return p;}
 function xml(value){return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
 function kotlinText(value){return value.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\$/g,"\\$");}
 function html(value){return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
-function file(path,content){return {operation:"create",path,content,expectedContent:null};}
+function file(path,content){return {type:"create",path,content,expectedContent:null};}
 function android(name,pkg){
  const safe=xml(name),pkgPath=pkg.replace(/\./g,"/");
  return [
