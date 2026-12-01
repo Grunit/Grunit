@@ -11,5 +11,5 @@ test("repair limit stops and preserves failure report",async()=>{
 test("repair planner may block and plan validation remains active",async()=>{
  const out=await runWithRepair({task:"t",initialPlan:{steps:[{id:"a",title:"fail"}]},executeStep:async()=>{throw Error("bad");},replan:async()=>null});
  assert.equal(out.status,"blocked");
- await assert.rejects(runWithRepair({task:"t",initialPlan:{steps:[{id:"a",title:"ok"}]},executeStep:async()=>{},replan:async()=>({steps:[]})}),/executeStep and replan/);
+ await assert.rejects(runWithRepair({task:"t",initialPlan:{steps:[{id:"a",title:"ok"}]},replan:async()=>({steps:[]})}),/executeStep and replan/);
 });
