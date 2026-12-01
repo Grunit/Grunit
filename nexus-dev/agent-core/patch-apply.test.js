@@ -26,7 +26,7 @@ test("preflights all operations so a later validation failure prevents earlier w
  assert.equal(files["new.txt"],undefined);assert.equal(writes,0);
 });
 test("rejects duplicate paths during preflight",async()=>{
- const files={};const a={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c};
+ const files={};const a={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c,remove:async p=>delete files[p]};
  await assert.rejects(applyFileOperations(a,[{type:"create",path:"x.txt",content:"1"},{type:"create",path:"x.txt",content:"2"}],true),/duplicate_operation_path/);
  assert.equal(files["x.txt"],undefined);
 });
