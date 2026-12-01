@@ -32,6 +32,7 @@ export function createWorkflowCheckpointStore(storage){
    storage.setItem(KEY,raw);return snapshot.id;
   },
   get(id){return read().find(x=>x.id===id)||null;},
+  resumable(){return read().filter(x=>["inspected","planned","creating","created"].includes(x.phase)).sort((a,b)=>b.updatedAt-a.updatedAt);},
   list(){return read().map(({id,task,profile,phase,updatedAt,error})=>({id,task,profile,phase,updatedAt,error}));},
   remove(id){const rows=read().filter(x=>x.id!==id);storage.setItem(KEY,JSON.stringify(rows));return rows.length;}
  });
