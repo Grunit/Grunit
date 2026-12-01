@@ -31,7 +31,7 @@ export async function runCodingPipeline(handlers,task,options={}){
  if(!approved)return {state:"awaiting_approval",trace,plan,proposal:checked.proposal,quality:checked.quality};
  let proposal=checked.proposal;
  let applied=await handlers.apply(proposal.operations,{approved:true,phase:"initial"}); 
- if(["failed","blocked","denied"].includes(applied?.status))return {state:"apply_failed",trace,plan,proposal,applied};
+ if(applied?.status!=="applied"){log("apply","failed",{phase:"initial",reportedStatus:applied?.status||"missing"});return {state:"apply_failed",trace,plan,proposal,applied};}
  log("apply","completed",{phase:"initial"});
  let testResult=await handlers.test(plan,applied);log("test",testsPassed(testResult)?"passed":"failed");
  let review=await handlers.review(text,plan,proposal,applied,testResult);
@@ -48,7 +48,7 @@ export async function runCodingPipeline(handlers,task,options={}){
   if(!repairApproved)return {state:"awaiting_repair_approval",trace,plan,proposal:repairCheck.proposal,quality:repairCheck.quality,applied,testResult,review};
   const repair=repairCheck.proposal;
   const repairApplied=await handlers.apply(repair.operations,{approved:true,phase:"repair",cycle:cycle+1});
-  if(["failed","blocked","denied"].includes(repairApplied?.status))return {state:"apply_failed",trace,plan,proposal:repair,applied:repairApplied,testResult,review};
+  if(repairApplied?.status!=="applied"){log("repair_apply","failed",{cycle:cycle+1,reportedStatus:repairApplied?.status||"missing"});return {state:"apply_failed",trace,plan,proposal:repair,applied:repairApplied,testResult,review};}
   const retest=await handlers.test(plan,repairApplied);
   let nextReview=await handlers.review(text,plan,repair,repairApplied,retest);
   if(!testsPassed(retest))nextReview={...nextReview,accepted:false,testFailure:true};
