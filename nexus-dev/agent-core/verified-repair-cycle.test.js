@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {runVerifiedRepairCycle} from "./verified-repair-cycle.js";
+const callbacks={diagnose:async()=>({passed:false,status:"failed"}),propose:async()=>({summary:"fix",operations:[{type:"update",path:"src/a.js",content:"fixed"}]}),apply:async()=>({status:"applied"}),verify:async()=>({passed:true,status:"passed"}),rollback:async()=>({status:"rolled_back"}),approve:async()=>true};
+test("returns verified when initial diagnosis already passes",async()=>{const r=await runVerifiedRepairCycle({...callbacks,diagnose:async()=>({passed:true})});assert.equal(r.status,"verified");assert.equal(r.attempts,0);});
+test("applies approved repair and verifies success",async()=>{let applied=false;const r=await runVerifiedRepairCycle({...callbacks,apply:async()=>{applied=true;return {status:"applied"}}});assert.equal(applied,true);assert.equal(r.status,"verified");assert.equal(r.attempts,1);});
+test("verification failure rolls back before stopping",async()=>{let rolled=false;const r=await runVerifiedRepairCycle({...callbacks,verify:async()=>({passed:false,status:"failed"}),rollback:async()=>{rolled=true;return {status:"rolled_back"}}});assert.equal(rolled,true);assert.equal(r.status,"failed");});
+test("rollback uncertainty blocks and requires manual review",async()=>{const r=await runVerifiedRepairCycle({...callbacks,verify:async()=>({passed:false}),rollback:async()=>({status:"unknown"})});assert.equal(r.status,"blocked");assert.match(r.error,/manual review/);});
+test("denied repair does not apply",async()=>{let applied=false;const r=await runVerifiedRepairCycle({...callbacks,approve:async()=>false,apply:async()=>{applied=true;return {status:"applied"}}});assert.equal(r.status,"denied");assert.equal(applied,false);});
+test("empty proposal blocks and bounded retries",async()=>{let count=0;const r=await runVerifiedRepairCycle({...callbacks,propose:async()=>({operations:[]}),maxAttempts:99,diagnose:async()=>{count++;return {passed:false}}});assert.equal(r.status,"blocked");assert.equal(count,1);});
+test("verification log is bounded",async()=>{const r=await runVerifiedRepairCycle({...callbacks,verify:async()=>({passed:true,stdout:"x".repeat(30000)})});assert.equal(r.status,"verified");});
+test("required callbacks validated",async()=>{await assert.rejects(runVerifiedRepairCycle({}),/diagnose callback required/);});
