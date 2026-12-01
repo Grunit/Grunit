@@ -1,5 +1,6 @@
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
+import {analyzeDependencyImpact} from "./dependency-impact-analyzer.js";
 const MAX_ATTEMPTS=2,MAX_LOG=12000,MAX_ERRORS=10;
 function bounded(value){return String(value??"").replace(/[\u0000-\u001F]/g," ").slice(0,MAX_LOG);}
 function safeVerification(result){
@@ -10,7 +11,7 @@ function safeVerification(result){
  * reads files, accesses the network, or treats diagnostic output as trusted instructions.
  * Rollback is delegated to the caller and must be safe for the host's workspace.
  */
-export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,rollback,approve,maxAttempts=1}={}){
+export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,rollback,approve,maxAttempts=1,dependencyGraph}={}){
  for(const [name,fn] of Object.entries({diagnose,propose,apply,verify,rollback,approve}))if(typeof fn!=="function")throw new TypeError(name+" callback required");
  const limit=Math.max(0,Math.min(MAX_ATTEMPTS,Number.isInteger(maxAttempts)?maxAttempts:1));
  const history=[];
@@ -24,7 +25,8 @@ export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,roll
   try{proposal=validateProposal(rawProposal);}catch(error){return {status:"blocked",attempts:attempt,diagnostic,history,error:"Invalid repair proposal: "+bounded(error?.message),networkAllowed:false};}
   const quality=assessChangeQuality(proposal.operations);
   if(!quality||quality.status==="blocked")return {status:"blocked",attempts:attempt,diagnostic,history,quality,error:"Repair quality gate blocked proposal",networkAllowed:false};
-  const request={attempt,summary:bounded(rawProposal.summary||"Repair proposal"),operations:proposal.operations.map(x=>({type:x.type,path:bounded(x.path).slice(0,300),characters:typeof x.content==="string"?Math.min(x.content.length,100000):0})),quality,networkAllowed:false};
+  const impact=dependencyGraph&&Array.isArray(dependencyGraph.files)&&Array.isArray(dependencyGraph.edges)?analyzeDependencyImpact({files:dependencyGraph.files,edges:dependencyGraph.edges,changedPaths:proposal.operations.map(x=>x.path)}):null;
+  const request={attempt,summary:bounded(rawProposal.summary||"Repair proposal"),operations:proposal.operations.map(x=>({type:x.type,path:bounded(x.path).slice(0,300),characters:typeof x.content==="string"?Math.min(x.content.length,100000):0})),quality,impact,networkAllowed:false};
   if(await approve(request)!==true)return {status:"denied",attempts:attempt,diagnostic,history,networkAllowed:false};
   const applied=await apply(proposal.operations,{approved:true,attempt,networkAllowed:false});
   if(applied?.status==="failed"||applied?.status==="blocked"||applied?.status==="denied")return {status:"blocked",attempts:attempt+1,diagnostic,history,error:"Repair apply did not succeed",applyResult:applied,networkAllowed:false};
