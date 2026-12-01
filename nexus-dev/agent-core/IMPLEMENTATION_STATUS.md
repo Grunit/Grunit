@@ -173,3 +173,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Unified project context (2026-12-01)
 - Added `project-context.js` to combine project inventory and JS/TS import analysis into a bounded offline context object for future planner/model stages. Project content is labeled untrusted; source payload is omitted if context size exceeds the limit.
 - Added tests and `PROJECT_CONTEXT.md`. Test execution is unverified.
+
+## Local planner bridge (2026-12-01)
+- Added `local-planner.js`: builds bounded task/context prompt, requires explicit offline local runtime, requests JSON, parses and validates plans using `pipeline-contract.js`. It returns a plan only; does not execute or apply.
+- Added `local-planner.test.js` and `LOCAL_PLANNER.md`. Tests are authored, not executed.
