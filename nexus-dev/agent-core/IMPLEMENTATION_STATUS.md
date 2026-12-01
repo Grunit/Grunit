@@ -181,3 +181,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Autonomous task orchestration (2026-12-01)
 - Added `autonomous-task.js` to connect local plan generation to dependency-aware scheduled execution using an injected host step executor. Serial execution stops at the first failure and returns an explicit incomplete status; no shell or filesystem effects occur in this module.
 - Added `autonomous-task.test.js` and `AUTONOMOUS_TASK.md`. Tests authored but not executed.
+
+## Autonomous repair orchestration (2026-12-01)
+- Added `autonomous-repair.js`: validated scheduled plan execution with bounded re-planning after failures, capped at 2 repair rounds (default 1), and blocked status when repair planning returns no plan.
+- Added tests and `AUTONOMOUS_REPAIR.md`. Tests authored but not executed.
