@@ -154,3 +154,13 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Code intelligence prototype (2026-12-01)
 - Added bounded static analyzer for supplied JS/TS source file listings: relative import mapping, missing-local-import reporting, file/extension summaries and entrypoint hints.
 - Added tests and documentation. It does not read files or execute code; host supplies content. Test execution is not verified here.
+
+## Scheduler execution integration (2026-12-01)
+- Added `scheduled-executor.js`: serially executes dependency-ready plan steps through a host-injected executor, records results, and stops on the first failure. It is connected to `plan-scheduler.js` but does not invoke shell/filesystem/model itself.
+- Added `scheduled-executor.test.js` and `SCHEDULED_EXECUTOR.md`; authored tests are not executed here.
+
+
+## Patch race mitigation (2026-12-01)
+- `patch-apply.js` now re-reads each operation target immediately before mutation, rejecting create/update/delete drift with explicit concurrent conflict errors.
+- Regression test simulates external content drift and confirms the adapter write is not called and concurrent content is preserved. Test not executed.
+- This narrows but does not eliminate the race; true compare-and-swap or locking is required from host adapter.
