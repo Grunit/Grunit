@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {inspectWorkspaceIntelligence,MAX_SOURCE_FILES,MAX_FILE_CHARS,MAX_TOTAL_CHARS} from "./workspace-intelligence.js";
 
 test("reads bounded source files and returns dependency-aware planning context",async()=>{
- const files={"package.json":'{"dependencies":{"vite":"1"}}',"src/main.js":"import {run} from './core'; run();","src/core.js":"export function run() {}","src/core.test.js":"import {run} from './core';"};
+ const files={"package.json":'{"dependencies":{"vite":"1"}}',"vite.config.js":"export default {};", "src/main.js":"import {run} from './core'; run();","src/core.js":"export function run() {}","src/core.test.js":"import {run} from './core';"};
  const reads=[];
  const result=await inspectWorkspaceIntelligence({list:async()=>Object.keys(files),read:async p=>{reads.push(p);return files[p];}},{changedPaths:["src/core.js"]});
  assert.equal(result.projectIntelligence.project.type,"Web/Vite");
