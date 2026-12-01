@@ -2,6 +2,7 @@
 (function(root){ "use strict";
 const ROUTES=[
  {id:"android-development",terms:["android app","android development","android","apk","gradle","manifest","activity","kotlin","java"]},
+ {id:"kotlin-android",terms:["kotlin","jetpack","compose","корутин"]},
  {id:"android-debugging",terms:["crash","black screen","черный экран","чёрный экран","logcat","adb","debug android"]},
  {id:"apk-build-release",terms:["apk build","build apk","release apk","signing","подпис","сборк apk"]},
  {id:"web-offline",terms:["web","website","pwa","offline","html","css","javascript","веб","сайт","браузер"]},
@@ -25,7 +26,6 @@ const ROUTES=[
  {id:"model-runtime",terms:["inference","runtime","native bridge","jni","inference engine","движок модели"]},
  {id:"engineering-basics",terms:["architecture","design pattern","solid","архитектур","основы программ"]},
  {id:"task-execution",terms:["task execution","workflow","agent loop","выполнение задач"]},
- {id:"apk-build-release",terms:["android release","publish apk","подготовить релиз"]}
 ];
 function route(task){const text=String(task||"").toLowerCase();const hits=ROUTES.map(r=>({id:r.id,score:r.terms.reduce((n,t)=>n+(text.includes(t)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);return hits.length?hits.map(x=>x.id):["project-analysis","testing-and-repair"];}
 function paths(task){return route(task).map(id=>"skills/"+id+"/SKILL.md");}
