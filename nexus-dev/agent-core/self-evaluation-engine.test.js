@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {evaluateProjectQuality} from "./self-evaluation-engine.js";
+test("returns bounded quality scores and explicit advisory limitations",()=>{const r=evaluateProjectQuality({files:[{path:"src/main.js"},{path:"src/logic.js"}],tests:[{path:"test/main.test.js"}],diagnostics:[{severity:"high",message:"build fails"}]});assert.ok(r.scores.overall>=0&&r.scores.overall<=100);assert.equal(r.advisoryOnly,true);assert.ok(r.limitations.length);});
+test("identifies source files without direct test mappings heuristically",()=>{const r=evaluateProjectQuality({files:[{path:"src/a.js"},{path:"src/b.ts"}],tests:[{path:"src/a.test.js"}]});assert.ok(r.metrics.untestedFiles>=1);});
+test("ignores unsafe file paths in inventory",()=>{const r=evaluateProjectQuality({files:[{path:"../secret.js"},{path:"src/safe.js"}]});assert.equal(r.metrics.files,1);});
+test("scores clean inventory without diagnostics",()=>{const r=evaluateProjectQuality({files:[{path:"src/a.js"}],tests:[{path:"src/a.test.js"}]});assert.equal(r.metrics.diagnostics,0);assert.ok(r.scores.security>=80);});
