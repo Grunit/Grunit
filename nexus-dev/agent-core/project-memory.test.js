@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {createProjectMemory} from "./project-memory.js";
+function storage(){const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v)};}
+test("records and searches project-specific decisions",()=>{const mem=createProjectMemory(storage());mem.record({project:"prism",decision:"Use web-based game engine",rationale:"iOS compatibility",tags:["web","ios"]});assert.equal(mem.list("prism").length,1);assert.equal(mem.search("prism","ios").length,1);assert.equal(mem.list("domio").length,0);});
+test("rejects empty decisions and supports removal",()=>{const mem=createProjectMemory(storage());assert.throws(()=>mem.record({project:"x"}),/required/);const x=mem.record({project:"x",decision:"Keep offline"});assert.equal(mem.remove(x.id),true);assert.equal(mem.list().length,0);});
+test("bounds decision history",()=>{const mem=createProjectMemory(storage());for(let i=0;i<105;i++)mem.record({project:"p",decision:"d"+i});assert.equal(mem.list().length,100);});
