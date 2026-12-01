@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { recommendModels } from "./model-recommender.js";
+const device={availableRamBytes:8e9,freeStorageBytes:20e9,cpuCores:8,cpuMhz:2200};
+const models=[{id:"small",name:"Small",sizeBytes:2e9,parametersB:3,quantization:"Q4"},{id:"large",name:"Large",sizeBytes:12e9,parametersB:13,quantization:"Q8"}];
+const out=recommendModels(models,device);
+assert.equal(out.recommendations.length,2);
+assert.equal(out.recommendations[0].compatible,true);
+assert.equal(recommendModels(models,{availableRamBytes:1,freeStorageBytes:1}).recommendations[0].compatible,false);
+assert.throws(()=>recommendModels([],device,{limit:0}),/limit/);
+assert.throws(()=>recommendModels([{id:"bad/id",sizeBytes:1}],device),/metadata/);
+console.log("Model recommender tests passed");
