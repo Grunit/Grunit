@@ -3,9 +3,10 @@ const MAX_FILES=5000, MAX_PATH=300, MAX_BYTES=100000000;
 const EXTENSIONS={".js":"JavaScript",".mjs":"JavaScript",".ts":"TypeScript",".tsx":"TypeScript/React",".jsx":"JavaScript/React",".py":"Python",".kt":"Kotlin",".java":"Java",".swift":"Swift",".dart":"Dart",".html":"HTML",".css":"CSS",".json":"JSON",".md":"Markdown",".xml":"XML",".gradle":"Gradle",".sql":"SQL"};
 const ENTRY_NAMES=new Set(["package.json","index.html","main.js","main.ts","app.js","app.ts","main.py","MainActivity.kt","App.kt","App.java","build.gradle","build.gradle.kts","pubspec.yaml"]);
 const SKIP=new Set(["node_modules",".git",".gradle","build","dist","vendor"]);
-function normalize(p){if(typeof p!=="string"||!p.trim()||p.length>MAX_PATH)throw new TypeError("Invalid file path");const s=p.replace(/\\/g,"/");if(s.startsWith("/")||s.split("/").some(x=>x===".."||x===""))throw new Error("Unsafe path");return s;}
+function normalize(p){if(typeof p!=="string"||!p.trim()||p.length>MAX_PATH)throw new TypeError("Invalid file path");const s=p.replace(/\\/g,"/");if(s.startsWith("/")||/^[a-z]:/i.test(s)||s.split("/").some(x=>x===".."||x===""))throw new Error("Unsafe path");return s;}
 export function analyzeProjectListing(listing,{maxFiles=MAX_FILES}={}){
- if(!Array.isArray(listing)||listing.length>Math.min(MAX_FILES,maxFiles))throw new RangeError("File listing limit exceeded");
+ if(!Number.isInteger(maxFiles)||maxFiles<1||maxFiles>MAX_FILES)throw new RangeError("Invalid maxFiles limit");
+ if(!Array.isArray(listing)||listing.length>maxFiles)throw new RangeError("File listing limit exceeded");
  const files=[], counts={}, entries=[], warnings=[];
  let total=0;
  for(const row of listing){
