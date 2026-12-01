@@ -31,3 +31,5 @@ test("caps stored history and supports clear",async()=>{
  assert.equal((await e.stats()).records,MAX_ITEMS);
  await e.clear();assert.equal((await e.stats()).records,0);
 });
+
+test("deduplicates identical outcomes and exports bounded safe summary",async()=>{const e=createRepairLearningEngine(storage());const a=await e.observe({signature:"repeat",strategy:"fix",outcome:"success",verified:true,evidence:"tests passed"});const b=await e.observe({signature:"repeat",strategy:"fix",outcome:"success",verified:true,evidence:"tests passed"});assert.equal(b.deduplicated,true);assert.equal((await e.stats()).records,1);const report=await e.exportSummary();assert.equal(report.records.length,1);assert.equal(report.advisoryOnly,true);assert.doesNotMatch(JSON.stringify(report),/password=|api_key=/i);});
