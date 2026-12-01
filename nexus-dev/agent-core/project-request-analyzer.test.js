@@ -37,3 +37,11 @@ test("rejects empty, oversized and unsafe project requests",()=>{
  assert.throws(()=>analyzeProjectRequest("x".repeat(4001)));
  assert.throws(()=>analyzeProjectRequest("Создай приложение",{projectName:"../bad"}));
 });
+
+
+test("passes project-scoped correction examples into request analysis",()=>{
+ const feedbackMemory={search:(query,options)=>[{request:"хочу приложение",correction:"Android приложение",score:0.7,projectId:options.projectId}]};
+ const result=analyzeProjectRequest("Хочу приложение для андроида",{feedbackMemory,projectId:"demo"});
+ assert.equal(result.language.learnedExamples.length,1);
+ assert.equal(result.language.learnedExamples[0].correction,"Android приложение");
+});
