@@ -91,3 +91,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `command-runner.js`: executable/argv validator and approval-gated host runner facade with bounded timeout/output. Host must supply sandbox enforcement; no shell/process spawning here.
 - `project-task-queue.js`: bounded storage-injected task metadata queue with status updates. Does not schedule or execute work.
 - `COMMAND_RUNNER.md`, `TASK_QUEUE.md`, and queue tests added. All new tests are authored but not executed in this environment.
+
+
+## Core integration and local runtime config
+- `core-facade.js`: composition facade for task queue, workspace, command delegation, session factory and proposal-only coding pipeline. The facade currently forces approval=false for pipeline, preventing auto-apply; explicit file operations use an approval callback. Adapter wiring remains unexecuted and should be audited/tested.
+- `local-runtime-setup.js`: validates runtime choice, model path string, and token/context bounds; configuration-only, no model load or inference.
+- `CORE_FACADE.md`, `LOCAL_RUNTIME_SETUP.md`, and config tests added; tests not executed.
