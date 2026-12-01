@@ -292,7 +292,6 @@ public final class MainActivity extends Activity {
                 if (existingHeader[0] == 'G' && existingHeader[1] == 'G'
                         && existingHeader[2] == 'U' && existingHeader[3] == 'F'
                         && existingVersion >= 2 && existingVersion <= 3) {
-                    String savedHash = getSharedPreferences(PREFS, MODE_PRIVATE).getString("sha256", "");
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
                             .putString("name", DEFAULT_MODEL_FILE).putLong("size", target.length()).apply();
