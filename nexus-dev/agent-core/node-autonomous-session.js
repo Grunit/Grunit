@@ -76,7 +76,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
  async function inspectProject(){
   const paths=await host.workspace.workspace.list();
   const listing=paths.slice(0,3000).map(path=>({path,bytes:0}));
-  const sourcePaths=paths.filter(path=>/\\.(?:js|mjs|cjs|ts|tsx|jsx|json|kt|java|gradle|kts|xml|html|css|sql|py)$/i.test(path)).slice(0,100);
+  const sourcePaths=paths.filter(path=>/\.(?:js|mjs|cjs|ts|tsx|jsx|json|kt|java|gradle|kts|xml|html|css|sql|py)$/i.test(path)).slice(0,100);
   const sources=[];let total=0;
   for(const path of sourcePaths){
    if(total>=200000)break;
