@@ -109,3 +109,5 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Integration audit fixes
 - Audited `coding-pipeline.js`: repair loop could call missing optional `proposeRepair` before checking availability. Fixed guard and added regression test for rejected review without repair handler.
 - This is a source-level fix; test execution remains unverified.
+
+- Runtime contract hardened: local inference adapter must explicitly declare `networkEnabled: false`; otherwise rejected. Request generation always disables network and bounds prompt/output/token parameters. Tests updated but not run.
