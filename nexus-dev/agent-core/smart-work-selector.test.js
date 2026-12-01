@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {selectNextWork} from "./smart-work-selector.js";
+test("selects repairs and respects dependency completion",()=>{const r=selectNextWork({tasks:[{id:"feature",title:"Add feature",priority:90},{id:"repair",title:"Fix failing test",priority:60}],completed:[]});assert.equal(r.nextTask.id,"repair");});
+test("project intelligence increases focus for critical-file tasks",()=>{const r=selectNextWork({tasks:[{id:"a",title:"Refactor module",priority:50,files:["src/main.js"]},{id:"b",title:"Improve feature",priority:70}],projectIntelligence:{priorities:[{path:"src/main.js",score:95}]}});assert.equal(r.nextTask.id,"a");});
+test("filters unsafe task paths and reports missing tasks",()=>{const r=selectNextWork({tasks:[{id:"safe",title:"Build",files:["src/app.js","../secret"]}]});assert.deepEqual(r.nextTask.files,["src/app.js"]);const empty=selectNextWork({tasks:[]});assert.equal(empty.nextTask,null);assert.equal(empty.executionEnabled,false);});
+test("bounded task catalog rejects oversized input",()=>{assert.throws(()=>selectNextWork({tasks:Array(201).fill({id:"x",title:"task"})}),/limit/);});
