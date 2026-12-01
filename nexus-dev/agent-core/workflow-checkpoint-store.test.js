@@ -28,3 +28,12 @@ test("ignores corrupt persisted data and limits history",()=>{
 test("rejects invalid phase jumps and preserves last checkpoint",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);assert.throws(()=>store.save({...sample,phase:"completed"}),/Invalid workflow checkpoint transition/);assert.equal(store.get("flow-1").phase,"planned");});
 test("rejects terminal checkpoint mutation to another phase",()=>{const store=createWorkflowCheckpointStore(memory());store.save({...sample,phase:"completed"});assert.throws(()=>store.save({...sample,phase:"planned"}),/Invalid workflow checkpoint transition/);});
 test("allows same phase metadata refresh",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);store.save({...sample,updatedAt:2});assert.equal(store.get("flow-1").updatedAt,2);});
+
+
+test("checkpoint task and profile identity cannot be rewritten",()=>{
+ const store=createWorkflowCheckpointStore(memory());store.save(sample);
+ assert.throws(()=>store.save({...sample,phase:"planned",task:"Different task"}),/identity is immutable/);
+ assert.throws(()=>store.save({...sample,phase:"planned",profile:"different-profile"}),/identity is immutable/);
+ assert.equal(store.get("flow-1").task,sample.task);
+ assert.equal(store.get("flow-1").profile,sample.profile);
+});
