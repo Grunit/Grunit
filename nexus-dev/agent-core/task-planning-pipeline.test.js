@@ -1,0 +1,17 @@
+const assert=require("node:assert/strict");
+const {createTaskPlanningPipeline}=require("./task-planning-pipeline.js");
+const pipeline=createTaskPlanningPipeline();
+let out=pipeline.run("Исправь ошибку входа в приложение");
+assert.equal(out.status,"ready");assert.equal(out.intent.type,"bugfix");assert.equal(out.plan.steps[0].action,"inspect");assert.equal(out.requiresApproval,true);
+out=pipeline.run("Объясни что делает этот код");
+assert.equal(out.intent.type,"explain");assert.equal(out.requiresApproval,false);
+out=pipeline.run("Добавь новую функцию");
+assert.equal(out.intent.type,"feature");assert.equal(out.requiresApproval,true);
+const accepting=createTaskPlanningPipeline({validatePlan:()=>({valid:true})});
+assert.equal(accepting.run("Проверь проект").status,"ready");
+const rejecting=createTaskPlanningPipeline({validatePlan:()=>({valid:false,message:"unsafe"})});
+out=rejecting.run("Добавь функцию");assert.equal(out.status,"blocked");assert.equal(out.reason,"plan_rejected");
+const throwing=createTaskPlanningPipeline({validatePlan:()=>{throw Error("validator offline")}});
+out=throwing.run("Исправь баг");assert.equal(out.status,"blocked");assert.equal(out.reason,"validation_error");
+out=pipeline.run("");assert.equal(out.status,"blocked");
+console.log("task-planning-pipeline tests passed");
