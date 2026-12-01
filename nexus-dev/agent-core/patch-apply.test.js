@@ -38,7 +38,7 @@ test("rolls back earlier changes when a later adapter write fails",async()=>{
  assert.equal(files["old.txt"],"original");assert.equal(files["new.txt"],undefined);
 });
 test("reports rollback failure separately from mutation failure",async()=>{
- const files={"a.txt":"old"};let writeCount=0;
+ const files={"a.txt":"old-a","b.txt":"old-b"};let writeCount=0;
  const a={read:async p=>files[p]??null,write:async(p,c)=>{writeCount++;if(writeCount===2)throw new Error("mutation_failure");if(writeCount===3)throw new Error("rollback_failure");files[p]=c;},remove:async p=>delete files[p]};
- await assert.rejects(applyFileOperations(a,[{type:"update",path:"a.txt",expectedContent:"old",content:"new"}],true),err=>err.message==="patch_failed_rollback_incomplete"&&err.rollbackErrors.length===1);
+ await assert.rejects(applyFileOperations(a,[{type:"update",path:"a.txt",expectedContent:"old-a",content:"new-a"},{type:"update",path:"b.txt",expectedContent:"old-b",content:"new-b"}],true),err=>err.message==="patch_failed_rollback_incomplete"&&err.rollbackErrors.length===1);
 });
