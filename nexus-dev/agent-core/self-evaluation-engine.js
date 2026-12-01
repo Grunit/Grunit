@@ -17,7 +17,8 @@ export function evaluateProjectQuality({files=[],tests=[],diagnostics=[],coverag
  const duplicateNames=new Map();for(const x of normalized){const base=clean(x.path.split("/").pop(),200);duplicateNames.set(base,(duplicateNames.get(base)||0)+1);}
  for(const [name,n] of duplicateNames)if(n>1)findings.push({severity:"low",category:"duplicate-basename",path:"",message:"Multiple files share basename "+name,source:"inventory"});
  const diagWeight=diag.reduce((n,x)=>n+(x.severity==="critical"?18:x.severity==="high"?12:x.severity==="medium"?6:2),0);
- const coveragePercent=Number(coverage?.percent);\n const testing=score(100-(sourceFiles.length?Math.min(65,untested.length/sourceFiles.length*65):0)-(Number.isFinite(coveragePercent)?Math.min(35,Math.max(0,100-coveragePercent)*.35):0));
+ const coveragePercent=Number(coverage?.percent);
+ const testing=score(100-(sourceFiles.length?Math.min(65,untested.length/sourceFiles.length*65):0)-(Number.isFinite(coveragePercent)?Math.min(35,Math.max(0,100-coveragePercent)*.35):0));
  const securityScore=score(100-(diag.filter(x=>x.category==="security"||x.severity==="critical").length*20)-Math.max(0,Number(security?.riskPenalty)||0));
  const architectureScore=score(100-Math.max(0,Number(architecture?.penalty)||0)-Math.min(10,Number(architecture?.bonus)||0));
  const maintainability=score(100-Math.min(60,diagWeight)-Math.min(20,findings.filter(x=>x.category==="duplicate-basename").length*4));
