@@ -169,3 +169,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `patch-apply.js` now accepts optional `opts.journal`/`opts.taskId`; it persists original/proposed snapshots before each mutation and tracks applied/rollback statuses.
 - Journal persistence failure stops before the corresponding write; mutation failures attempt rollback and record `rolled_back` or `rollback_failed`.
 - Tests added for journaled create success and update rollback. Test execution remains unverified.
+
+## Unified project context (2026-12-01)
+- Added `project-context.js` to combine project inventory and JS/TS import analysis into a bounded offline context object for future planner/model stages. Project content is labeled untrusted; source payload is omitted if context size exceeds the limit.
+- Added tests and `PROJECT_CONTEXT.md`. Test execution is unverified.
