@@ -24,6 +24,6 @@ test("reports deletion, debugger and placeholders without blocking",()=>{
  assert.equal(report.status,"review");assert.ok(report.summary.medium>0);assert.ok(report.summary.low>0);
 });
 test("rejects duplicate targets and oversized operation batches",()=>{
- assert.equal(assessChangeQuality([create(),create()]).status,"review");
+ assert.equal(assessChangeQuality([create(),create()]).status,"blocked");
  assert.equal(assessChangeQuality(Array.from({length:26},(_,i)=>create("src/"+i+".js"))).status,"blocked");
 });
