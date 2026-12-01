@@ -3,11 +3,29 @@
  */
 const MAX_TASK=8000;
 function stage(name,status,details={}){return Object.freeze({name,status,...details});}
+function boundedObject(value,maxBytes=50000){
+ if(!value||typeof value!=="object"||Array.isArray(value))return false;
+ try{return JSON.stringify(value).length<=maxBytes;}catch{return false;}
+}
+function validSavedPlan(planning){
+ if(!boundedObject(planning)||planning.networkAllowed!==false||planning.requiresApproval!==true||
+  !boundedObject(planning.project,20000)||!Array.isArray(planning.steps)||planning.steps.length>100)return false;
+ const ids=new Set();
+ for(const step of planning.steps){
+  if(!boundedObject(step,2000)||typeof step.id!=="string"||! /^[a-zA-Z0-9_-]{1,80}$/.test(step.id)||ids.has(step.id))return false;
+  ids.add(step.id);
+ }
+ return true;
+}
 function validResume(snapshot,task,profile){
  if(!snapshot||snapshot.task!==task||snapshot.profile!==profile||!["inspected","planned","created"].includes(snapshot.phase))
   throw new Error("Workflow checkpoint is not resumable; manual review may be required");
- if(snapshot.phase!=="inspected"&&(!snapshot.planning||snapshot.planning.networkAllowed!==false||snapshot.planning.requiresApproval!==true||!snapshot.planning.project))
+ if(snapshot.phase==="inspected"&&!boundedObject(snapshot.projectContext,100000))
+  throw new Error("Saved project context failed resume validation");
+ if(snapshot.phase!=="inspected"&&!validSavedPlan(snapshot.planning))
   throw new Error("Saved local plan failed resume validation");
+ if(snapshot.phase==="created"&&(!boundedObject(snapshot.creation,10000)||snapshot.creation.status!=="applied"))
+  throw new Error("Saved project creation failed resume validation");
  return true;
 }
 export async function runAutonomousProjectWorkflow({task,inspect,plan,create,verify,profile,workflowId="workflow",checkpointStore=null,resumeSnapshot=null,resumeApproved=false}={}){
