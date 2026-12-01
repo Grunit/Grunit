@@ -201,3 +201,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Local model readiness diagnostics (2026-12-01)
 - Added `local-model-health.js` to assess an injected runtime's offline declaration, generation hook, model metadata, local path, and context capacity before treating it as ready.
 - Added tests and `LOCAL_MODEL_HEALTH.md`. This is a diagnostic contract only; it does not load/probe a real model or filesystem. Tests authored, not executed.
+
+## Real Node workspace adapter stage (2026-12-01)
+- Added `node-workspace-host.js`: bounded Node filesystem adapter rooted to a workspace, with path traversal/symlink containment checks, regular-file reads/removals, size limits, and staged writes.
+- Added `node-agent-workspace.js` to compose host, workspace manager and patch application with explicit approval gates for writes, deletes and patches.
+- Added adapter/composition tests and documentation. Tests authored but not run; implementation is not yet runtime-validated. Filesystem race hardening beyond current path checks remains a concern for a production sandbox.
