@@ -26,7 +26,10 @@ export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,roll
   if(!rawProposal||!Array.isArray(rawProposal.operations)||rawProposal.operations.length===0)return {status:"blocked",attempts:attempt,diagnostic,history,error:"No valid repair proposal",networkAllowed:false};
   let proposal;
   try{proposal=validateProposal(rawProposal);}catch(error){return {status:"blocked",attempts:attempt,diagnostic,history,error:"Invalid repair proposal: "+bounded(error?.message),networkAllowed:false};}
-  const fingerprint=JSON.stringify(proposal.operations.map(op=>({type:op.type,path:op.path,expectedContent:op.expectedContent??null,content:op.content??null})));\n  if(proposalFingerprints.has(fingerprint))return {status:"blocked",attempts:attempt,diagnostic,history,error:"Repeated repair proposal detected; refusing to apply the same change again",networkAllowed:false};\n  proposalFingerprints.add(fingerprint);\n  const quality=assessChangeQuality(proposal.operations);
+  const fingerprint=JSON.stringify(proposal.operations.map(op=>({type:op.type,path:op.path,expectedContent:op.expectedContent??null,content:op.content??null})));
+  if(proposalFingerprints.has(fingerprint))return {status:"blocked",attempts:attempt,diagnostic,history,error:"Repeated repair proposal detected; refusing to apply the same change again",networkAllowed:false};
+  proposalFingerprints.add(fingerprint);
+  const quality=assessChangeQuality(proposal.operations);
   if(!quality||quality.status==="blocked")return {status:"blocked",attempts:attempt,diagnostic,history,quality,error:"Repair quality gate blocked proposal",networkAllowed:false};
   const impact=dependencyGraph&&Array.isArray(dependencyGraph.files)&&Array.isArray(dependencyGraph.edges)?analyzeDependencyImpact({files:dependencyGraph.files,edges:dependencyGraph.edges,changedPaths:proposal.operations.map(x=>x.path)}):null;
   const regression=evaluateRegressionRisk({patch:{risk:quality?.risk||"unknown",totals:{files:proposal.operations.length}},impact});
