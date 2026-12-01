@@ -20,3 +20,7 @@ The default executor is a controlled file-editing bridge, not a security sandbox
 - `orchestrateProject(task, {profile})` performs inspection, offline local-model planning, one approved project-factory application, and one predefined build/test verification.
 - A creation denial/block stops the workflow before verification. A build is considered complete only when the host verifier explicitly returns `passed: true`. The verification command itself requires host approval.
 - The plan's natural-language steps are preserved for audit; only supported factory actions and fixed verifier profiles execute. Arbitrary model-generated commands remain prohibited.
+
+
+## Checkpointing and recovery
+Pass an injected `workflowStorage` adapter with `getItem(key)` and `setItem(key,value)` to `createNodeAutonomousSession`. Use `listWorkflowCheckpoints()` to review saved workflows and `resumeProjectWorkflow(id,{approved:true})` to explicitly resume an inspected, planned, or created workflow. The orchestrator skips stages already completed in the saved checkpoint. An interrupted `creating` phase is intentionally not auto-replayed; inspect the workspace manually before starting a new workflow, because file application may have been partially completed.
