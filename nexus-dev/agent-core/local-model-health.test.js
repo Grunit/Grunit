@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {inspectLocalModelRuntime} from "./local-model-health.js";
+test("reports ready only for declared offline model runtime",()=>{const r=inspectLocalModelRuntime({networkEnabled:false,generate(){},modelInfo:{name:"local",path:"/models/x.gguf",contextTokens:4096,quantization:"Q4"}});assert.equal(r.status,"ready");assert.equal(r.offline,true);});
+test("flags missing runtime and online runtime",()=>{assert.equal(inspectLocalModelRuntime(null).status,"unavailable");const r=inspectLocalModelRuntime({networkEnabled:true,generate(){},modelInfo:{name:"m",path:"/x",contextTokens:4096}});assert.equal(r.status,"not_ready");assert.equal(r.offline,false);});
+test("rejects missing model details",()=>{const r=inspectLocalModelRuntime({networkEnabled:false,generate(){},modelInfo:{}});assert.equal(r.status,"not_ready");assert.ok(r.issues.length>0);});
