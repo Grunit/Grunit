@@ -32,7 +32,6 @@ export async function inspectWorkspaceIntelligence(workspace,{listing=null,chang
  if(!workspace||typeof workspace.list!=="function"||typeof workspace.read!=="function")throw new TypeError("Workspace list/read handlers required");
  const rows=normalizeListing(listing===null?await workspace.list():listing);
  const base=analyzeProjectIntelligence({listing:rows,sources:[]});
- const known=new Set(base.inventoryWarnings?[]:[]);
  const byPath=new Map(rows.map(x=>[x.path,x]));
  const ordered=base.priorities.map(x=>x.path);
  for(const row of rows.slice().sort((a,b)=>rankPath(b.path)-rankPath(a.path)||a.path.localeCompare(b.path)))if(!ordered.includes(row.path))ordered.push(row.path);
