@@ -15,3 +15,10 @@
 
 ## Verification
 Run from this directory using Node.js: `node --test task-engine.test.js`. Test results must be recorded only after actually running the tests in the target environment.
+
+
+## New runtime preparation modules
+- `model-runtime-contract.js`: validates a host-injected offline runtime and bounds prompts/output; it does not run a model.
+- `prompt-builder.js`: bounded context composition and separates repository content as untrusted; includes verified lessons only.
+- `skills/model-runtime/SKILL.md`: local model setup and safety/verification checklist.
+- Added tests for both modules; tests have not been executed in this environment.
