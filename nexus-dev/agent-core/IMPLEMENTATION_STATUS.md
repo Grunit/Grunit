@@ -304,3 +304,11 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - NEXUS DEV Node suite: **224 tests passed, 0 failed** on Node.js 22.
 - Android job: `testDebugUnitTest assembleDebug` succeeded; APK existence check passed and artifact `DOMIO-debug-apk` (30,425,889 bytes) was uploaded. This artifact is the repository's existing DOMIO Android app, not an installable NEXUS DEV agent.
 - Artifact expires 2026-12-31. This confirms a CI build for that commit only; no device install or runtime interaction test was performed.
+
+## UI review and verified CI (2026-12-01)
+- Added `ui-quality-diagnostics.mjs` with bounded accessibility heuristics for missing image alt text, unlabeled form controls, icon-only unnamed buttons, and clickable non-semantic div/span targets.
+- Integrated UI findings into project diagnostics and therefore into the project context supplied to the local planner.
+- Added `build-failure-analyzer.js` for common Android SDK/license/platform, Gradle plugin/dependency/compatibility, Kotlin/JVM, npm/Node, and Python build failures. `repair-context.js` now includes classified likely root causes and actionable next checks as untrusted advisory context.
+- Added regression tests and documentation for both modules.
+- GitHub Actions run [46668975912](https://github.com/Grunit/Grunit/actions/runs/46668975912) completed successfully: **229/229 NEXUS DEV Node tests passed** and the DOMIO Android `testDebugUnitTest assembleDebug` job plus APK existence check succeeded.
+- The run uploaded artifact `DOMIO-debug-apk` (30,425,885 bytes), expiring 2026-12-31. It is the existing DOMIO app, not an installable NEXUS DEV agent. No physical-device installation test was performed.
