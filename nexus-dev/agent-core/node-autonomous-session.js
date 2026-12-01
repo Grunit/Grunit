@@ -15,7 +15,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   proposeChanges:localProposer,
   approval:request=>host.workspace.approve(request)
  });
- async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
+ async function executeStepChecked(args){\n  const result=await executeStep({...args,host,networkAllowed:false});\n  if(result?.status==="denied")throw new Error("Step approval denied");\n  if(result?.status==="no_changes")throw new Error("No file changes proposed for step");\n  return result;\n }\n async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
  async function run(task,context={}){
   const planResult=await plan(task,context);
   const execution=await executeScheduledPlan(planResult,async step=>{
@@ -34,7 +34,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
  }
  async function repair(task,initialPlan,context={}){
   if(typeof repairPlanner!=="function")throw new Error("repairPlanner_not_configured");
-  return runWithRepair({task,initialPlan,context,executeStep:args=>executeStep({...args,host,networkAllowed:false}),replan:args=>repairPlanner({...args,runtime,networkAllowed:false})});
+  return runWithRepair({task,initialPlan,context,executeStep:executeStepChecked,replan:args=>repairPlanner({...args,runtime,networkAllowed:false})});
  }
  return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,runtime,executeStep});
 }
