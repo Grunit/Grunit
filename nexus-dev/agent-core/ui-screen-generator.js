@@ -5,8 +5,8 @@ function cleanText(value,label){
  return text;
 }
 function safeId(value){
- const id=String(value||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
- if(!id||id.length>MAX_ID||! /^[a-z][a-z0-9-]*$/.test(id))throw new TypeError("Invalid screen id");
+ const id=String(value||"").trim().toLowerCase();
+ if(!id||id.length>MAX_ID||! /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id))throw new TypeError("Invalid screen id");
  return id;
 }
 function xml(value){return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
