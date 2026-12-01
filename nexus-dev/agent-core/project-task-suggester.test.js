@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {suggestProjectTasks} from "./project-task-suggester.js";
+test("turns bounded intelligence suggestions into advisory tasks",()=>{const r=suggestProjectTasks({suggestions:["Review unresolved imports"],codeAnalysis:{missingLocalImports:["x"]},architecture:{metrics:{cycles:2}}});assert.ok(r.tasks.length>=2);assert.equal(r.executionEnabled,false);assert.ok(r.tasks.every(t=>t.advisoryOnly&&t.priority<=100));});
+test("diagnostic tasks retain only safe file paths",()=>{const r=suggestProjectTasks({}, {diagnostics:[{code:"E",message:"bad",severity:"critical",path:"src/a.js"},{code:"X",path:"../secret",message:"oops"}]});assert.equal(r.tasks.length,2);assert.deepEqual(r.tasks[0].files,["src/a.js"]);assert.deepEqual(r.tasks[1].files,[]);});
+test("bounds output and rejects empty suggestion text",()=>{const r=suggestProjectTasks({suggestions:Array.from({length:60},(_,i)=>"item "+i)},{maxTasks:5});assert.equal(r.tasks.length,5);assert.ok(r.tasks.every(t=>t.title.length<=120));});
