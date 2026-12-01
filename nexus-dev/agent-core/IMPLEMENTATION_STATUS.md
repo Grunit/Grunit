@@ -85,3 +85,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Coding pipeline coordinator
 - Added `coding-pipeline.js`: coordinates injected analysis, plan, proposal, explicit approval, apply, test, review, and bounded repair stages (max 2 repair cycles).
 - Added `coding-pipeline.test.js` and `CODING_PIPELINE.md`. Tests authored but not executed; handlers are not yet connected to a model or host runtime.
+
+
+## Latest priority work
+- `command-runner.js`: executable/argv validator and approval-gated host runner facade with bounded timeout/output. Host must supply sandbox enforcement; no shell/process spawning here.
+- `project-task-queue.js`: bounded storage-injected task metadata queue with status updates. Does not schedule or execute work.
+- `COMMAND_RUNNER.md`, `TASK_QUEUE.md`, and queue tests added. All new tests are authored but not executed in this environment.
