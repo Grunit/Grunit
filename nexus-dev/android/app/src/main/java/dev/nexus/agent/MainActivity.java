@@ -182,6 +182,22 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void generateProposal(String prompt) {
+            inferenceExecutor.execute(() -> {
+                try {
+                    if (prompt == null || prompt.getBytes(StandardCharsets.UTF_8).length > 10000) {
+                        publishGenerated(inferenceError("Запрос предложения превышает 10 КБ"));
+                        return;
+                    }
+                    String result = nativeGenerate(prompt, 512);
+                    publishGenerated(result);
+                } catch (Exception error) {
+                    publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String getModelStatus() {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             String uri = prefs.getString("uri", "");
