@@ -74,5 +74,16 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
    return await planWithLocalModel(runtime,repairTask,repairContext);
   }});
  }
- return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,runtime,executeStep});
+ async function repairAndVerify(task,initialPlan,profile,context={},lesson){
+  const work=await repair(task,initialPlan,context);
+  if(work.status!=="completed")return {...work,verification:null,learning:null,verified:false};
+  const verification=await host.verifyProject(profile);
+  let learning=null;
+  if(verification.passed===true&&lesson&&solutionLibrary&&typeof solutionLibrary.record==="function"){
+   try{learning=await solutionLibrary.record({...lesson,projectId:lesson.projectId||projectId,verification,evidence:lesson.evidence||[]});}
+   catch(error){learning={status:"not_saved",reason:String(error?.message||error).slice(0,300)};}
+  }
+  return {...work,verification,learning,verified:verification.passed===true};
+ }
+ return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
