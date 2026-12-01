@@ -15,15 +15,16 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   proposeChanges:localProposer,
   approval:request=>host.workspace.approve(request)
  });
- async function executeStepChecked(args){\n  const result=await executeStep({...args,host,networkAllowed:false});\n  if(result?.status==="denied")throw new Error("Step approval denied");\n  if(result?.status==="no_changes")throw new Error("No file changes proposed for step");\n  return result;\n }\n async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
+ async function executeStepChecked(args){
+  const result=await executeStep({...args,host,networkAllowed:false});
+  if(result?.status==="denied")throw new Error("Step approval denied");
+  if(result?.status==="no_changes")throw new Error("No file changes proposed for step");
+  return result;
+ }
+ async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
  async function run(task,context={}){
   const planResult=await plan(task,context);
-  const execution=await executeScheduledPlan(planResult,async step=>{
-   const result=await executeStep({task,context,plan:planResult,step,host,networkAllowed:false});
-   if(result?.status==="denied")throw new Error("Step approval denied");
-   if(result?.status==="no_changes")throw new Error("No file changes proposed for step");
-   return result;
-  });
+  const execution=await executeScheduledPlan(planResult,step=>executeStepChecked({task,context,plan:planResult,step}));
   return {task,plan:planResult,execution,completed:execution.status==="completed",networkAllowed:false};
  }
  async function runAndVerify(task,profile,context={}){
