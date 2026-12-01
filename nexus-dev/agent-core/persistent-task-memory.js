@@ -8,10 +8,10 @@ const validTaskId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.te
 const clean = (s, limit = MAX_TEXT) => typeof s === "string" ? s.slice(0, limit) : "";
 
 export function createTaskMemory({ projectId, taskId, summary = "", decisions = [], changedFiles = [], errors = [], checkpoint = {} } = {}) {
-  if (!validTaskId(projectId) && typeof projectId !== "string") throw new TypeError("projectId required");
+  if (typeof projectId !== "string" || projectId.length === 0 || projectId.length > 128) throw new TypeError("projectId required");
   if (!validTaskId(taskId)) throw new TypeError("invalid taskId");
   const bounded = (arr, label) => {
-    if (!Array.isArray(arr)) throw new TypeTypeError(label + " must be an array");
+    if (!Array.isArray(arr)) throw new TypeError(label + " must be an array");
     return arr.slice(0, MAX_TASKS).map((v) => clean(String(v)));
   };
   return {
