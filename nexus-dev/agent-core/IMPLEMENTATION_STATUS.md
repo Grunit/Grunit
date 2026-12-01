@@ -368,3 +368,11 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Creation still passes through the unified project factory's quality gate and explicit whole-manifest approval. Verification is a separate approval-gated predefined profile. Denied/blocked creation stops before build; success is reported only after verifier `passed: true`.
 - The model's plan steps are retained for traceability; this release does not execute free-form step descriptions as tools. It uses the deterministic supported project factory and fixed verifier profiles.
 - Added workflow and session integration tests. CI status is tracked by the commit's GitHub Actions run; this is not local-device verification or model training.
+
+
+## Workflow checkpoints and safe resume (2026-12-01)
+- Added `workflow-checkpoint-store.js`: bounded injected offline persistence, 20-entry retention, validation and explicit listing/removal.
+- The project orchestrator records inspected, planned, creating, created, completed, denied, blocked and failed phases.
+- Added explicit resume support from inspected/planned/created checkpoints. A caller must approve resume; completed stages are not repeated.
+- If execution is interrupted during file creation, the checkpoint remains `creating` and is marked manual-review-only. The system deliberately does not replay a potentially partially applied write operation.
+- Session integration is opt-in through an injected `workflowStorage` adapter; no browser storage or implicit filesystem persistence is assumed.
