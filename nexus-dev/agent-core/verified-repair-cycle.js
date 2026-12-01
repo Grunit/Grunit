@@ -1,7 +1,7 @@
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
 import {analyzeDependencyImpact} from "./dependency-impact-analyzer.js";
-import {evaluateRegressionRisk} from "./regression-guard.js";
+import {evaluateRegressionRisk} from "./regression-guard.js";\nimport {selectAdaptiveTests} from "./test-selection-engine.js";
 const MAX_ATTEMPTS=2,MAX_LOG=12000,MAX_ERRORS=10;
 function bounded(value){return String(value??"").replace(/[\u0000-\u001F]/g," ").slice(0,MAX_LOG);}
 function safeVerification(result){
@@ -28,7 +28,7 @@ export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,roll
   if(!quality||quality.status==="blocked")return {status:"blocked",attempts:attempt,diagnostic,history,quality,error:"Repair quality gate blocked proposal",networkAllowed:false};
   const impact=dependencyGraph&&Array.isArray(dependencyGraph.files)&&Array.isArray(dependencyGraph.edges)?analyzeDependencyImpact({files:dependencyGraph.files,edges:dependencyGraph.edges,changedPaths:proposal.operations.map(x=>x.path)}):null;
   const regression=evaluateRegressionRisk({patch:{risk:quality?.risk||"unknown",totals:{files:proposal.operations.length}},impact});
-  const request={attempt,summary:bounded(rawProposal.summary||"Repair proposal"),operations:proposal.operations.map(x=>({type:x.type,path:bounded(x.path).slice(0,300),characters:typeof x.content==="string"?Math.min(x.content.length,100000):0})),quality,impact,regression,networkAllowed:false};
+  const testSelection=selectAdaptiveTests({changedFiles:proposal.operations.map(x=>x.path),affectedFiles:impact?.affectedFiles||proposal.operations.map(x=>x.path),suggestedTests:impact?.suggestedTests||[],testCatalog:dependencyGraph?.testCatalog||impact?.suggestedTests||[],regressionRisk:regression});\n  const request={attempt,testSelection,summary:bounded(rawProposal.summary||"Repair proposal"),operations:proposal.operations.map(x=>({type:x.type,path:bounded(x.path).slice(0,300),characters:typeof x.content==="string"?Math.min(x.content.length,100000):0})),quality,impact,regression,networkAllowed:false};
   if(await approve(request)!==true)return {status:"denied",attempts:attempt,diagnostic,history,networkAllowed:false};
   const applied=await apply(proposal.operations,{approved:true,attempt,networkAllowed:false});
   if(applied?.status==="failed"||applied?.status==="blocked"||applied?.status==="denied")return {status:"blocked",attempts:attempt+1,diagnostic,history,error:"Repair apply did not succeed",applyResult:applied,networkAllowed:false};
