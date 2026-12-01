@@ -5,7 +5,6 @@ export async function applyFileOperations(adapter, operations, approved=false, o
  if(!Array.isArray(operations)||operations.length>MAX_OPS)throw new RangeError("invalid operations");
  if(!approved)throw new Error("approval_required");
  const root=opts.root||"workspace", prepared=[], seen=new Set();
- // Preflight every operation before the first mutation; keep original contents for recovery.
  for(const op of operations){
   if(!op||!["create","update","delete"].includes(op.type))throw new TypeError("invalid operation type");
   const check=validateWorkspacePath(op.path,{root});if(!check.ok)throw new Error(check.reason);
@@ -14,6 +13,7 @@ export async function applyFileOperations(adapter, operations, approved=false, o
   if(op.type==="create"){
    if(current!==null&&current!==undefined)throw new Error("create_target_exists");
    if(typeof adapter.write!=="function")throw new Error("write_not_supported");
+   if(typeof adapter.remove!=="function")throw new Error("rollback_remove_not_supported");
    const content=String(op.content??"");if(content.length>MAX_TEXT)throw new RangeError("content too large");
    prepared.push({type:op.type,path,content,original:null});
   }else if(op.type==="update"){
@@ -26,13 +26,13 @@ export async function applyFileOperations(adapter, operations, approved=false, o
    if(current===null||current===undefined)throw new Error("delete_target_missing");
    if(typeof op.expectedContent!=="string"||current!==op.expectedContent)throw new Error("stale_content_conflict");
    if(typeof adapter.remove!=="function")throw new Error("remove_not_supported");
+   if(typeof adapter.write!=="function")throw new Error("rollback_write_not_supported");
    prepared.push({type:op.type,path,original:current});
   }
  }
  const applied=[], results=[];
  try{
   for(const op of prepared){
-   // Record before mutation so even a partially failing adapter call can be rolled back.
    applied.push(op);
    if(op.type==="delete")await adapter.remove(op.path);else await adapter.write(op.path,op.content);
    results.push({path:op.path,type:op.type,status:"applied"});
