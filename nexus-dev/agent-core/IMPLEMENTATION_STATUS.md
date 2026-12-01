@@ -22,3 +22,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `prompt-builder.js`: bounded context composition and separates repository content as untrusted; includes verified lessons only.
 - `skills/model-runtime/SKILL.md`: local model setup and safety/verification checklist.
 - Added tests for both modules; tests have not been executed in this environment.
+
+
+## Learning progress and security curriculum
+- Added `learning-progress.js`: injected-storage tracker for candidate/started/practiced/verified statuses, exercise IDs, evidence notes, JSON export/import.
+- Added `learning-progress.test.js` and schema/verification rules. Tests have not been executed in this environment.
+- Added `skills/security-practice/SKILL.md` covering trust boundaries, injection, path traversal, secret hygiene, approvals, and bounded tool use.
