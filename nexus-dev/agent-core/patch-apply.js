@@ -5,7 +5,9 @@ export async function applyFileOperations(adapter, operations, approved=false, o
  if(!Array.isArray(operations)||operations.length>MAX_OPS)throw new RangeError("invalid operations");
  if(!approved)throw new Error("approval_required");
  const root=opts.root||"workspace", prepared=[], seen=new Set(), journal=opts.journal||null, taskId=String(opts.taskId||"");
- if(journal&&typeof journal.append!=="function")throw new TypeError("invalid recovery journal adapter");
+ if(!journal||typeof journal.append!=="function"||typeof journal.markApplied!=="function"||
+    typeof journal.markRolledBack!=="function"||typeof journal.markRollbackFailed!=="function")
+  throw new Error("durable_recovery_journal_required");
  for(const op of operations){
   if(!op||!["create","update","delete"].includes(op.type))throw new TypeError("invalid operation type");
   const check=validateWorkspacePath(op.path,{root});if(!check.ok)throw new Error(check.reason);
@@ -38,11 +40,12 @@ export async function applyFileOperations(adapter, operations, approved=false, o
    if(op.type==="create"){if(latest!==null&&latest!==undefined)throw new Error("concurrent_create_conflict");}
    else if(latest!==op.original)throw new Error("concurrent_content_conflict");
    // Persist snapshot before mutation. Journal failures fail closed.
-   const entry=journal?journal.append({taskId,path:op.path,operation:op.type,original:op.original,proposed:op.proposed}):null;
-   const tracked={...op,journalId:entry?.id||null};
+   const entry=journal.append({taskId,path:op.path,operation:op.type,original:op.original,proposed:op.proposed});
+   if(!entry||typeof entry.id!=="string"||!entry.id)throw new Error("recovery_snapshot_not_persisted");
+   const tracked={...op,journalId:entry.id};
    applied.push(tracked);
    if(op.type==="delete")await adapter.remove(op.path);else await adapter.write(op.path,op.content);
-   if(entry)journal.markApplied(entry.id);
+   journal.markApplied(entry.id);
    results.push({path:op.path,type:op.type,status:"applied"});
   }
  }catch(cause){
