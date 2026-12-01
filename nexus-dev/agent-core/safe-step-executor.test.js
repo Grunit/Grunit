@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSafeStepExecutor} from "./safe-step-executor.js";
+test("rejects model-proposed commands by accepting only file operation schema",async()=>{
+ const executor=createSafeStepExecutor({workspace:{applyOperations:async()=>({status:"applied"})},proposeChanges:async()=>({command:"rm -rf /",operations:[]}),approval:async()=>true});
+ const r=await executor({step:{id:"s1",title:"Implement feature"}});
+ assert.equal(r.status,"no_changes");
+});
+test("requires explicit approval before applying a patch",async()=>{
+ let applied=false;
+ const executor=createSafeStepExecutor({workspace:{applyOperations:async()=>{applied=true;return {status:"applied"}}},proposeChanges:async()=>({operations:[{type:"create",path:"src/new.js",content:"export const ok=true;"}]}),approval:async()=>false});
+ const r=await executor({step:{id:"s1",title:"Create file"}});
+ assert.equal(r.status,"denied");assert.equal(applied,false);
+});
+test("applies a validated proposal after approval",async()=>{
+ let received;
+ const executor=createSafeStepExecutor({workspace:{applyOperations:async(ops,opts)=>{received={ops,opts};return {status:"applied"}}},proposeChanges:async()=>({operations:[{type:"create",path:"src/new.js",content:"ok"}]}),approval:async()=>true});
+ const r=await executor({step:{id:"s1",title:"Create file"}});
+ assert.equal(r.status,"applied");assert.equal(received.opts.approved,true);
+});
+test("rejects malformed file operation proposals",async()=>{
+ const executor=createSafeStepExecutor({workspace:{applyOperations:async()=>{}},proposeChanges:async()=>({operations:[{type:"update",path:"x",content:"new"}]}),approval:async()=>true});
+ await assert.rejects(executor({step:{id:"s1",title:"Update"}}),/Expected content required/);
+});
