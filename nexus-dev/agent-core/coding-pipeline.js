@@ -16,9 +16,8 @@ export async function runCodingPipeline(handlers, task, options={}){
  const applied=await handlers.apply(proposal.operations);log("apply","completed");state="applied";
  const testResult=await handlers.test(plan,applied);log("test",testResult&&testResult.status||"returned");state="tested";
  let review=await handlers.review(text,plan,proposal,applied,testResult);log("review",review&&review.accepted?"accepted":"needs_changes");state="reviewed";
- for(let cycle=0;!review?.accepted&&cycle<MAX_REVIEW;cycle++){
+ for(let cycle=0;typeof handlers.proposeRepair==="function"&&!review?.accepted&&cycle<MAX_REVIEW;cycle++){
   const repair=await handlers.proposeRepair({task:text,plan,proposal,applied,testResult,review,cycle});
-  if(typeof handlers.proposeRepair!=="function")break;
   const repairApplied=await handlers.apply(repair.operations);
   const retest=await handlers.test(plan,repairApplied);
   review=await handlers.review(text,plan,repair,repairApplied,retest);
