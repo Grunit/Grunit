@@ -26,6 +26,12 @@ test("uses conservative offline defaults for ambiguous requests",()=>{
  assert.equal(result.confidence,"low");
  assert.equal(result.requiresReview,true);
 });
+test("understands common typos in a plain Android project request",()=>{
+ const result=analyzeProjectRequest("Ну зделай пж приложение для андройда");
+ assert.equal(result.templateId,"android-kotlin-basic");
+ assert.equal(result.detected.android,true);
+ assert.equal(result.language.normalized,"сделай приложение для андроида");
+});
 test("rejects empty, oversized and unsafe project requests",()=>{
  assert.throws(()=>analyzeProjectRequest(""));
  assert.throws(()=>analyzeProjectRequest("x".repeat(4001)));
