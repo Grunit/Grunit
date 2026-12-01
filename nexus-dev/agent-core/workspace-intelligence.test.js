@@ -5,7 +5,7 @@ import {inspectWorkspaceIntelligence,MAX_SOURCE_FILES,MAX_FILE_CHARS,MAX_TOTAL_C
 test("reads bounded source files and returns dependency-aware planning context",async()=>{
  const files={"package.json":'{"dependencies":{"vite":"1"}}',"src/main.js":"import {run} from './core'; run();","src/core.js":"export function run() {}","src/core.test.js":"import {run} from './core';"};
  const reads=[];
- const result=await inspectWorkspaceIntelligence({list:async()=>Object.keys(files),read:async p=>{reads.push(p);return files[p];}});
+ const result=await inspectWorkspaceIntelligence({list:async()=>Object.keys(files),read:async p=>{reads.push(p);return files[p];}},{changedPaths:["src/core.js"]});
  assert.equal(result.projectIntelligence.project.type,"Web/Vite");
  assert.equal(result.projectIntelligence.codeAnalysis.edges.length,2);
  assert.ok(result.planningGuidance.startWith.some(x=>x.path==="src/main.js"));
