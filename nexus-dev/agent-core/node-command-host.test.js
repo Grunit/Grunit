@@ -4,7 +4,7 @@ import {createNodeCommandHost} from "./node-command-host.js";
 import path from "node:path";
 test("command host runs an allowlisted program without a shell in fixed cwd",async()=>{
  const host=createNodeCommandHost(process.cwd(),{timeoutMs:5000,outputBytes:1000});
- const r=await host.run({executable:"node",args:["-e","process.stdout.write(process.cwd())",timeoutMs:5000},{outputBytes:1000});
+ const r=await host.run({executable:"node",args:["-e","process.stdout.write(process.cwd())"],timeoutMs:5000},{outputBytes:1000});
  assert.equal(r.exitCode,0);assert.equal(r.stdout,path.resolve(process.cwd()));
 });
 test("command host denies non-allowlisted executables",async()=>{
