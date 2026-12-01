@@ -22,7 +22,7 @@ export async function suggestRepairStrategies({rootCause=null,query="",projectId
  const successes=history.reduce((n,h)=>n+Math.max(0,Number(h.verifiedSuccesses)||0),0),failures=history.reduce((n,h)=>n+Math.max(0,Number(h.failures)||0),0);
  score+=Math.min(20,successes*5)-Math.min(30,failures*8);
  if(failed.has(norm(c.id))||failed.has(norm(c.label)))score-=100;
- if(riskRank(c.risk)>riskRank(risk))score-=25;
+ if(riskRank(c.risk)>riskRank(risk))score-=100;
  return {...c,score,verifiedSuccesses:successes,priorFailures:failures,excluded:score<0,advisory:true};})
  .filter(c=>!c.excluded).sort((a,b)=>b.score-a.score).slice(0,Math.max(1,Math.min(MAX_RESULTS,Number.isInteger(limit)?limit:MAX_RESULTS)));
  return {strategies:scored,source:"heuristic+verified-history",advisoryOnly:true,requiresApproval:true,requiresFreshVerification:true,networkAllowed:false};
