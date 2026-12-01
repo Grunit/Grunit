@@ -9,7 +9,7 @@
 
 ## Not implemented yet
 - Local LLM inference/runtime and model selection.
-- Agent orchestration that plans and edits files autonomously.
+- Full autonomous orchestration that invokes a real model and edits project files (only bounded host-injected workflow glue exists).
 - Sandbox/permission enforcement and real terminal integration.
 - Persistent local storage UI, project editor, Android build pipeline, installable Android app.
 
@@ -38,3 +38,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Bounded agent session
 - Added `agent-session.js`: explicit session lifecycle, bounded event history/context/task, action cap, retry cap, and snapshots.
 - Added `agent-session.test.js` and `AGENT_SESSION.md`. Tests are authored but not run here.
+
+
+## Bounded workflow prototype
+- Added `agent-workflow.js`: coordinates host-provided plan/approval/execute/review handlers, caps review cycles at 3, stops on denied approval, and accepts completion only from explicit review.
+- Added `agent-workflow.test.js` and `AGENT_WORKFLOW.md`. Tests are authored but not run here. This module has no model, filesystem, shell, or network access.
