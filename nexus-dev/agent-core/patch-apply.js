@@ -33,6 +33,10 @@ export async function applyFileOperations(adapter, operations, approved=false, o
  const applied=[], results=[];
  try{
   for(const op of prepared){
+   // Recheck immediately before mutation to reduce preflight TOCTOU risk.
+   const latest=await adapter.read(op.path);
+   if(op.type==="create"){if(latest!==null&&latest!==undefined)throw new Error("concurrent_create_conflict");}
+   else if(latest!==op.original)throw new Error("concurrent_content_conflict");
    applied.push(op);
    if(op.type==="delete")await adapter.remove(op.path);else await adapter.write(op.path,op.content);
    results.push({path:op.path,type:op.type,status:"applied"});
