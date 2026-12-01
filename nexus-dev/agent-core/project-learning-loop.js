@@ -1,5 +1,5 @@
 const MAX_HISTORY=200,MAX_TEXT=300,MAX_TAGS=12;
-function clean(v,n=MAX_TEXT){return String(v??"").replace(/[\\u0000-\\u001f]/g," ").replace(/(?:api[_-]?key|token|password|secret)\\s*[:=]\\s*[^\\s,;]+/ig,"[REDACTED]").replace(/\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\\b/g,"[REDACTED]").trim().slice(0,n);}
+function clean(v,n=MAX_TEXT){return String(v??"").replace(/[\u0000-\u001f]/g," ").replace(/(?:api[_-]?key|token|password|secret)\\s*[:=]\\s*[^\\s,;]+/ig,"[REDACTED]").replace(/\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\\b/g,"[REDACTED]").trim().slice(0,n);}
 const safeProject=v=>clean(v,120);
 const validKind=v=>["repair","verification","architecture","feature","documentation"].includes(v);
 const score=(success,failure)=>Math.round(100*(success+1)/(success+failure+2));
