@@ -35,7 +35,7 @@ export function createLocalCodeProposer({runtime,workspace}={}){
   const raw=typeof response==="string"?response:response?.text;
   if(typeof raw!=="string"||raw.length>MAX_OUTPUT)throw new Error("Invalid code proposal output");
   let parsed;try{parsed=JSON.parse(raw);}catch{throw new Error("Code proposal is not valid JSON");}
-  const proposal=validateProposal({operations:(parsed.operations||[]).map(op=>({type:op.type,path:op.path,content:op.content,expectedContent:op.expectedContent}))});
+  const proposal=validateProposal({operations:(parsed.operations||[]).map(op=>({type:op.type,path:op.path,content:op.content,expectedContent:(op.type==='update'||op.type==='delete')?'':undefined}))});
   const operations=[];
   for(const op of proposal.operations){
    const current=await workspace.read(op.path);
