@@ -12,7 +12,7 @@ export function createNexusCore(adapters = {}) {
  const queue=createTaskQueue({storage:adapters.storage});
  const workspace=createWorkspaceManager(adapters.workspace,adapters.workspaceOptions);
  const runCommand=createCommandRunner({hostRun:adapters.commandHost,approval:adapters.approve,limits:adapters.commandLimits});
- const applyOperations=(operations)=>applyFileOperations(adapters.applyOperations,operations,adapters.approve("file_changes"),adapters.patchOptions);
+ const applyOperations=async operations=>{const approved=await adapters.approve({capability:"file_changes",operations});if(approved!==true) return {status:"denied"};return applyFileOperations(adapters.applyOperations,operations,true,adapters.patchOptions);};
  return Object.freeze({
   queue,workspace,runCommand,
   createSession:(sessionOptions)=>createAgentSession(sessionOptions),
