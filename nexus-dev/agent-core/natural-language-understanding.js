@@ -45,34 +45,34 @@ function normalizeRussianText(value) {
 }
 
 const INTENTS = Object.freeze([
-  ["continue", /\b(продолж\w*|дальше|с того места|возобнов\w*|продолжай работу)\b/u],
-  ["create_project", /\b(созда\w*|сдела\w*|разработа\w*|постро\w*|нужн\w* мне)\b.*\b(прилож\w*|сайт\w*|игр\w*|проект\w*|программ\w*)\b/u],
-  ["fix_bug", /\b(исправ\w*|почин\w*|устран\w*|не работа\w*|вылета\w*|сломал\w*|ошибк\w*|баг\w*)\b/u],
-  ["add_feature", /\b(добав\w*|внедр\w*|подключ\w*|сделай еще|сделай еще)\b/u],
-  ["improve_design", /\b(красив\w*|дизайн\w*|оформлен\w*|интерфейс\w*|стиль\w*|лаконич\w*|современ\w*)\b/u],
-  ["build_apk", /\b(apk|собер\w*|сборк\w*|установочн\w* файл|андроид пакет)\b/u],
-  ["inspect_project", /\b(проверь\w*|посмотр\w*|проанализ\w*|изуч\w*|найди проблем\w*|что не так)\b/u],
-  ["explain", /\b(объясн\w*|расскаж\w*|покаж\w*|что такое|как работа\w*)\b/u]
+  ["continue", /(?<![\p{L}\p{N}])(продолж\w*|дальше|с того места|возобнов\w*|продолжай работу)(?![\p{L}\p{N}])/u],
+  ["create_project", /(?<![\p{L}\p{N}])(созда\w*|сдела\w*|разработа\w*|постро\w*|нужн\w* мне)(?![\p{L}\p{N}]).*(?<![\p{L}\p{N}])(прилож\w*|сайт\w*|игр\w*|проект\w*|программ\w*)(?![\p{L}\p{N}])/u],
+  ["fix_bug", /(?<![\p{L}\p{N}])(исправ\w*|почин\w*|устран\w*|не работа\w*|вылета\w*|сломал\w*|ошибк\w*|баг\w*)(?![\p{L}\p{N}])/u],
+  ["add_feature", /(?<![\p{L}\p{N}])(добав\w*|внедр\w*|подключ\w*|сделай еще|сделай еще)(?![\p{L}\p{N}])/u],
+  ["improve_design", /(?<![\p{L}\p{N}])(красив\w*|дизайн\w*|оформлен\w*|интерфейс\w*|стиль\w*|лаконич\w*|современ\w*)(?![\p{L}\p{N}])/u],
+  ["build_apk", /(?<![\p{L}\p{N}])(apk|собер\w*|сборк\w*|установочн\w* файл|андроид пакет)(?![\p{L}\p{N}])/u],
+  ["inspect_project", /(?<![\p{L}\p{N}])(проверь\w*|посмотр\w*|проанализ\w*|изуч\w*|найди проблем\w*|что не так)(?![\p{L}\p{N}])/u],
+  ["explain", /(?<![\p{L}\p{N}])(объясн\w*|расскаж\w*|покаж\w*|что такое|как работа\w*)(?![\p{L}\p{N}])/u]
 ]);
 
 export function analyzeNaturalLanguage(input, { context = null } = {}) {
   const { original, normalized } = normalizeRussianText(input);
   const intents = INTENTS.filter(([, pattern]) => pattern.test(normalized)).map(([id]) => id);
-  const platform = /\b(android|андроид\w*|apk|kotlin)\b/u.test(normalized) ? "android"
-    : /\b(ios|iphone|айфон|веб|сайт|браузер)\b/u.test(normalized) ? "web" : null;
-  const offline = /\b(без интернета|офлайн|offline|локальн\w* режим)\b/u.test(normalized);
-  const asksForAutonomy = /\b(сам\w*|автоматическ\w*|автономн\w*|без моег\w* участи\w*)\b/u.test(normalized);
+  const platform = /(?<![\p{L}\p{N}])(android|андроид\w*|apk|kotlin)(?![\p{L}\p{N}])/u.test(normalized) ? "android"
+    : /(?<![\p{L}\p{N}])(ios|iphone|айфон|веб|сайт|браузер)(?![\p{L}\p{N}])/u.test(normalized) ? "web" : null;
+  const offline = /(?<![\p{L}\p{N}])(без интернета|офлайн|offline|локальн\w* режим)(?![\p{L}\p{N}])/u.test(normalized);
+  const asksForAutonomy = /(?<![\p{L}\p{N}])(сам\w*|автоматическ\w*|автономн\w*|без моег\w* участи\w*)(?![\p{L}\p{N}])/u.test(normalized);
   const features = [];
   const featureRules = [
-    ["database", /\b(баз\w* данн\w*|бд|sqlite|хранен\w*|сохраня\w*)\b/u],
-    ["authentication", /\b(вход\w*|авторизац\w*|регистрац\w*|аккаунт\w*)\b/u],
-    ["payments", /\b(оплат\w*|платеж\w*|платежн\w*)\b/u],
-    ["notifications", /\b(уведомлен\w*|напоминан\w*)\b/u],
-    ["camera", /\b(камер\w*|фото\w*|сним\w*)\b/u],
-    ["voice", /\b(голос\w*|микрофон\w*|реч\w*)\b/u],
-    ["analytics", /\b(график\w*|аналитик\w*|статистик\w*)\b/u],
-    ["security", /\b(безопас\w*|защит\w*|шифрован\w*)\b/u],
-    ["design", /\b(дизайн\w*|интерфейс\w*|красив\w*|лаконич\w*)\b/u]
+    ["database", /(?<![\p{L}\p{N}])(баз\w* данн\w*|бд|sqlite|хранен\w*|сохраня\w*)(?![\p{L}\p{N}])/u],
+    ["authentication", /(?<![\p{L}\p{N}])(вход\w*|авторизац\w*|регистрац\w*|аккаунт\w*)(?![\p{L}\p{N}])/u],
+    ["payments", /(?<![\p{L}\p{N}])(оплат\w*|платеж\w*|платежн\w*)(?![\p{L}\p{N}])/u],
+    ["notifications", /(?<![\p{L}\p{N}])(уведомлен\w*|напоминан\w*)(?![\p{L}\p{N}])/u],
+    ["camera", /(?<![\p{L}\p{N}])(камер\w*|фото\w*|сним\w*)(?![\p{L}\p{N}])/u],
+    ["voice", /(?<![\p{L}\p{N}])(голос\w*|микрофон\w*|реч\w*)(?![\p{L}\p{N}])/u],
+    ["analytics", /(?<![\p{L}\p{N}])(график\w*|аналитик\w*|статистик\w*)(?![\p{L}\p{N}])/u],
+    ["security", /(?<![\p{L}\p{N}])(безопас\w*|защит\w*|шифрован\w*)(?![\p{L}\p{N}])/u],
+    ["design", /(?<![\p{L}\p{N}])(дизайн\w*|интерфейс\w*|красив\w*|лаконич\w*)(?![\p{L}\p{N}])/u]
   ];
   for (const [id, pattern] of featureRules) if (pattern.test(normalized)) features.push(id);
   const confidence = intents.length >= 2 || (intents.length === 1 && normalized.split(" ").length >= 4)
@@ -86,4 +86,4 @@ export function analyzeNaturalLanguage(input, { context = null } = {}) {
   });
 }
 
-export { MAX_TEXT_LENGTH };
+export { MAX_TEXT_LENGTH, normalizeRussianText };
