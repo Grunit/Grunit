@@ -23,7 +23,7 @@ export function createRepairLearningEngine(storage,{key=KEY}={}){
    if(item.outcome==="success"){g.successes++;if(item.verified)g.verifiedSuccesses++;}else g.failures++;
    if(item.timestamp>g.lastSeen)g.lastSeen=item.timestamp;if(item.evidence&&g.evidence.length<3)g.evidence.push(item.evidence);groups.set(id,g);
   }
-  return [...groups.values()].map(g=>({...g,confidence:Math.round(100*(g.verifiedSuccesses*2+Math.max(0,g.successes-g.verifiedSuccesses))/(g.verifiedSuccesses*2+g.successes+g.failures+2))),trustBoundary:"Historical advice only; requires fresh approval and verification."})).sort((a,b)=>b.verifiedSuccesses-a.verifiedSuccesses||b.confidence-a.confidence||b.score-a.score).slice(0,cap);
+  return [...groups.values()].map(g=>({...g,confidence:Math.round(100*(g.verifiedSuccesses*2+Math.max(0,g.successes-g.verifiedSuccesses))/(g.verifiedSuccesses*2+g.successes+g.failures+2)),trustBoundary:"Historical advice only; requires fresh approval and verification."})).sort((a,b)=>b.verifiedSuccesses-a.verifiedSuccesses||b.confidence-a.confidence||b.score-a.score).slice(0,cap);
  }
  async function stats({projectId=""}={}){const items=await read(),project=clean(projectId,120),filtered=items.filter(x=>!project||x.projectId===project);return {records:filtered.length,successes:filtered.filter(x=>x.outcome==="success").length,verifiedSuccesses:filtered.filter(x=>x.verified).length,failures:filtered.filter(x=>x.outcome==="failure").length,projects:[...new Set(filtered.map(x=>x.projectId).filter(Boolean))].length};}
  async function clear(){await storage.set(key,[]);}
