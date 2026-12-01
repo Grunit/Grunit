@@ -1,7 +1,7 @@
 import {analyzeCodeFiles} from "./code-intelligence.js";
 const MAX_FILES=500,MAX_TOTAL=2000000,MAX_FILE=50000;
 function safePath(value){return typeof value==="string"&&value.length>0&&value.length<=500&&!value.startsWith("/")&&!/^[a-z]:/i.test(value)&&!value.split(/[\\/]/).includes("..");}
-function finding(code,severity,path,message,evidence=""){return {code,severity,path,message,evidence:String(evidence).slice(0,240)};}
+function finding(code,severity,path,message,evidence=""){return {code,severity,path,message,evidence:String(evidence).slice(0,120)};}
 function parseJson(source){try{return JSON.parse(source);}catch{return null;}}
 function analyzeAndroid(sources,paths,out){
  const manifest=sources.find(x=>/(^|\/)src\/main\/AndroidManifest\.xml$/i.test(x.path)||/AndroidManifest\.xml$/i.test(x.path));
@@ -52,6 +52,6 @@ export function analyzeSourceDiagnostics({listing=[],sources=[]}={}){
  const severityRank={critical:0,high:1,medium:2,low:3};
  out.sort((a,b)=>severityRank[a.severity]-severityRank[b.severity]||a.path.localeCompare(b.path)||a.code.localeCompare(b.code));
  const counts={critical:0,high:0,medium:0,low:0};for(const x of out)counts[x.severity]++;
- return {status:counts.critical||counts.high?"needs_attention":out.length?"review":"no_findings",findingCount:out.length,counts,findings:out.slice(0,300),analyzedFiles:clean.length,limits:{maxFiles:MAX_FILES,maxFileCharacters:MAX_FILE,maxTotalCharacters:MAX_TOTAL},limitations:["Static heuristics only; no compiler, package manager, Gradle, or test process was run.","Import resolution is limited to supplied JS/TS files and common file extensions.","Missing imports may be false positives when aliases, generated files, or conditional exports are used."]};
+ return {status:counts.critical||counts.high?"needs_attention":out.length?"review":"no_findings",findingCount:out.length,counts,findings:out.slice(0,120),analyzedFiles:clean.length,limits:{maxFiles:MAX_FILES,maxFileCharacters:MAX_FILE,maxTotalCharacters:MAX_TOTAL},limitations:["Static heuristics only; no compiler, package manager, Gradle, or test process was run.","Import resolution is limited to supplied JS/TS files and common file extensions.","Missing imports may be false positives when aliases, generated files, or conditional exports are used."]};
 }
 export {MAX_FILES,MAX_FILE,MAX_TOTAL};
