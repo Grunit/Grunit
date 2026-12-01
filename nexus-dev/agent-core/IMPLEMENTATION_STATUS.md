@@ -360,3 +360,11 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - File creation still goes through proposal validation, static change-quality gate, one explicit approval, and workspace apply. No model output can directly issue shell commands or bypass approval.
 - Added planner unit tests and end-to-end session tests. CI result pending.
 - This is local-model inference/planning, not fine-tuning or model training. Actual quality depends on the configured model; no model is bundled or downloaded by this code.
+
+
+## Autonomous project workflow orchestration (2026-12-01)
+- Added `autonomous-project-orchestrator.js`: bounded inspect → offline local plan → approved project creation → predefined verification flow.
+- Integrated `inspectProject()` and `orchestrateProject(task, {profile})` into the Node autonomous session. Inspection snapshots are bounded and feed existing project-map, code-intelligence, Android, source, and UI diagnostics into the local planner.
+- Creation still passes through the unified project factory's quality gate and explicit whole-manifest approval. Verification is a separate approval-gated predefined profile. Denied/blocked creation stops before build; success is reported only after verifier `passed: true`.
+- The model's plan steps are retained for traceability; this release does not execute free-form step descriptions as tools. It uses the deterministic supported project factory and fixed verifier profiles.
+- Added workflow and session integration tests. CI status is tracked by the commit's GitHub Actions run; this is not local-device verification or model training.
