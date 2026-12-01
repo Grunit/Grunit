@@ -22,7 +22,7 @@ export function createWorkflowCheckpointStore(storage){
   save(snapshot){
    if(!valid(snapshot))throw new TypeError("Invalid workflow checkpoint");
    const previous=read().find(x=>x.id===snapshot.id);
-   if(!previous&&!["inspected","planned"].includes(snapshot.phase))throw new Error("Invalid initial workflow checkpoint phase: "+snapshot.phase);
+   if(!previous&&!["inspected","planned","denied"].includes(snapshot.phase))throw new Error("Invalid initial workflow checkpoint phase: "+snapshot.phase);
    if(previous&&(previous.task!==snapshot.task||previous.profile!==snapshot.profile))throw new Error("Workflow checkpoint identity is immutable");
    if(previous&&snapshot.updatedAt<previous.updatedAt)throw new Error("Workflow checkpoint timestamp cannot regress");
    if(previous&&!allowedTransition(previous.phase,snapshot.phase))throw new Error("Invalid workflow checkpoint transition: "+previous.phase+" -> "+snapshot.phase);
