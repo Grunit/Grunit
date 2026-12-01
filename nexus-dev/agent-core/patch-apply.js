@@ -5,7 +5,7 @@ export async function applyFileOperations(adapter, operations, approved=false, o
  if(!Array.isArray(operations)||operations.length>MAX_OPS)throw new RangeError("invalid operations");
  if(!approved)throw new Error("approval_required");
  const root=opts.root||"workspace", prepared=[], seen=new Set(), journal=opts.journal||null, taskId=String(opts.taskId||"");
- if(journal&&typeof journal.append!=="function")throw new TypeTypeError("invalid recovery journal adapter");
+ if(journal&&typeof journal.append!=="function")throw new TypeError("invalid recovery journal adapter");
  for(const op of operations){
   if(!op||!["create","update","delete"].includes(op.type))throw new TypeError("invalid operation type");
   const check=validateWorkspacePath(op.path,{root});if(!check.ok)throw new Error(check.reason);
