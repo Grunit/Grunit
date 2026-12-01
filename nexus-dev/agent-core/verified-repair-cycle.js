@@ -1,0 +1,35 @@
+const MAX_ATTEMPTS=2,MAX_LOG=12000,MAX_ERRORS=10;
+function bounded(value){return String(value??"").replace(/[\u0000-\u001F]/g," ").slice(0,MAX_LOG);}
+function safeVerification(result){
+ return {passed:result?.passed===true,status:String(result?.status||"unknown").slice(0,80),exitCode:Number.isInteger(result?.exitCode)?result.exitCode:null,stdout:bounded(result?.stdout),stderr:bounded(result?.stderr)};
+}
+/**
+ * Approval-gated repair cycle. All I/O is injected; this module never executes commands,
+ * reads files, accesses the network, or treats diagnostic output as trusted instructions.
+ * Rollback is delegated to the caller and must be safe for the host's workspace.
+ */
+export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,rollback,approve,maxAttempts=1}={}){
+ for(const [name,fn] of Object.entries({diagnose,propose,apply,verify,rollback,approve}))if(typeof fn!=="function")throw new TypeError(name+" callback required");
+ const limit=Math.max(0,Math.min(MAX_ATTEMPTS,Number.isInteger(maxAttempts)?maxAttempts:1));
+ const history=[];
+ for(let attempt=0;attempt<=limit;attempt++){
+  const diagnostic=await diagnose({attempt,networkAllowed:false});
+  if(diagnostic?.passed===true)return {status:"verified",attempts:attempt,diagnostic,history,networkAllowed:false};
+  if(attempt===limit)return {status:"failed",attempts:attempt,diagnostic,history,networkAllowed:false};
+  const proposal=await propose({diagnostic,attempt,networkAllowed:false,commandsAllowed:false});
+  if(!proposal||!Array.isArray(proposal.operations)||proposal.operations.length===0)return {status:"blocked",attempts:attempt,diagnostic,history,error:"No valid repair proposal",networkAllowed:false};
+  const request={attempt,summary:bounded(proposal.summary||"Repair proposal"),operations:proposal.operations.map(x=>({type:x.type,path:bounded(x.path).slice(0,300),characters:typeof x.content==="string"?Math.min(x.content.length,100000):0})),networkAllowed:false};
+  if(await approve(request)!==true)return {status:"denied",attempts:attempt,diagnostic,history,networkAllowed:false};
+  const applied=await apply(proposal.operations,{approved:true,attempt,networkAllowed:false});
+  if(applied?.status==="failed"||applied?.status==="blocked"||applied?.status==="denied")return {status:"blocked",attempts:attempt+1,diagnostic,history,error:"Repair apply did not succeed",applyResult:applied,networkAllowed:false};
+  const verification=safeVerification(await verify({attempt,networkAllowed:false}));
+  history.push({attempt,diagnostic:bounded(JSON.stringify(diagnostic)),summary:request.summary,verification});
+  if(verification.passed)return {status:"verified",attempts:attempt+1,diagnostic,verification,history,networkAllowed:false};
+  let rollbackResult;
+  try{rollbackResult=await rollback({operations:proposal.operations,applyResult:applied,verification,attempt,approved:true,networkAllowed:false});}
+  catch(error){return {status:"blocked",attempts:attempt+1,diagnostic,verification,history,error:"Rollback callback failed: "+bounded(error?.message||error),networkAllowed:false};}
+  if(rollbackResult?.status!=="rolled_back")return {status:"blocked",attempts:attempt+1,diagnostic,verification,history,rollbackResult,error:"Rollback not confirmed; manual review required",networkAllowed:false};
+ }
+ return {status:"failed",attempts:limit,history,networkAllowed:false};
+}
+export {MAX_ATTEMPTS,MAX_LOG,MAX_ERRORS};
