@@ -21,6 +21,7 @@ export function analyzeAndroidProject({listing=[],sources=[]}={}){
  const isAndroid=buildFiles.length>0||[...paths].some(p=>/AndroidManifest\.xml$|settings\.gradle(?:\.kts)?$/i.test(p));
  const findings=[],facts={modules:[],wrapperPresent:hasFile(paths,"gradlew")||[...paths].some(p=>p.endsWith("/gradlew")),wrapperPropertiesPresent:[...paths].some(p=>/gradle\/wrapper\/gradle-wrapper\.properties$/i.test(p)),manifestPresent:[...paths].some(p=>MANIFEST.test(p))};
  if(!isAndroid)return {detected:false,status:"not_android",facts,findings:[],counts:{high:0,medium:0,low:0},limitations:["Android project detection relies on conventional Gradle and manifest paths."]};
+ if([...paths].some(p=>BUILD.test(p))&&buildFiles.length===0)findings.push(finding("ANDROID_BUILD_SOURCE_UNAVAILABLE","low","","Gradle build files are listed but their contents were not supplied for analysis"));
  if(!facts.wrapperPresent)findings.push(finding("ANDROID_GRADLE_WRAPPER_MISSING","medium","","No Gradle wrapper script was found","gradlew"));
  if(facts.wrapperPresent&&!facts.wrapperPropertiesPresent)findings.push(finding("ANDROID_WRAPPER_PROPERTIES_MISSING","medium","","Gradle wrapper properties file was not found","gradle/wrapper/gradle-wrapper.properties"));
  const settings=clean.filter(x=>/(^|\/)settings\.gradle(?:\.kts)?$/i.test(x.path));
