@@ -352,3 +352,41 @@ test("natural-language project creation rejects ambiguous unsafe project names b
   assert.deepEqual(await fs.readdir(root),[]);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("full project orchestration inspects, plans, creates, and verifies through approval gates",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-orchestrate-"));
+ try{
+  let approvals=0,verified=0;
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},
+   approval:async()=>{approvals++;return true;},
+   commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}
+  });
+  const result=await session.orchestrateProject("Create an Android task planner",{profile:"node-test"});
+  assert.equal(result.status,"completed");
+  assert.equal(result.completed,true);
+  assert.equal(result.projectContext.inventory.fileCount,0);
+  assert.equal(result.planning.source,"local-model");
+  assert.equal(result.creation.status,"applied");
+  assert.equal(result.verification.passed,true);
+  assert.equal(approvals,2);
+  assert.deepEqual(result.stages.map(x=>x.name),["inspect","plan","create","verify"]);
+  assert.equal(result.networkAllowed,false);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test("project orchestration stops when creation approval is denied",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-orchestrate-denied-"));
+ try{
+  let approvals=0;
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},
+   approval:async()=>{approvals++;return false;},
+   commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}
+  });
+  const result=await session.orchestrateProject("Create an Android task planner",{profile:"node-test"});
+  assert.equal(result.status,"denied");
+  assert.equal(result.verification,null);
+  assert.equal(approvals,1);
+  assert.deepEqual(await fs.readdir(root),[]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
