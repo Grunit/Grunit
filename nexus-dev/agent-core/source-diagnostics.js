@@ -1,6 +1,6 @@
 import {analyzeCodeFiles} from "./code-intelligence.js";
 import {analyzeLanguageDiagnostics} from "./language-diagnostics.js";
-import {analyzeUiQuality} from "./ui-quality-diagnostics.js";
+import {analyzeUiQuality} from "./ui-quality-diagnostics.mjs";
 const MAX_FILES=500,MAX_TOTAL=2000000,MAX_FILE=50000;
 function safePath(value){return typeof value==="string"&&value.length>0&&value.length<=500&&!value.startsWith("/")&&!/^[a-z]:/i.test(value)&&!value.split(/[\\/]/).includes("..");}
 function finding(code,severity,path,message,evidence=""){return {code,severity,path,message,evidence:String(evidence).slice(0,120)};}
