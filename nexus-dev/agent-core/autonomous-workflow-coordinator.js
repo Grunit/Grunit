@@ -1,12 +1,14 @@
 import {planTasks,replanWithDetours} from "./adaptive-task-planner.js";
 import {createTaskQueue} from "./project-task-queue.js";
 import {createRepairLearningEngine} from "./repair-learning-engine.js";
+import {selectNextWork} from "./smart-work-selector.js";
+import {createProjectLearningLoop} from "./project-learning-loop.js";
 const MAX_CATALOG=200,MAX_DETOURS=3;
 function clean(v,max=500){return String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,max);}
 function safeId(v){return /^[a-z][a-z0-9_-]{0,39}$/.test(String(v||""));}
 export function createAutonomousWorkflowCoordinator({storage}={}){
  if(!storage||typeof storage.get!=="function"||typeof storage.set!=="function")throw new TypeError("Storage adapter get/set required");
- const queue=createTaskQueue({storage}),learning=createRepairLearningEngine(storage);
+ const queue=createTaskQueue({storage}),learning=createRepairLearningEngine(storage),projectLearning=createProjectLearningLoop(storage);
  function plan(catalog,{completed=[],maxTasks=100}={}){
   if(!Array.isArray(catalog)||catalog.length>MAX_CATALOG)throw new RangeError("Task catalog limit exceeded");
   const result=planTasks({tasks:catalog,completed,maxTasks});
@@ -22,12 +24,16 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
   for(const task of result.tasks)if(!existing.has(task.id)){queue.add({id:task.id,title:task.title,description:task.description});queued.push(task.id);}
   return {...result,queuedIds:queued,queueSize:queue.list().length,advisoryOnly:true};
  }
+ function selectWork(options={}){return selectNextWork(options);}
+ async function recordProjectOutcome(input={}){return projectLearning.recordOutcome(input);}
+ async function recommendProjectStrategies(options={}){return projectLearning.recommendations(options);}
+ async function projectLearningStats(options={}){return projectLearning.stats(options);}
  function setStatus(id,status){return queue.update(clean(id,100),status);}
  async function recordRepair(outcome){
   if(!outcome||outcome.outcome!=="success"||outcome.verified!==true)throw new Error("Only verified successful repairs may be learned");
   return learning.observe({...outcome,signature:clean(outcome.signature||outcome.error,400),strategy:clean(outcome.strategy,160),evidence:clean(outcome.evidence,500)});
  }
  async function recommendRepair(query,options={}){return learning.rank(clean(query,400),options);}
- async function report(){return {queue:queue.list(),learning:await learning.stats(),safety:{planningAdvisory:true,executionEnabled:false,approvalRequiredForWrites:true}};}
- return Object.freeze({plan,replanBlocked,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear});
+ async function report(){return {queue:queue.list(),learning:await learning.stats(),projectLearning:await projectLearning.stats(),safety:{planningAdvisory:true,executionEnabled:false,approvalRequiredForWrites:true}};}
+ return Object.freeze({plan,replanBlocked,selectWork,recordProjectOutcome,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
 }
