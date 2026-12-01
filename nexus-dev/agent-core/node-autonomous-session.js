@@ -15,11 +15,13 @@ import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
 import {buildProjectContext} from "./project-context.js";
 import {runAutonomousProjectWorkflow} from "./autonomous-project-orchestrator.js";
+import {createWorkflowCheckpointStore} from "./workflow-checkpoint-store.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
-export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,errorIndex,projectId=""}={}){
+export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,errorIndex,projectId="",workflowStorage}={}){
  if(!runtime||typeof runtime.generate!=="function")throw new TypeError("local runtime required");
  if(typeof approval!=="function")throw new TypeError("approval callback required");
  const host=createNodeAgentHost(workspaceRoot,{approval,commandLimits});
+ const workflowStore=workflowStorage?createWorkflowCheckpointStore(workflowStorage):null;
  const localProposer=createLocalCodeProposer({runtime,workspace:host.workspace.workspace});
  const executeStep=stepExecutor||createSafeStepExecutor({
   workspace:host.workspace,
@@ -86,14 +88,28 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return buildProjectContext({listing,sources});
  }
- async function orchestrateProject(task,{profile,blueprintOptions={}}={}){
-  return runAutonomousProjectWorkflow({task,profile,
+ async function orchestrateProject(task,{profile,blueprintOptions={},workflowId="nexus-"+Date.now()}={}){
+  return runAutonomousProjectWorkflow({task,profile,workflowId,checkpointStore:workflowStore,
    inspect:inspectProject,
    plan:(request,context)=>planProject(request,context),
    create:project=>createProject({...project,...(blueprintOptions&&typeof blueprintOptions==="object"?blueprintOptions:{})}),
    verify:host.verifyProject
   });
  }
+ async function resumeProjectWorkflow(workflowId,{approved=false,blueprintOptions={}}={}){
+  if(!workflowStore)throw new Error("Workflow storage adapter is not configured");
+  const snapshot=workflowStore.get(workflowId);
+  if(!snapshot)throw new Error("Workflow checkpoint not found");
+  if(approved!==true)throw new Error("Explicit resume approval required");
+  return runAutonomousProjectWorkflow({task:snapshot.task,profile:snapshot.profile,workflowId,checkpointStore:workflowStore,
+   resumeSnapshot:snapshot,resumeApproved:true,
+   inspect:inspectProject,
+   plan:(request,context)=>planProject(request,context),
+   create:project=>createProject({...project,...(blueprintOptions&&typeof blueprintOptions==="object"?blueprintOptions:{})}),
+   verify:host.verifyProject
+  });
+ }
+ function listWorkflowCheckpoints(){return workflowStore?workflowStore.list():[];}
  async function planProject(task,context={},options={}){
   return planProjectWithLocalModel(runtime,task,context,options);
  }
@@ -175,5 +191,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,planProject,createProjectFromTask,inspectProject,orchestrateProject,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,planProject,createProjectFromTask,inspectProject,orchestrateProject,resumeProjectWorkflow,listWorkflowCheckpoints,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
