@@ -334,3 +334,12 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Integrated `createApiLayer()` into the autonomous session with pipeline-contract validation, static quality gate, explicit approval, and create-only workspace writes.
 - Added generator tests and approval/denial integration tests. Latest CI run is pending; no test pass is claimed yet.
 - The generator creates a client contract/adapter only; it does not deploy a backend server or provide authentication, authorization, persistence, or transport security.
+
+
+## Unified project factory (2026-12-01)
+- Added `project-factory.js` to compose starter templates, platform-specific screen, SQLite schema/repository, and API contract/service into one deterministic create-only blueprint.
+- Detects duplicate output paths before returning the blueprint; defaults to all layers and allows database/API omission.
+- Added `createProject()` to the autonomous session: validates the complete operation set, runs one quality gate, requests one approval for the complete manifest, then applies all create-only operations through the workspace. Denial/block writes nothing.
+- Added factory unit tests and autonomous-session integration tests for approval, denial, full composition, and optional layers.
+- The blueprint does not execute builds or install dependencies. Android Activity/layout wiring, Gradle wrapper bootstrap, API backend, authentication, and transport remain separate work.
+- CI verification for this milestone is pending.
