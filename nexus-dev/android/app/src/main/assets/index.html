@@ -13,17 +13,17 @@
 <main class="main"><div class="top"><div><div class="eyebrow">AUTONOMOUS DEVELOPMENT SYSTEM</div><div class="h1">Рабочая панель</div><div class="muted">Центр управления разработкой и AI-агентами</div></div><div class="pill">● LOCAL TASK CORE</div></div>
 <div class="grid"><div class="card"><div class="label">Проекты</div><div class="stat">0</div><div class="muted">Активных проектов</div></div><div class="card"><div class="label">Задачи в очереди</div><div class="stat" id="taskCount">0</div><div class="muted">Запланировано</div></div><div class="card"><div class="label">В работе</div><div class="stat" id="activeCount">0</div><div class="muted">Локальные статусы задач</div></div><div class="card"><div class="label">Сборки</div><div class="stat">0</div><div class="muted">APK / Web</div></div></div>
 <div class="section">Создать задачу агенту</div><div class="card"><form id="taskForm"><label class="label">Опиши, что нужно разработать</label><textarea id="taskInput" class="input" rows="3" placeholder="Например: Создай приложение привычек для Android с красивым интерфейсом..."></textarea><div class="actions"><button class="btn" type="submit">＋ Добавить в очередь</button><button type="button" class="btn secondary" id="clearBtn">Очистить</button></div></form></div>
-<div class="section">Обзор рабочего пространства</div><div class="two"><div class="card"><div style="font-weight:700;margin-bottom:12px">Очередь задач</div><div id="taskList"><div class="muted">Пока нет задач. Добавь первую задачу выше.</div></div></div><div class="card"><div style="font-weight:700;margin-bottom:12px">Системный журнал</div><div class="terminal" id="log">[NEXUS] Интерфейс запущен
+<div class="section">Импорт и диагностика проекта</div><div class="card"><div class="label">Выбери исходники проекта (можно отметить несколько файлов)</div><input id="projectFiles" class="input" type="file" multiple accept=".js,.jsx,.ts,.tsx,.java,.kt,.kts,.gradle,.json,.xml,.html,.css,.scss,.py,.md,.yml,.yaml,.toml,.properties,.sh,.sql,.go,.rs,.swift,.dart,.vue,.svelte,.txt"><div class="actions"><button class="btn" type="button" id="analyzeProject">⌕ Проанализировать</button></div><div class="notice">Локальная проверка структуры и распространённых маркеров риска. До 300 текстовых файлов, 512 КБ на файл, 5 МБ суммарно. Содержимое файлов не сохраняется и не отправляется в сеть.</div><div id="projectReport" style="margin-top:14px"><div class="muted">Проект ещё не импортирован.</div></div></div><div class="section">Обзор рабочего пространства</div><div class="two"><div class="card"><div style="font-weight:700;margin-bottom:12px">Очередь задач</div><div id="taskList"><div class="muted">Пока нет задач. Добавь первую задачу выше.</div></div></div><div class="card"><div style="font-weight:700;margin-bottom:12px">Системный журнал</div><div class="terminal" id="log">[NEXUS] Интерфейс запущен
 [CORE] Панель готова
 [INFO] Агент ожидает задачу пользователя
 [SECURITY] Безопасный режим включён</div><div class="actions"><button class="btn secondary" id="ping">Проверить систему</button></div></div></div>
 <div class="section">Этапы разработки агента</div><div class="card"><div class="task"><div class="dot"></div><div><b>UI Dashboard</b><div class="label">Прототип интерфейса</div></div><span class="tag">Выполнено</span></div><div class="task"><div class="dot" style="background:var(--blue)"></div><div><b>Task Engine</b><div class="label">Очередь и управление задачами</div></div><span class="tag">Следующий этап</span></div><div class="task"><div class="dot" style="background:#e5b76a"></div><div><b>Code Agent</b><div class="label">Инструменты разработки и запуск кода</div></div><span class="tag">В планах</span></div><div class="task"><div class="dot" style="background:#c59bff"></div><div><b>Build & QA</b><div class="label">Сборка, тестирование, диагностика</div></div><span class="tag">В планах</span></div></div>
-<footer class="muted" style="margin-top:24px;font-size:12px">NEXUS DEV · Prototype 0.1 · Tasks are stored locally on this device. No code execution or AI model is connected yet.</footer>
+<footer class="muted" style="margin-top:24px;font-size:12px">NEXUS DEV · 0.3.0 · Локальная очередь и статический анализ проектов · Без выполнения кода и подключённой AI-модели</footer>
 </main></div>
-<script src="task-engine.js"></script><script src="dashboard-task-store.js"></script>
+<script src="task-engine.js"></script><script src="dashboard-task-store.js"></script><script src="browser-project-inspector.js"></script>
 <script>
 (function(){
-const engine=window.NexusTaskEngine,api=window.NexusDashboardStore,log=document.querySelector('#log'),list=document.querySelector('#taskList'),count=document.querySelector('#taskCount'),active=document.querySelector('#activeCount'),input=document.querySelector('#taskInput');
+const engine=window.NexusTaskEngine,api=window.NexusDashboardStore,inspector=window.NexusProjectInspector,log=document.querySelector('#log'),list=document.querySelector('#taskList'),count=document.querySelector('#taskCount'),active=document.querySelector('#activeCount'),input=document.querySelector('#taskInput');
 function logLine(s){log.textContent+='\\n['+new Date().toLocaleTimeString()+'] '+s;}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 let storage;try{localStorage.setItem('nexus.probe','1');localStorage.removeItem('nexus.probe');storage=localStorage;}catch(_){let data={};storage={getItem:k=>data[k]||null,setItem:(k,v)=>{data[k]=v;}};logLine('Хранилище недоступно: временная память');}
@@ -35,6 +35,25 @@ list.addEventListener('click',e=>{const b=e.target.closest('button[data-action]'
 document.querySelector('#taskForm').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;try{store.add(input.value.trim());input.value='';render();logLine('Задача сохранена в локальной очереди');}catch(err){logLine('Ошибка: '+err.message);}};
 document.querySelector('#clearBtn').onclick=()=>input.value='';
 document.querySelector('#ping').onclick=()=>logLine('OK · задач: '+store.list().length+' · движок: подключён · исполнение команд: отключено');
+document.querySelector('#analyzeProject').onclick=async()=>{
+ const selected=Array.from(document.querySelector('#projectFiles').files||[]),report=document.querySelector('#projectReport');
+ if(!selected.length){report.textContent='Сначала выбери файлы проекта.';return;}
+ try{
+  let total=0;const records=[];
+  for(const file of selected){
+   if(file.size>inspector.limits.MAX_FILE_BYTES){records.push({path:file.name,size:file.size,content:''});continue;}
+   total+=file.size;if(total>inspector.limits.MAX_TOTAL_BYTES)throw new Error('Суммарный размер файлов превышает 5 МБ');
+   const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Не удалось прочитать '+file.name));reader.readAsText(file);});
+   records.push({path:file.webkitRelativePath||file.name,size:file.size,content});
+  }
+  const result=inspector.analyzeProject(records);result.name=selected[0].webkitRelativePath?selected[0].webkitRelativePath.split('/')[0]:'Импортированный проект';
+  localStorage.setItem('nexus.last.project.report',JSON.stringify({...result,findings:result.findings.slice(0,100)}));
+  const findings=result.findings.slice(0,30).map(f=>'<div class="task"><span class="tag">'+f.severity+'</span><div style="flex:1"><b>'+f.code+'</b><div class="label">'+f.message+'</div><div class="label">'+f.path+'</div></div></div>').join('');
+  report.innerHTML='<b>'+esc(result.name)+'</b><div class="label">Файлов: '+result.files+' · Размер: '+Math.round(result.totalBytes/1024)+' КБ</div><div class="actions">'+result.stack.map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div><div class="actions"><span class="tag">Критично: '+result.counts.critical+'</span><span class="tag">Предупреждения: '+result.counts.warning+'</span><span class="tag">Информация: '+result.counts.info+'</span></div>'+(findings||'<div class="muted">Автоматические маркеры проблем не найдены.</div>')+'<div class="notice">Это предварительный статический анализ, не полноценный аудит безопасности. Код не запускался.</div>';
+  logLine('Анализ проекта завершён: '+result.files+' файлов, замечаний: '+result.findings.length);
+ }catch(error){report.textContent='Ошибка анализа: '+error.message;logLine('Импорт отклонён: '+error.message);}
+};
+try{const previous=JSON.parse(localStorage.getItem('nexus.last.project.report')||'null');if(previous){document.querySelector('#projectReport').innerHTML='<b>'+esc(previous.name)+'</b><div class="label">Последний анализ: '+previous.files+' файлов · замечаний: '+previous.findings.length+'</div>';}}catch(_){}
 render();logLine('Локальный движок задач подключён; восстановлено задач: '+store.list().length);
 })();
 </script></body></html>
