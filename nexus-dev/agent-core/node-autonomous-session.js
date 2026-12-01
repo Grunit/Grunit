@@ -70,7 +70,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
     "Avoid repeating completed steps unless necessary. Do not propose shell commands or network access.",
     "ORIGINAL TASK:",String(task||"").slice(0,7000),
     "FAILURE FEEDBACK:",JSON.stringify(feedback.repairFeedback)
-   ].join("\\n\\n");
+   ].join("\n\n");
    return await planWithLocalModel(runtime,repairTask,repairContext);
   }});
  }
