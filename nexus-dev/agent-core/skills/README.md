@@ -10,20 +10,20 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [UI design](ui-design/SKILL.md)
 - [Git workflow](git-workflow/SKILL.md)
 - [Security review](security-review/SKILL.md)
+- [Security practice exercises](security-practice/SKILL.md)
 - [Database](database/SKILL.md)
 - [Performance](performance/SKILL.md)
-
-## Runtime modules
-- `skill-loader.js`: fetches allow-listed local skill files, never executes them.
-- `task-context.js`: combines routed skills with verified local lessons to create a bounded task context.
-
-## Curriculum
-- [Advanced curriculum](ADVANCED_CURRICULUM.md)
-- [Core curriculum](../CURRICULUM.md)
-
-- [Local model runtime](model-runtime/SKILL.md)
-
 - [Algorithms and data structures](algorithms/SKILL.md)
 - [Kotlin and Android](kotlin-android/SKILL.md)
 - [JavaScript web](javascript-web/SKILL.md)
 - [Python automation](python-automation/SKILL.md)
+
+## Runtime modules
+- `skill-loader.js`: fetches allow-listed local skill files, never executes them.
+- `task-context.js`: combines routed skills with verified local lessons to create a bounded task context.
+- `learning-progress.js`: tracks learning statuses, exercise IDs, notes, and portable JSON backup using injected storage.
+- [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
+
+## Curriculum
+- [Advanced curriculum](ADVANCED_CURRICULUM.md)
+- [Core curriculum](../CURRICULUM.md)
