@@ -16,6 +16,7 @@ import {assessChangeQuality} from "./change-quality-gate.js";
 import {buildProjectContext} from "./project-context.js";
 import {runAutonomousProjectWorkflow} from "./autonomous-project-orchestrator.js";
 import {createWorkflowCheckpointStore} from "./workflow-checkpoint-store.js";
+import {runVerifiedRepairCycle} from "./verified-repair-cycle.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
 export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,errorIndex,projectId="",workflowStorage}={}){
  if(!runtime||typeof runtime.generate!=="function")throw new TypeError("local runtime required");
@@ -180,6 +181,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
    return await planWithLocalModel(runtime,repairTask,repairContext);
   }});
  }
+ async function verifiedRepairCycle(options={}){return runVerifiedRepairCycle({...options,networkAllowed:false});}
  async function repairAndVerify(task,initialPlan,profile,context={},lesson){
   const work=await repair(task,initialPlan,context);
   if(work.status!=="completed")return {...work,verification:null,learning:null,verified:false};
@@ -191,5 +193,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,planProject,createProjectFromTask,inspectProject,orchestrateProject,resumeProjectWorkflow,listWorkflowCheckpoints,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,planProject,createProjectFromTask,inspectProject,orchestrateProject,resumeProjectWorkflow,listWorkflowCheckpoints,verify:host.verifyProject,repair,repairAndVerify,verifiedRepairCycle,runtime,executeStep});
 }
