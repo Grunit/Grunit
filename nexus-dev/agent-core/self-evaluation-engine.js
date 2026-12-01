@@ -10,9 +10,9 @@ export function evaluateProjectQuality({files=[],tests=[],diagnostics=[],coverag
  const testPaths=testList.filter(x=>x&&safePath(x.path)).map(x=>clean(x.path,400)),testSet=new Set(testPaths);
  const findings=[];
  for(const d of diag){findings.push({severity:["critical","high","medium","low"].includes(d.severity)?d.severity:"medium",category:"diagnostic",path:safePath(d.path)?clean(d.path,400):"",message:clean(d.message,500),source:"provided-diagnostic"});}
- const sourceFiles=normalized.filter(x=>/\\.(js|mjs|cjs|ts|tsx|jsx|java|kt|swift|py|go|rs)$/i.test(x.path));
+ const sourceFiles=normalized.filter(x=>/\.(js|mjs|cjs|ts|tsx|jsx|java|kt|swift|py|go|rs)$/i.test(x.path));
  const testCandidates=sourceFiles.filter(x=>/test|spec/i.test(x.path)),testCount=testCandidates.length+testPaths.length;
- const untested=sourceFiles.filter(x=>!testSet.has(x.path)&&!testCandidates.some(t=>{const tp=clean(t.path,400),base=tp.replace(/\\.(test|spec)\\.[^.]+$/i,"");return base===x.path||base===x.path.replace(/\\.[^.]+$/,"");}));
+ const untested=sourceFiles.filter(x=>!testSet.has(x.path)&&!testCandidates.some(t=>{const tp=clean(t.path,400),base=tp.replace(/\.(test|spec)\\.[^.]+$/i,"");return base===x.path||base===x.path.replace(/\.[^.]+$/,"");}));
  for(const x of untested.slice(0,20))findings.push({severity:"low",category:"test-mapping",path:clean(x.path,400),message:"No directly mapped test file detected (heuristic).",source:"inventory"});
  const duplicateNames=new Map();for(const x of normalized){const base=clean(x.path.split("/").pop(),200);duplicateNames.set(base,(duplicateNames.get(base)||0)+1);}
  for(const [name,n] of duplicateNames)if(n>1)findings.push({severity:"low",category:"duplicate-basename",path:"",message:"Multiple files share basename "+name,source:"inventory"});
