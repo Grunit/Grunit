@@ -48,3 +48,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Session persistence prototype
 - Added `session-store.js`: bounded snapshots via injected offline storage, list/get/remove, import/export with validation; max 20 snapshots and 60 KB serialized cap.
 - Added `session-store.test.js` and `SESSION_STORE.md`. Tests are authored but not run here.
+
+
+## Offline project map analyzer
+- Added `project-map.js`: analyzes host-provided listings, classifies file extensions, summarizes likely entry points, estimates bytes, and warns about missing lockfiles/Gradle wrappers. It does not access the filesystem.
+- Added `project-map.test.js` and `PROJECT_MAP.md`. Tests are authored but not run.
