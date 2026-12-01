@@ -4,6 +4,7 @@ import { createAgentSession } from "./agent-session.js";
 import { runCodingPipeline } from "./coding-pipeline.js";
 import { createWorkspaceManager } from "./workspace-manager.js";
 import { applyFileOperations } from "./patch-apply.js";
+import { validatePlan, validateProposal } from "./pipeline-contract.js";
 
 /** Composition root. Adapters perform real I/O; this facade only wires modules. */
 export function createNexusCore(adapters = {}) {
@@ -19,8 +20,8 @@ export function createNexusCore(adapters = {}) {
   applyOperations,
   runTask:async(task,options={})=>runCodingPipeline({
    analyze:async text=>workspace.list(),
-   plan:adapters.plan,
-   propose:adapters.propose,
+   plan:async(text,analysis)=>validatePlan(await adapters.plan(text,analysis)),
+   propose:async(text,plan,analysis)=>validateProposal(await adapters.propose(text,plan,analysis)),
    apply:applyOperations,
    test:adapters.runTests,
    review:adapters.review,
