@@ -10,10 +10,10 @@ function safeRecord(x){
 /** Adaptive repair knowledge. It ranks historical approaches; it never executes or approves a repair. */
 export function createRepairLearningEngine(storage,{key=KEY}={}){
  if(!storage||typeof storage.get!=="function"||typeof storage.set!=="function")throw new TypeError("Storage adapter get/set required");
- async function read(){const raw=await storage.get(key);return Array.isArray(raw)?raw.filter(x=>x&&typeof x.key==="string"&&["success","failure"].includes(x.outcome)).slice(0,MAX_ITEMS):[];}
+ async function read(){const raw=await storage.get(key);return Array.isArray(raw)?raw.filter(x=>x&&typeof x.key==="string"&&["success","failure"].includes(x.outcome)).slice(0,MAX_ITEMS):[];}\n function fingerprint(x){return [x.key,x.projectId,x.strategy,x.outcome,x.verified,x.evidence].join("|");}
  async function observe(input={}){
   const item=safeRecord(input);if(!item)throw new TypeError("Valid repair outcome and signature required");
-  const items=await read();items.unshift(item);await storage.set(key,items.slice(0,MAX_ITEMS));return item;
+  const items=await read();const fp=fingerprint(item);const duplicate=items.find(x=>fingerprint(x)===fp);if(duplicate)return {...duplicate,deduplicated:true};items.unshift(item);await storage.set(key,items.slice(0,MAX_ITEMS));return item;
  }
  async function rank(query,{projectId="",limit=MAX_RESULTS}={}){
   const q=normalizeKey(query).split(" ").filter(Boolean),project=clean(projectId,120),cap=Math.floor(bounded(limit,1,MAX_RESULTS)),items=await read();
@@ -26,7 +26,7 @@ export function createRepairLearningEngine(storage,{key=KEY}={}){
   return [...groups.values()].map(g=>({...g,confidence:Math.round(100*(g.verifiedSuccesses*2+Math.max(0,g.successes-g.verifiedSuccesses))/(g.verifiedSuccesses*2+g.successes+g.failures+2)),trustBoundary:"Historical advice only; requires fresh approval and verification."})).sort((a,b)=>b.verifiedSuccesses-a.verifiedSuccesses||b.confidence-a.confidence||b.score-a.score).slice(0,cap);
  }
  async function stats({projectId=""}={}){const items=await read(),project=clean(projectId,120),filtered=items.filter(x=>!project||x.projectId===project);return {records:filtered.length,successes:filtered.filter(x=>x.outcome==="success").length,verifiedSuccesses:filtered.filter(x=>x.verified).length,failures:filtered.filter(x=>x.outcome==="failure").length,projects:[...new Set(filtered.map(x=>x.projectId).filter(Boolean))].length};}
- async function clear(){await storage.set(key,[]);}
- return Object.freeze({observe,rank,stats,clear});
+ async function clear(){await storage.set(key,[]);}\n async function exportSummary({projectId=""}={}){const items=await read(),project=clean(projectId,120),filtered=items.filter(x=>!project||x.projectId===project);return {version:1,generatedAt:new Date().toISOString(),records:filtered.map(x=>({signature:x.signature,projectId:x.projectId,strategy:x.strategy,outcome:x.outcome,verified:x.verified,evidence:x.evidence,timestamp:x.timestamp})),advisoryOnly:true};}
+ return Object.freeze({observe,rank,stats,clear,exportSummary});
 }
 export {KEY,MAX_ITEMS,MAX_RESULTS};
