@@ -2,7 +2,7 @@ import {planTasks,replanWithDetours} from "./adaptive-task-planner.js";
 import {createTaskQueue} from "./project-task-queue.js";
 import {createRepairLearningEngine} from "./repair-learning-engine.js";
 const MAX_CATALOG=200,MAX_DETOURS=3;
-function clean(v,max=500){return String(v??"").replace(/[\\u0000-\\u001f]/g," ").trim().slice(0,max);}
+function clean(v,max=500){return String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,max);}
 function safeId(v){return /^[a-z][a-z0-9_-]{0,39}$/.test(String(v||""));}
 export function createAutonomousWorkflowCoordinator({storage}={}){
  if(!storage||typeof storage.get!=="function"||typeof storage.set!=="function")throw new TypeError("Storage adapter get/set required");
