@@ -33,3 +33,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Capability safety gate
 - Added `agent-capabilities.js` as an authorization decision helper: known capability allowlist, exact scope grant, explicit approval checks for write/edit/delete/terminal/network/dependency install.
 - Added tests and `CAPABILITY_POLICY.md`. This is not a sandbox or executor; host enforcement is still required. Tests have not been executed.
+
+
+## Bounded agent session
+- Added `agent-session.js`: explicit session lifecycle, bounded event history/context/task, action cap, retry cap, and snapshots.
+- Added `agent-session.test.js` and `AGENT_SESSION.md`. Tests are authored but not run here.
