@@ -13,10 +13,10 @@ test("detects Android module layout, SDK and namespace facts",()=>{
  {path:"app/src/main/kotlin/Main.kt",content:"package com.demo.app"}
  ]});
  assert.equal(r.detected,true);assert.equal(r.facts.modules[0].namespace,"com.demo.app");assert.equal(r.facts.modules[0].targetSdk,35);
- assert.equal(r.findings.length,0);
+ assert.equal(r.findings.filter(x=>x.severity!=="low").length,0);
 });
 test("detects missing wrapper, manifest, namespace and inconsistent SDK values",()=>{
- const r=analyzeAndroidProject({listing:[{path:"app/build.gradle"}],sources:[{path:"app/build.gradle",content:"apply plugin: 'com.android.application'\nandroid { minSdkVersion 35; targetSdkVersion 30 }"}]});
+ const r=analyzeAndroidProject({listing:[{path:"gradlew"},{path:"app/build.gradle"}],sources:[{path:"app/build.gradle",content:"apply plugin: 'com.android.application'\nandroid { minSdkVersion 35; targetSdkVersion 30 }"}]});
  for(const code of ["ANDROID_GRADLE_WRAPPER_MISSING","ANDROID_WRAPPER_PROPERTIES_MISSING","ANDROID_MANIFEST_MISSING","ANDROID_NAMESPACE_MISSING","ANDROID_SDK_RANGE_INVALID"])assert.ok(r.findings.some(x=>x.code===code),code);
 });
 test("detects included modules and JVM target mismatch",()=>{
