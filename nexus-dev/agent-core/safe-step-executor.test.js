@@ -43,3 +43,16 @@ test("includes a quality report in the explicit approval request",async()=>{
  const result=await executor({step:{id:"s-safe",title:"Create safe file"}});
  assert.equal(result.status,"applied");assert.equal(request.quality.status,"clear");
 });
+
+test("passes original step detail and prior results to proposal callback",async()=>{
+ let input;
+ const executor=createSafeStepExecutor({workspace:{applyOperations:async()=>({status:"applied"})},proposeChanges:async value=>{input=value;return {operations:[]};},approval:async()=>true});
+ await executor({task:"Build app",context:{},plan:{summary:"plan"},step:{id:"s2",title:"Implement screen",description:"Create UI"},completedResults:{s1:"analyzed files"}});
+ assert.equal(input.step.description,"Create UI");
+ assert.deepEqual(input.completedResults,{s1:"analyzed files"});
+ assert.equal(input.networkAllowed,false);
+});
+test("does not report apply success when host reports failure",async()=>{
+ const executor=createSafeStepExecutor({workspace:{applyOperations:async()=>({status:"failed",error:"write failed"})},proposeChanges:async()=>({operations:[{type:"create",path:"safe.js",content:"ok"}]}),approval:async()=>true});
+ await assert.rejects(executor({step:{id:"s1",title:"Write"}}),/Workspace apply failed/);
+});
