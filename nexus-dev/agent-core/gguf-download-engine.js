@@ -1,7 +1,7 @@
 const MAX_FILE_BYTES = 100 * 1024 * 1024 * 1024;
 const transitions = Object.freeze({
   pending: new Set(["running", "cancelled"]),
-  running: new Set(["paused", "completed", "failed", "cancelled"]),
+  running: new Set(["running", "paused", "completed", "failed", "cancelled"]),
   paused: new Set(["running", "cancelled"]),
   completed: new Set(),
   failed: new Set(["pending", "cancelled"]),
