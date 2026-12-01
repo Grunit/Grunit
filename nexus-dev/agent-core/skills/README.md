@@ -65,3 +65,6 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `local-runtime-setup.js`: offline local-model configuration validation only, not inference.
 - [Core facade](../CORE_FACADE.md)
 - [Local runtime configuration](../LOCAL_RUNTIME_SETUP.md)
+
+- `pipeline-contract.js`: validates plan IDs, dependency graphs/cycles and exact-content preconditions for update/delete proposals.
+- [Pipeline contract](../PIPELINE_CONTRACT.md)
