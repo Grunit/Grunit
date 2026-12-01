@@ -49,9 +49,9 @@ export function createRecoveryJournal(storage){
   if(rows.length<MAX_ENTRIES)return rows;
   const pending=rows.filter(e=>e.status==="prepared"||e.status==="rollback_failed");
   const resolved=rows.filter(e=>e.status!=="prepared"&&e.status!=="rollback_failed");
-  const room=MAX_ENTRIES-pending.length;
+  const room=MAX_ENTRIES-1-pending.length;
   if(room<0)throw new Error("Recovery journal unresolved-entry limit reached");
-  return [...resolved.slice(-room),...pending].sort((a,b)=>a.seq-b.seq);
+  return [...(room===0?[]:resolved.slice(-room)),...pending].sort((a,b)=>a.seq-b.seq);
  }
  function append(input){
   if(!input||!["create","update","delete"].includes(input.operation))throw new TypeError("Invalid recovery operation");
