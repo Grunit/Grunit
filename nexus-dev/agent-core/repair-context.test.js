@@ -16,3 +16,10 @@ test("redacts common secrets and bounds feedback",()=>{
 test("handles absent execution safely",()=>{
  const out=buildRepairContext();assert.equal(out.repairFeedback.executionStatus,"");assert.equal(out.repairFeedback.errors.length,0);
 });
+
+test("classifies Android build errors into actionable repair feedback",()=>{
+ const out=buildRepairContext({execution:{status:"failed",errors:[{id:"assemble",error:"SDK location not found. Define a valid SDK location with ANDROID_HOME."},{id:"compile",error:"Unresolved reference: rememberSaveable"}]}});
+ assert.ok(out.repairFeedback.buildFailures.some(x=>x.code==="ANDROID_SDK_NOT_FOUND"));
+ assert.ok(out.repairFeedback.buildFailures.some(x=>x.code==="KOTLIN_UNRESOLVED_REFERENCE"));
+ assert.ok(out.repairFeedback.buildFailures.every(x=>Array.isArray(x.nextChecks)&&x.nextChecks.length>0));
+});
