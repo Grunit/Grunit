@@ -15,7 +15,7 @@ export function createWorkflow(plan, { maxSteps = MAX_STEPS, maxAttempts = MAX_A
   const steps = plan.steps.map((step) => {
     if (!step || !validId(step.id) || ids.has(step.id)) throw new TypeError("step IDs must be unique and valid");
     ids.add(step.id);
-    if (!Array.isArray(step.dependsOn ?? [])) throw new TypeTypeError("dependsOn must be an array");
+    if (!Array.isArray(step.dependsOn ?? [])) throw new TypeError("dependsOn must be an array");
     return { id: step.id, description: String(step.description ?? "").slice(0, 500), dependsOn: [...(step.dependsOn ?? [])], state: "pending", attempts: 0, output: null, error: null };
   });
   for (const step of steps) {
