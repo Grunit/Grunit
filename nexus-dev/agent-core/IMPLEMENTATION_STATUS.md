@@ -97,3 +97,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `core-facade.js`: composition facade for task queue, workspace, command delegation, session factory and proposal-only coding pipeline. The facade currently forces approval=false for pipeline, preventing auto-apply; explicit file operations use an approval callback. Adapter wiring remains unexecuted and should be audited/tested.
 - `local-runtime-setup.js`: validates runtime choice, model path string, and token/context bounds; configuration-only, no model load or inference.
 - `CORE_FACADE.md`, `LOCAL_RUNTIME_SETUP.md`, and config tests added; tests not executed.
+
+
+## Pipeline contract hardening
+- `pipeline-contract.js`: bounded normalization/validation of model-generated plan steps and file-operation proposals. Integrated at the core facade boundary before proposal-only pipeline processing.
+- `pipeline-contract.test.js` and `PIPELINE_CONTRACT.md` added. Tests are not run here.
