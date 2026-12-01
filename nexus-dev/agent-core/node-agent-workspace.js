@@ -1,6 +1,7 @@
 import {createNodeWorkspaceHost} from "./node-workspace-host.js";
 import {createWorkspaceManager} from "./workspace-manager.js";
 import {applyFileOperations} from "./patch-apply.js";
+import {recoverPendingOperations} from "./recovery-runner.js";
 import fs from "node:fs";
 import path from "node:path";
 import {createRecoveryJournal} from "./recovery-journal.js";
@@ -29,8 +30,12 @@ export function createNodeAgentWorkspace(root,{workspaceOptions={},patchOptions=
   await applyOperations([{type:"delete",path:filePath,expectedContent:current}],{approved:true});
   return {path:filePath,removed:true};
  }
+ async function recover({approved=false}={}){
+  if(approved!==true)return recoverPendingOperations(host,journal,{approved:false});
+  return recoverPendingOperations(host,journal,{approved:true});
+ }
  async function approve(request){if(typeof approval!=="function")return false;return (await approval(request))===true;}
- return {workspace,host,applyOperations,write,remove,approve,journal};
+ return {workspace,host,applyOperations,write,remove,recover,approve,journal};
 }
 function createFileJournalStorage(root){
  const directory=path.join(path.resolve(root),".nexus");
