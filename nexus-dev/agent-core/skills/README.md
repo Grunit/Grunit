@@ -29,6 +29,7 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `project-map.js`: offline inventory analysis of host-provided project listings; no disk scanning.
 - `patch-validator.js`: bounded validation of proposed patch metadata and paths; it never applies changes.
 - `test-catalog.js`: bounded advisory detection of test/lint command candidates; no command execution.
+- `verification-report.js`: builds a truthful bounded report from host-supplied test results; does not execute or independently verify them.
 - [Agent session lifecycle](../AGENT_SESSION.md)
 - [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
@@ -45,3 +46,4 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 
 - [Patch proposal validator](../PATCH_VALIDATOR.md)
 - [Test command catalog](../TEST_CATALOG.md)
+- [Verification report](../VERIFICATION_REPORT.md)
