@@ -135,7 +135,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
    ?await solutionLibrary.search(String(task||""),{projectId,limit:8}):[];
   const enrichedContext={...(context&&typeof context==="object"?context:{}),verifiedSolutions};
   const planResult=await plan(task,enrichedContext);
-  const execution=await executeScheduledPlan(planResult,step=>executeStepChecked({task,context:enrichedContext,plan:planResult,step}));
+  const execution=await executeScheduledPlan(planResult,payload=>executeStepChecked({...payload,task,context:enrichedContext,plan:planResult}));
   let diagnostics=null;
   if(execution.status==="failed"&&errorIndex&&typeof errorIndex.record==="function"){
    diagnostics=[];
