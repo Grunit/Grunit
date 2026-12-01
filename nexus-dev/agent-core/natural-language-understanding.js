@@ -24,7 +24,7 @@ const WORD_ALIASES = Object.freeze({
   "переделайй": "переделай"
 });
 
-const FILLER = /\b(?:пожалуйста|пж|ну|короче|в общем|как бы|вот|это самое)\b/giu;
+const FILLER = /(?<![\p{L}\p{N}])(?:пожалуйста|пж|ну|короче|в общем|как бы|вот|это самое)(?![\p{L}\p{N}])/giu;
 
 function normalizeRussianText(value) {
   const original = String(value ?? "").trim();
