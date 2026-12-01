@@ -1,5 +1,5 @@
 const MAX_TASKS=30,MAX_FILES=20,MAX_TEXT=400;
-function clean(v,max=MAX_TEXT){return String(v??"").replace(/[\\u0000-\\u001f]/g," ").trim().slice(0,max);}
+function clean(v,max=MAX_TEXT){return String(v??"").split("").filter(ch=>ch.charCodeAt(0)>=32).join("").trim().slice(0,max);}
 function safePath(p){return typeof p==="string"&&p.length<=300&&!p.startsWith("/")&&!p.includes("\\\\")&&! /^[a-z]:/i.test(p)&&!p.split("/").some(x=>!x||x==="..");}
 function slug(s){return clean(s,100).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"project-task";}
 export function suggestProjectTasks(intelligence,{diagnostics=[],maxTasks=MAX_TASKS}={}){
