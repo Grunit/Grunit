@@ -135,3 +135,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `coding-pipeline.js` supports an injected `approveProposal` callback; exact `true` is required to proceed to apply. Denial returns `approval_denied`, absent approval remains `awaiting_approval`.
 - `core-facade.js` now connects the pipeline gate to the host approval adapter and routes approved operations through a non-reprompting internal apply path. The public direct-apply method still requests approval.
 - Regression tests added for callback approval and denial. Test execution remains unavailable; adapters are not connected to a real host UI/runtime.
+
+## Rollback capability preflight (2026-12-01)
+- Patch application now checks required rollback adapter methods before mutation: create requires remove, update requires write, delete requires write+remove.
+- Added a regression test for missing remove capability on create; tests remain unexecuted in this environment.
+- Documentation added in `ROLLBACK_CAPABILITIES.md`.
