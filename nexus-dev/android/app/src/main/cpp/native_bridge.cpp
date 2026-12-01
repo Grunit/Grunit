@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -218,6 +219,8 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     std::string output;
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
     llama_pos position = static_cast<llama_pos>(tokens.size());
+    int generated_tokens = 0;
+    const auto generation_start = std::chrono::steady_clock::now();
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -231,10 +234,15 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
                 || !llama_batch_ext_set_output_logits(batch, idx, true)
                 || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
         ++position;
+        ++generated_tokens;
     }
+    const auto generation_end = std::chrono::steady_clock::now();
+    const auto generation_ms = std::chrono::duration_cast<std::chrono::milliseconds>(generation_end - generation_start).count();
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
-    return json_string(env, std::string("{\"ok\":true,\"text\":\"") + json_escape(output) + "\"}");
+    return json_string(env, std::string("{\"ok\":true,\"text\":\"") + json_escape(output)
+            + "\",\"generated_tokens\":" + std::to_string(generated_tokens)
+            + ",\"generation_ms\":" + std::to_string(generation_ms) + "}");
 #else
     (void) jprompt; (void) max_tokens;
     return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");

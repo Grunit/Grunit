@@ -144,6 +144,29 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getDeviceProfile() {
+            JSONObject profile = new JSONObject();
+            try {
+                android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+                manager.getMemoryInfo(memory);
+                profile.put("totalRamBytes", memory.totalMem);
+                profile.put("availableRamBytes", memory.availMem);
+                profile.put("lowMemory", memory.lowMemory);
+                profile.put("cpuCores", Runtime.getRuntime().availableProcessors());
+                profile.put("abis", android.os.Build.SUPPORTED_ABIS);
+                profile.put("sdk", android.os.Build.VERSION.SDK_INT);
+                profile.put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                    profile.put("thermalStatus", power.getCurrentThermalStatus());
+                } else profile.put("thermalStatus", -1);
+                profile.put("ok", true);
+            } catch (Exception error) { try { profile.put("ok", false); } catch (JSONException ignored) {} }
+            return profile.toString();
+        }
+
+        @JavascriptInterface
         public void downloadDefaultModel(String modelId) {
             if (modelDownloadInProgress) {
                 publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
