@@ -37,6 +37,15 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
  }
  function selectWork(options={}){return selectNextWork({...options,projectIntelligence:options.projectIntelligence||latestProjectIntelligence});}
  async function recordProjectOutcome(input={}){return projectLearning.recordOutcome(input);}
+ async function recordTaskOutcome(input={}){
+  const taskId=clean(input.taskId,100),status=input.status;
+  if(!safeId(taskId)||!["done","failed"].includes(status))throw new TypeError("Valid task id and terminal status required");
+  if(status==="done"&&input.verified!==true)throw new Error("Task completion requires verification");
+  const item=await projectLearning.recordOutcome({projectId:input.projectId,kind:input.kind||"repair",task:input.task||input.title||taskId,strategy:input.strategy||"",outcome:status==="done"?"success":"failure",verified:status==="done"&&input.verified===true,tags:input.tags,timestamp:input.timestamp});
+  const current=queue.list().find(x=>x.id===taskId);
+  if(current)queue.update(taskId,status);
+  return {...item,taskId,queueUpdated:!!current};
+ }
  async function recommendProjectStrategies(options={}){return projectLearning.recommendations(options);}
  async function projectLearningStats(options={}){return projectLearning.stats(options);}
  function setStatus(id,status){return queue.update(clean(id,100),status);}
@@ -46,5 +55,5 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
  }
  async function recommendRepair(query,options={}){return learning.rank(clean(query,400),options);}
  async function report(){return {queue:queue.list(),learning:await learning.stats(),projectLearning:await projectLearning.stats(),safety:{planningAdvisory:true,executionEnabled:false,approvalRequiredForWrites:true}};}
- return Object.freeze({plan,replanBlocked,analyzeProject,suggestWork,planSuggestedWork,selectWork,recordProjectOutcome,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
+ return Object.freeze({plan,replanBlocked,analyzeProject,suggestWork,planSuggestedWork,selectWork,recordProjectOutcome,recordTaskOutcome,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
 }
