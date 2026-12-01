@@ -16,7 +16,7 @@ function parseTaskIntent(request){
  const language=/[а-яё]/i.test(text)?"ru":/[a-z]/i.test(text)?"en":"unknown";
  const tokens=text.match(/\b[A-Za-z_][A-Za-z0-9_.-]*\.(?:js|ts|jsx|tsx|kt|java|py|json|xml|gradle)\b/g)||[];
  const fileHints=[...new Set(tokens)].slice(0,20);
- const urgency=/\b(срочно|urgent|asap)/i.test(text);
+ const urgency=/(срочно|urgent|asap)/i.test(text);
  return Object.freeze({type,language,request:text,fileHints:Object.freeze(fileHints),urgency,signals:Object.freeze(matches)});
 }
 const api={MAX_REQUEST,parseTaskIntent};if(typeof module!=="undefined"&&module.exports)module.exports=api;if(root)root.NexusTaskIntent=api;
