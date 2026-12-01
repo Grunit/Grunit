@@ -398,7 +398,7 @@ test("workflow checkpoints can be reviewed and explicitly resumed after planning
  const data=new Map(),workflowStorage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
  try{
   await fs.writeFile(path.join(root,"package.json"),JSON.stringify({name:"resume-fixture",version:"1.0.0",scripts:{test:"node --test smoke.test.js"}}));
-  await fs.writeFile(path.join(root,"smoke.test.js"),"import test from \"node:test\"; import assert from \"node:assert/strict\"; test(\"smoke\",()=>assert.equal(1,1));\\n");
+  await fs.writeFile(path.join(root,"smoke.test.js"),"import test from \"node:test\"; import assert from \"node:assert/strict\"; test(\"smoke\",()=>assert.equal(1,1));\n");
   let approvals=0;
   const session=createNodeAutonomousSession(root,{runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},approval:async()=>{approvals++;return true;},workflowStorage,commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}});
   const original=await session.orchestrateProject("Create an Android task planner",{profile:"node-test",workflowId:"resume-test"});
