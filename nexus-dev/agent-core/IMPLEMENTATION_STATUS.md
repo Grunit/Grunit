@@ -241,3 +241,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Extended `node-autonomous-session.js` with `verify(profile)` and `runAndVerify(task, profile, context)`. Verification is skipped if planned execution fails; overall completion requires an explicit passing verification result.
 - Added regression tests and updated integration documentation.
 - Source changes committed to `nexus-dev`; tests remain unexecuted in this environment. This integration still requires a real local runtime, safe injected step executor, and OS-level sandboxing before production use.
+
+## Model-backed file proposal bridge (2026-12-01)
+- Added `local-code-proposer.js`: takes a bounded workspace snapshot, labels repository content untrusted, requests JSON-only create/update/delete operations from the offline runtime, validates the schema, and supplies fresh expected content for update/delete conflict checks.
+- Added `local-code-proposer.test.js` for create, update snapshot, path conflict, missing target, and malformed model output cases.
+- Integrated the proposer with `createSafeStepExecutor` as the default executor in `node-autonomous-session.js`; callers may still inject a custom step executor.
+- Denied or empty file proposals now fail the scheduled step and cannot be reported as completed. The same checked execution path is used during bounded repair.
+- Added tests and updated session documentation. Tests have not been run in this environment. The bridge requires a real offline runtime and OS-level sandboxing; no model inference or APK build was performed here.
