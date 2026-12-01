@@ -41,10 +41,26 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
   const taskId=clean(input.taskId,100),status=input.status;
   if(!safeId(taskId)||!["done","failed"].includes(status))throw new TypeError("Valid task id and terminal status required");
   if(status==="done"&&input.verified!==true)throw new Error("Task completion requires verification");
-  const item=await projectLearning.recordOutcome({projectId:input.projectId,kind:input.kind||"repair",task:input.task||input.title||taskId,strategy:input.strategy||"",outcome:status==="done"?"success":"failure",verified:status==="done"&&input.verified===true,tags:input.tags,timestamp:input.timestamp});
   const current=queue.list().find(x=>x.id===taskId);
-  if(current)queue.update(taskId,status);
-  return {...item,taskId,queueUpdated:!!current};
+  if(!current)throw new Error("Task not found in queue");
+  if(["done","failed","cancelled"].includes(current.status))throw new Error("Task already has a terminal status");
+  const item=await projectLearning.recordOutcome({projectId:input.projectId,kind:input.kind||"repair",task:input.task||input.title||current.title||taskId,strategy:input.strategy||"",outcome:status==="done"?"success":"failure",verified:status==="done"&&input.verified===true,tags:input.tags,timestamp:input.timestamp});
+  queue.update(taskId,status);
+  return {...item,taskId,queueUpdated:true};
+ }
+ async function recommendTaskRecovery({taskId,projectId,kind="repair",limit=5}={}){
+  const id=clean(taskId,100);
+  if(!safeId(id))throw new TypeError("Valid task id required");
+  const task=queue.list().find(x=>x.id===id);
+  if(!task)throw new Error("Task not found in queue");
+  const query=clean(task.title+" "+task.description,400);
+  const [history,repairs]=await Promise.all([
+   projectLearning.recommendations({projectId,kind,limit}),
+   learning.rank(query,{projectId,limit})
+  ]);
+  const alternatives=history.filter(x=>x.strategy).map(x=>({...x,source:"project-history"}));
+  const repairAdvice=repairs.filter(x=>x.strategy).map(x=>({...x,source:"repair-history"}));
+  return {taskId:id,taskTitle:task.title,strategies:[...alternatives,...repairAdvice].slice(0,Math.max(1,Math.min(10,Number(limit)||5))),advisoryOnly:true,executionEnabled:false,requiresFreshVerification:true};
  }
  async function recommendProjectStrategies(options={}){return projectLearning.recommendations(options);}
  async function projectLearningStats(options={}){return projectLearning.stats(options);}
@@ -55,5 +71,5 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
  }
  async function recommendRepair(query,options={}){return learning.rank(clean(query,400),options);}
  async function report(){return {queue:queue.list(),learning:await learning.stats(),projectLearning:await projectLearning.stats(),safety:{planningAdvisory:true,executionEnabled:false,approvalRequiredForWrites:true}};}
- return Object.freeze({plan,replanBlocked,analyzeProject,suggestWork,planSuggestedWork,selectWork,recordProjectOutcome,recordTaskOutcome,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
+ return Object.freeze({plan,replanBlocked,analyzeProject,suggestWork,planSuggestedWork,selectWork,recordProjectOutcome,recordTaskOutcome,recommendTaskRecovery,recommendProjectStrategies,projectLearningStats,setStatus,recordRepair,recommendRepair,report,clearLearning:learning.clear,clearProjectLearning:projectLearning.clear});
 }
