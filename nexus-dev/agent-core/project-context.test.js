@@ -21,3 +21,13 @@ test("includes bounded source diagnostics for planner context",()=>{
  assert.equal(out.diagnostics.findings[0].code,"UNRESOLVED_RELATIVE_IMPORT");
  assert.ok(out.contextCharacters<=MAX_CONTEXT_CHARS);
 });
+
+test("includes Android module and SDK analysis in planner context",()=>{
+ const out=buildProjectContext({listing:[{path:"gradlew"},{path:"app/build.gradle"},{path:"app/src/main/AndroidManifest.xml"}],sources:[
+  {path:"app/build.gradle",content:"apply plugin: 'com.android.application'\\nandroid { namespace 'com.example.app'; compileSdkVersion 35; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } }"},
+  {path:"app/src/main/AndroidManifest.xml",content:"<manifest/>"}
+ ]});
+ assert.equal(out.android.detected,true);
+ assert.equal(out.android.facts.modules[0].namespace,"com.example.app");
+ assert.ok(out.contextCharacters<=MAX_CONTEXT_CHARS);
+});
