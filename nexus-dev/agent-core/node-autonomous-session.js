@@ -17,6 +17,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
  });
  async function executeStepChecked(args){
   const result=await executeStep({...args,host,networkAllowed:false});
+  if(result?.status==="blocked")throw new Error("Step quality gate blocked proposed changes");
   if(result?.status==="denied")throw new Error("Step approval denied");
   if(result?.status==="no_changes")throw new Error("No file changes proposed for step");
   return result;
