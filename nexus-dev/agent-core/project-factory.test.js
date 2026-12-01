@@ -35,12 +35,14 @@ test("supports omitting optional layers", () => {
   assert.equal(blueprint.operations.length, 7);
 });
 
-test("rejects duplicate output paths and invalid component definitions", () => {
+test("rejects duplicate database fields and invalid component definitions", () => {
   assert.throws(() => generateProjectBlueprint({
-    projectName: "Collision", tableName: "dashboard", resourceName: "dashboard",
-    screenId: "dashboard", databaseFields: [{ name: "id", type: "INTEGER", primaryKey: true }]
-  }), /collision/i);
+    projectName: "Invalid", databaseFields: [
+      { name: "id", type: "INTEGER", primaryKey: true },
+      { name: "id", type: "TEXT" }
+    ]
+  }), /duplicate database field/i);
   assert.throws(() => generateProjectBlueprint({
-    projectName: "Invalid", databaseFields: [{ name: "title", type: "TEXT" }]
-  }), /primary key/i);
+    projectName: "Invalid", apiFields: [{ name: "bad-field", type: "string" }]
+  }), /invalid field name/i);
 });
