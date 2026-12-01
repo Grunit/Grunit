@@ -80,3 +80,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Command executor facade
 - Added `command-executor.js`: host-injected command delegation using executable/argv, allowlist, approval gate, bounded timeout and outputs. It does not spawn processes itself and is not a sandbox.
 - Added `command-executor.test.js` and `COMMAND_EXECUTOR.md`. Tests authored but not run.
+
+
+## Coding pipeline coordinator
+- Added `coding-pipeline.js`: coordinates injected analysis, plan, proposal, explicit approval, apply, test, review, and bounded repair stages (max 2 repair cycles).
+- Added `coding-pipeline.test.js` and `CODING_PIPELINE.md`. Tests authored but not executed; handlers are not yet connected to a model or host runtime.
