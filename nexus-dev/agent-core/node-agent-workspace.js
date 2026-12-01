@@ -16,6 +16,6 @@ export function createNodeAgentWorkspace(root,{workspaceOptions={},patchOptions=
   if(approved!==true)throw new Error("approval_required");
   return workspace.remove(path,true);
  }
- async function approve(request){if(typeof approval!=="function")return false;return approval(request)===true;}
+ async function approve(request){if(typeof approval!=="function")return false;return (await approval(request))===true;}
  return {workspace,host,applyOperations,write,remove,approve};
 }
