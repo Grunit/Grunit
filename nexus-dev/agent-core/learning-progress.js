@@ -31,7 +31,7 @@ export function createLearningProgressStore(storage) {
     const raw = await storage.get(DEFAULT_KEY);
     if (!Array.isArray(raw)) return [];
     const seen = new Set();
-    return raw.map(normalizeRecord).filter(r => r && !seen.has(r.skillId) && seen.add(r.skillId);
+    return raw.map(normalizeRecord).filter(r => r && !seen.has(r.skillId) && seen.add(r.skillId));
   }
   return {
     async list({ status, skillId } = {}) {
@@ -58,7 +58,7 @@ export function createLearningProgressStore(storage) {
       const parsed = JSON.parse(json);
       if (!parsed || parsed.schema !== 1 || !Array.isArray(parsed.records)) throw new TypeError("Unsupported progress format");
       const normalized = parsed.records.map(normalizeRecord);
-      if (normalized.some(r => !r)) throw new TypeTypeError("Invalid imported record");
+      if (normalized.some(r => !r)) throw new TypeError("Invalid imported record");
       const merged = new Map((await readAll()).map(r => [r.skillId, r]));
       for (const r of normalized) merged.set(r.skillId, r);
       await storage.set(DEFAULT_KEY, [...merged.values()].slice(0, 500));
