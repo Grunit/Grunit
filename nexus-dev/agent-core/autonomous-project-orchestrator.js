@@ -73,9 +73,13 @@ export async function runAutonomousProjectWorkflow({task,inspect,plan,create,ver
   }
   if(phase==="created"){
    verification=await verify(profile);
-   stages.push(stage("verify",verification?.passed===true?"passed":"failed",{profile,exitCode:verification?.exitCode??null}));
-   await save(verification?.passed===true?"completed":"failed",verification?.passed===true?null:"Project verification failed");
-   return Object.freeze({status:verification?.passed===true?"completed":"verification_failed",completed:verification?.passed===true,stages:Object.freeze(stages),projectContext,planning,creation,verification,workflowId,networkAllowed:false});
+   const evidenceValid=boundedObject(verification,10000)&&typeof verification.passed==="boolean"&&
+    (verification.exitCode===undefined||Number.isInteger(verification.exitCode))&&
+    (verification.passed!==true||verification.exitCode===undefined||verification.exitCode===0);
+   const verified=evidenceValid&&verification.passed===true;
+   stages.push(stage("verify",verified?"passed":"failed",{profile,exitCode:verification?.exitCode??null,evidenceValid}));
+   await save(verified?"completed":"failed",verified?null:"Project verification failed or returned invalid evidence");
+   return Object.freeze({status:verified?"completed":"verification_failed",completed:verified,stages:Object.freeze(stages),projectContext,planning,creation,verification,workflowId,networkAllowed:false});
   }
   throw new Error("Workflow is not in a runnable phase: "+phase);
  }catch(error){
