@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {analyzeArchitecture} from "./architecture-intelligence.js";
+test("detects cycles in bounded dependency graph",()=>{const r=analyzeArchitecture({files:[{path:"a.js"},{path:"b.js"},{path:"c.js"}],edges:[{from:"a.js",to:"b.js"},{from:"b.js",to:"a.js"}]});assert.equal(r.metrics.cycles,1);assert.equal(r.advisoryOnly,true);});
+test("ignores invalid paths and unknown graph edges",()=>{const r=analyzeArchitecture({files:[{path:"../secret"},{path:"safe.js"}],edges:[{from:"safe.js",to:"../secret"}]});assert.equal(r.metrics.nodes,1);assert.equal(r.metrics.edges,0);});
+test("bounds nodes and edges",()=>{const files=Array.from({length:400},(_,i)=>({path:"f"+i+".js"}));const r=analyzeArchitecture({files,maxNodes:15});assert.equal(r.metrics.nodes,15);assert.equal(r.limits.maxEdges,1200);});
+test("reports hubs and isolated nodes",()=>{const r=analyzeArchitecture({files:[{path:"a.js"},{path:"b.js"},{path:"c.js"}],edges:[{from:"a.js",to:"b.js"}]});assert.ok(r.hubs.length);assert.equal(r.metrics.isolated,1);});
