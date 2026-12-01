@@ -318,4 +318,4 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Outputs are create-only operations; Android output is a layout resource only and does not wire an Activity, navigation, or view binding.
 - Integrated `createUiScreen()` into the autonomous session. It validates the proposal, runs the change-quality gate, requires explicit host approval, then applies through the workspace. Network access remains disabled.
 - Added generator and session integration tests plus `UI_SCREEN_GENERATOR.md`.
-- Tests have been committed and are awaiting the next GitHub Actions run; no local execution is claimed.
+- GitHub Actions run `46671903847` executed the complete agent-core suite: 254 passed, 0 failed, 0 skipped. This is CI evidence, not a local-device test.
