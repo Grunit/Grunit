@@ -1,24 +1,30 @@
 import { createTaskQueue } from "./project-task-queue.js";
 import { createCommandRunner } from "./command-runner.js";
 import { createAgentSession } from "./agent-session.js";
-import { createCodingPipeline } from "./coding-pipeline.js";
+import { runCodingPipeline } from "./coding-pipeline.js";
 import { createWorkspaceManager } from "./workspace-manager.js";
-import { createPatchApplier } from "./patch-apply.js";
+import { applyFileOperations } from "./patch-apply.js";
 
-/** Composition root. Host adapters are mandatory and remain responsible for real I/O. */
+/** Composition root. Adapters perform real I/O; this facade only wires modules. */
 export function createNexusCore(adapters = {}) {
- const required=["storage","workspace","plan","propose","review","runTests","applyPatch","approve","commandHost"];
+ const required=["storage","workspace","plan","propose","review","runTests","applyOperations","approve","commandHost"];
  for(const key of required) if(!adapters[key]) throw new TypeError("Missing host adapter: "+key);
  const queue=createTaskQueue({storage:adapters.storage});
- const session=createAgentSession(adapters.sessionOptions);
- const workspace=createWorkspaceManager(adapters.workspace);
- const patchApplier=createPatchApplier(adapters.applyPatch);
+ const workspace=createWorkspaceManager(adapters.workspace,adapters.workspaceOptions);
  const runCommand=createCommandRunner({hostRun:adapters.commandHost,approval:adapters.approve,limits:adapters.commandLimits});
- const pipeline=createCodingPipeline({
-  analyze:async task=>workspace.list(),
-  plan:adapters.plan, propose:adapters.propose, approve:adapters.approve,
-  apply:adapters.applyPatch, test:adapters.runTests, review:adapters.review,
-  repair:adapters.repair
+ const applyOperations=(operations)=>applyFileOperations(adapters.applyOperations,operations,adapters.approve("file_changes"),adapters.patchOptions);
+ return Object.freeze({
+  queue,workspace,runCommand,
+  createSession:(sessionOptions)=>createAgentSession(sessionOptions),
+  applyOperations,
+  runTask:async(task,options={})=>runCodingPipeline({
+   analyze:async text=>workspace.list(),
+   plan:adapters.plan,
+   propose:adapters.propose,
+   apply:applyOperations,
+   test:adapters.runTests,
+   review:adapters.review,
+   proposeRepair:adapters.proposeRepair
+  },task,options)
  });
- return Object.freeze({queue,session,workspace,patchApplier,runCommand,pipeline});
 }
