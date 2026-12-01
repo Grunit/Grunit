@@ -55,3 +55,8 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [Patch application](../PATCH_APPLY.md)
 - [Command executor](../COMMAND_EXECUTOR.md)
 - [Coding pipeline](../CODING_PIPELINE.md)
+
+- `command-runner.js`: approved argv-based command validation and host delegation; sandbox must be enforced by host.
+- `project-task-queue.js`: bounded task queue metadata with storage injection; does not execute or schedule tasks.
+- [Command runner contract](../COMMAND_RUNNER.md)
+- [Project task queue](../TASK_QUEUE.md)
