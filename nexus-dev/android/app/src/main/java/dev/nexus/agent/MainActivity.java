@@ -20,6 +20,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.InputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import android.os.StatFs;
 import java.io.DataInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -39,6 +44,12 @@ public final class MainActivity extends Activity {
     private static final int WORKSPACE_PICKER_REQUEST = 2406;
     private static final String WORKSPACE_PREFS = "nexus_workspace";
     private static final String PREFS = "nexus_model";
+    private static final String DEFAULT_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
+    private static final String DEFAULT_MODEL_FILE = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
+    private static final long MIN_MODEL_BYTES = 100L * 1024L * 1024L;
+    private static final long MAX_MODEL_BYTES = 10L * 1024L * 1024L * 1024L;
+    private static final long MIN_FREE_BYTES = 1350L * 1024L * 1024L;
+    private volatile boolean modelDownloadInProgress = false;
     private static final int WORKSPACE_MAX_DEPTH = 5;
     private static final int WORKSPACE_MAX_FILES = 200;
     private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
@@ -133,6 +144,21 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void downloadDefaultModel(String modelId) {
+            if (modelDownloadInProgress) {
+                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
+                return;
+            }
+            if (!"fast".equals(modelId) && !"balanced".equals(modelId) && !"pro".equals(modelId)) {
+                publishModelDownloadStatus("error", 0, 0, 0, "Неизвестный вариант модели");
+                return;
+            }
+            modelDownloadInProgress = true;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
+            inferenceExecutor.execute(() -> downloadDefaultModelFile(modelId));
+        }
+
+        @JavascriptInterface
         public void chooseModel() {
             runOnUiThread(() -> {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -150,16 +176,18 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void loadModel() {
             inferenceExecutor.execute(() -> {
-                String uriText = getSharedPreferences(PREFS, MODE_PRIVATE).getString("uri", "");
-                if (uriText.isEmpty()) {
-                    publishInferenceStatus(inferenceError("Сначала выбери GGUF-модель"));
+                SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                String path = prefs.getString("path", "");
+                String uriText = prefs.getString("uri", "");
+                if (path.isEmpty() && uriText.isEmpty()) {
+                    publishInferenceStatus(inferenceError("Сначала установи модель или импортируй GGUF"));
                     return;
                 }
                 if (!nativeLoaded) {
                     publishInferenceStatus(inferenceError("Нативный движок не загружен"));
                     return;
                 }
-                try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(Uri.parse(uriText), "r")) {
+                try (ParcelFileDescriptor descriptor = openStoredModelDescriptor(path, uriText)) {
                     if (descriptor == null) throw new IllegalStateException("Файл модели недоступен");
                     String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
                     publishInferenceStatus(result);
@@ -200,8 +228,31 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public String getModelStatus() {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String path = prefs.getString("path", "");
             String uri = prefs.getString("uri", "");
-            if (uri.isEmpty()) return modelStatus("missing", "Модель GGUF не выбрана").toString();
+            if (!path.isEmpty()) {
+                File modelFile = new File(path);
+                if (!modelFile.isFile() || modelFile.length() < MIN_MODEL_BYTES) {
+                    return modelStatus("missing", "Загруженный файл модели не найден или повреждён").toString();
+                }
+                JSONObject status = modelStatus("selected", "Модель установлена в памяти приложения");
+                try {
+                    status.put("name", prefs.getString("name", DEFAULT_MODEL_FILE));
+                    status.put("size", modelFile.length());
+                    status.put("uri", Uri.fromFile(modelFile).toString());
+                    status.put("sha256", prefs.getString("sha256", ""));
+                    status.put("inference", false);
+                    status.put("nativeBridge", nativeLoaded);
+                    JSONObject inspection = new JSONObject();
+                    inspection.put("available", nativeLoaded);
+                    inspection.put("seekable", true);
+                    inspection.put("signature", true);
+                    inspection.put("runtime", nativeLoaded ? "llama.cpp" : "unavailable");
+                    status.put("nativeInspection", inspection);
+                } catch (JSONException ignored) { }
+                return status.toString();
+            }
+            if (uri.isEmpty()) return modelStatus("missing", "Модель ещё не установлена").toString();
             JSONObject status = modelStatus("selected", "Файл выбран и доступен приложению");
             try {
                 status.put("name", prefs.getString("name", "model.gguf"));
@@ -213,6 +264,185 @@ public final class MainActivity extends Activity {
             } catch (JSONException ignored) { }
             return status.toString();
         }
+    }
+
+    private ParcelFileDescriptor openStoredModelDescriptor(String path, String uriText) throws Exception {
+        if (path != null && !path.isEmpty()) {
+            return ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        if (uriText == null || uriText.isEmpty()) return null;
+        return getContentResolver().openFileDescriptor(Uri.parse(uriText), "r");
+    }
+
+    private void downloadDefaultModelFile(String modelId) {
+        File partial = null;
+        HttpURLConnection connection = null;
+        try {
+            publishModelDownloadStatus("checking", 0, 0, 0, "Проверяю свободное место…");
+            File modelDirectory = new File(getFilesDir(), "models");
+            if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+                throw new IllegalStateException("Не удалось создать каталог моделей");
+            }
+            String modelUrl;
+            String modelFileName;
+            long minFree;
+            if ("fast".equals(modelId)) {
+                modelUrl = DEFAULT_MODEL_URL;
+                modelFileName = DEFAULT_MODEL_FILE;
+                minFree = 1350L * 1024L * 1024L;
+            } else if ("balanced".equals(modelId)) {
+                modelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf";
+                modelFileName = "qwen2.5-coder-3b-instruct-q4_k_m.gguf";
+                minFree = 2500L * 1024L * 1024L;
+            } else {
+                modelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+                modelFileName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+                minFree = 5200L * 1024L * 1024L;
+            }
+            File target = new File(modelDirectory, modelFileName);
+            partial = new File(modelDirectory, modelFileName + ".part");
+            if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
+                byte[] existingHeader = new byte[8];
+                try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(target))) {
+                    input.readFully(existingHeader);
+                }
+                long existingVersion = ((long) existingHeader[4] & 0xff)
+                        | (((long) existingHeader[5] & 0xff) << 8)
+                        | (((long) existingHeader[6] & 0xff) << 16)
+                        | (((long) existingHeader[7] & 0xff) << 24);
+                if (existingHeader[0] == 'G' && existingHeader[1] == 'G'
+                        && existingHeader[2] == 'U' && existingHeader[3] == 'F'
+                        && existingVersion >= 2 && existingVersion <= 3) {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString("path", target.getAbsolutePath()).putString("uri", "")
+                            .putString("name", modelFileName).putLong("size", target.length()).apply();
+                    publishModelDownloadStatus("complete", 100, target.length(), target.length(),
+                            "Модель уже установлена. Повторное скачивание не требуется.");
+                    publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
+                    if (nativeLoaded) {
+                        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                            publishInferenceStatus(nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048));
+                        }
+                    } else {
+                        publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен"));
+                    }
+                    return;
+                }
+                if (!target.delete()) throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
+            }
+            StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
+            if (storage.getAvailableBytes() < minFree) {
+                throw new IllegalStateException("Для выбранной модели требуется не менее " + (minFree / (1024L * 1024L)) + " МБ свободного места. Освободи память и повтори.");
+            }
+            publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
+            connection = (HttpURLConnection) new URL(modelUrl).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(60000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "NEXUS-DEV-Android/0.2");
+            connection.setRequestProperty("Accept", "application/octet-stream");
+            int response = connection.getResponseCode();
+            if (response != HttpURLConnection.HTTP_OK) {
+                throw new IllegalStateException("Сервер модели ответил HTTP " + response);
+            }
+            long total = connection.getContentLength();
+            if (total > MAX_MODEL_BYTES || (total > 0 && total < MIN_MODEL_BYTES)) {
+                throw new IllegalStateException("Неожиданный размер модели: " + total + " байт");
+            }
+            long available = new StatFs(modelDirectory.getAbsolutePath()).getAvailableBytes();
+            if (total > 0 && available < total + 64L * 1024L * 1024L) {
+                throw new IllegalStateException("Недостаточно места для файла модели и временной копии");
+            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long received = 0;
+            long lastPublish = 0;
+            try (InputStream input = connection.getInputStream();
+                 FileOutputStream output = new FileOutputStream(partial, false)) {
+                byte[] buffer = new byte[1024 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    digest.update(buffer, 0, count);
+                    received += count;
+                    if (received > MAX_MODEL_BYTES) throw new IllegalStateException("Файл превышает безопасный лимит 2 ГБ");
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - lastPublish >= 800) {
+                        int percent = total > 0 ? (int) Math.min(99, received * 100 / total) : 0;
+                        publishModelDownloadStatus("downloading", percent, received, total,
+                                "Загружено " + formatBytes(received) + (total > 0 ? " из " + formatBytes(total) : ""));
+                        lastPublish = now;
+                    }
+                }
+                output.flush();
+                output.getFD().sync();
+            }
+            if (received < MIN_MODEL_BYTES || (total > 0 && received != total)) {
+                throw new IllegalStateException("Загрузка неполная: получено " + received + " из " + total + " байт");
+            }
+            byte[] header = new byte[8];
+            try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(partial))) {
+                input.readFully(header);
+            }
+            long version = ((long) header[4] & 0xff) | (((long) header[5] & 0xff) << 8)
+                    | (((long) header[6] & 0xff) << 16) | (((long) header[7] & 0xff) << 24);
+            if (header[0] != 'G' || header[1] != 'G' || header[2] != 'U' || header[3] != 'F'
+                    || version < 2 || version > 3) {
+                throw new IllegalStateException("Файл не прошёл проверку формата GGUF");
+            }
+            StringBuilder hash = new StringBuilder();
+            for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            if (target.exists() && !target.delete()) throw new IllegalStateException("Не удалось заменить старую модель");
+            if (!partial.renameTo(target)) throw new IllegalStateException("Не удалось сохранить скачанную модель");
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("path", target.getAbsolutePath())
+                    .putString("uri", "")
+                    .putString("name", DEFAULT_MODEL_FILE)
+                    .putLong("size", target.length())
+                    .putString("sha256", hash.toString())
+                    .apply();
+            publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
+            JSONObject status = modelStatus("selected", "Выбранная модель установлена");
+            status.put("name", modelFileName);
+            status.put("size", target.length());
+            status.put("sha256", hash.toString());
+            status.put("nativeBridge", nativeLoaded);
+            publishModelStatus(status);
+            if (nativeLoaded) {
+                try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                    String loadResult = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
+                    publishInferenceStatus(loadResult);
+                }
+            } else {
+                publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен в этой сборке"));
+            }
+        } catch (Exception error) {
+            if (partial != null && partial.exists()) partial.delete();
+            publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
+            publishModelStatus(modelStatus("error", "Установка модели не завершена"));
+        } finally {
+            if (connection != null) connection.disconnect();
+            modelDownloadInProgress = false;
+        }
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes < 1024L * 1024L) return (bytes / 1024L) + " КБ";
+        return String.format(Locale.ROOT, "%.2f ГБ", bytes / (1024.0 * 1024.0 * 1024.0));
+    }
+
+    private void publishModelDownloadStatus(String state, int percent, long received, long total, String message) {
+        if (webView == null) return;
+        JSONObject status = new JSONObject();
+        try {
+            status.put("state", state);
+            status.put("percent", percent);
+            status.put("received", received);
+            status.put("total", total);
+            status.put("message", message);
+        } catch (JSONException ignored) { }
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")", null));
     }
 
     private JSONObject workspaceStatus(String state, String message) {
@@ -533,6 +763,7 @@ public final class MainActivity extends Activity {
             }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("uri", uri.toString())
+                    .putString("path", "")
                     .putString("name", name)
                     .putLong("size", size)
                     .apply();
