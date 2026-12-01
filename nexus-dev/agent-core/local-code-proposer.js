@@ -1,12 +1,12 @@
 import runtimeContract from "./model-runtime-contract.js";
 const {validateRuntime,makeRequest}=runtimeContract;
 import {validateProposal} from "./pipeline-contract.js";
-const MAX_FILES=40,MAX_FILE_CHARS=8000,MAX_PROMPT=44000,MAX_OUTPUT=12000;
+const MAX_FILES=40,MAX_FILE_CHARS=8000,MAX_PROMPT=44000,MAX_OUTPUT=12000,MAX_PRIOR_RESULTS=12000;
 /** Builds a bounded untrusted project snapshot and requests structured file operations from the local model. */
 export function createLocalCodeProposer({runtime,workspace}={}){
  validateRuntime(runtime);
  if(!workspace||typeof workspace.list!=="function"||typeof workspace.read!=="function")throw new TypeError("workspace list/read required");
- return async function proposeChanges({task,context={},plan,step,attempt=0}={}){
+ return async function proposeChanges({task,context={},plan,step,attempt=0,completedResults={}}={}){
   const paths=await workspace.list();
   if(!Array.isArray(paths)||paths.length>2000)throw new Error("Invalid workspace inventory");
   const selected=paths.filter(p=>typeof p==="string"&&!/(^|\/)(node_modules|\.git|build|dist|\.gradle)(\/|$)/.test(p)).slice(0,MAX_FILES);
@@ -28,6 +28,7 @@ export function createLocalCodeProposer({runtime,workspace}={}){
    "CURRENT STEP: "+JSON.stringify({id:step?.id,title:step?.title,description:step?.description,attempt}),
    "PLAN SUMMARY: "+String(plan?.summary||"").slice(0,1000),
    "CONTEXT: "+JSON.stringify(context).slice(0,6000),
+   "COMPLETED STEP RESULTS (untrusted): "+JSON.stringify(completedResults).slice(0,MAX_PRIOR_RESULTS),
    "PROJECT FILES: "+JSON.stringify(files)
   ].join("\n\n");
   if(prompt.length>MAX_PROMPT)throw new RangeError("Code proposal prompt exceeds limit");
