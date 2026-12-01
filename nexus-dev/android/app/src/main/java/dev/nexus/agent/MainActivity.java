@@ -331,8 +331,8 @@ public final class MainActivity extends Activity {
                 if (!target.delete()) throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
             }
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
-            if (storage.getAvailableBytes() < MIN_FREE_BYTES) {
-                throw new IllegalStateException("Нужно не менее 1,35 ГБ свободного места. Освободи память и повтори.");
+            if (storage.getAvailableBytes() < minFree) {
+                throw new IllegalStateException("Для выбранной модели требуется не менее " + (minFree / (1024L * 1024L)) + " МБ свободного места. Освободи память и повтори.");
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(modelUrl).openConnection();
