@@ -63,3 +63,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Advisory test catalog
 - Added `test-catalog.js`: bounded file-list analysis suggests likely Node, Gradle, Python, and npm lint commands. Candidates always require review; it does not read scripts or execute commands.
 - Added `test-catalog.test.js` and `TEST_CATALOG.md`. Tests are authored but not executed.
+
+
+## Verification report prototype
+- Added `verification-report.js`: summarizes bounded host-reported test outcomes and prevents success claims when results are failed, skipped, not run, or absent. It does not execute tests or independently verify host evidence.
+- Added `verification-report.test.js` and `VERIFICATION_REPORT.md`. Tests are authored but not executed.
