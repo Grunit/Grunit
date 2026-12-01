@@ -24,6 +24,7 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `learning-progress.js`: tracks learning statuses, exercise IDs, notes, and portable JSON backup using injected storage.
 - `agent-capabilities.js`: evaluates exact-scope capability grants and explicit approval gates; does not execute tools.
 - `agent-session.js`: bounded session state machine, event history, action/retry counters; no execution.
+- `agent-workflow.js`: injected plan/approval/execute/review coordinator with at most 3 review cycles; no actual tool execution.
 - [Agent session lifecycle](../AGENT_SESSION.md)
 - [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
@@ -31,3 +32,5 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 ## Curriculum
 - [Advanced curriculum](ADVANCED_CURRICULUM.md)
 - [Core curriculum](../CURRICULUM.md)
+
+- [Workflow coordinator](../AGENT_WORKFLOW.md)
