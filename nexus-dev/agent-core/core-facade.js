@@ -25,6 +25,6 @@ export function createNexusCore(adapters = {}) {
    test:adapters.runTests,
    review:adapters.review,
    proposeRepair:adapters.proposeRepair
-  },task,options)
+  },task,{approved:false})
  });
 }
