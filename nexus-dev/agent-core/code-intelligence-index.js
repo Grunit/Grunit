@@ -2,7 +2,7 @@ const MAX_FILES = 200;
 const MAX_FILE_BYTES = 64 * 1024;
 
 function normalizePath(path) {
-  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\") || path.split("/").some((part) => part === ".." || part === "." || !part)) {
+  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") || path.split("/").some((part) => part === ".." || part === "." || !part)) {
     throw new Error("Unsafe or invalid project path");
   }
   return path;
