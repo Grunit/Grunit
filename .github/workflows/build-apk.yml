@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: '22'
       - name: Run agent-core tests
-        run: node --test nexus-dev/agent-core/*.test.js
+        run: node --experimental-default-type=module --test nexus-dev/agent-core/*.test.js
 
   nexus-dev-android-build:
     name: NEXUS DEV Android APK
