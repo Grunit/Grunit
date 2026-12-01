@@ -215,7 +215,7 @@ test("database schema generation is approval-gated and writes parameterized repo
   const sql=await fs.readFile(path.join(root,"database","schema.sql"),"utf8");
   const repository=await fs.readFile(path.join(root,"database","tasks-repository.js"),"utf8");
   assert.match(sql,/CREATE TABLE IF NOT EXISTS/);
-  assert.match(repository,/VALUES \\(\\?, \\?\\)/);
+  assert.ok(repository.includes("VALUES (?, ?)"));
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 test("database schema generation does not write without approval",async()=>{
