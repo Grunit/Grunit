@@ -46,6 +46,7 @@ export async function applyFileOperations(adapter, operations, approved=false, o
    results.push({path:op.path,type:op.type,status:"applied"});
   }
  }catch(cause){
+  if(applied.length===0)throw cause;
   const rollbackErrors=[];
   for(const op of applied.slice().reverse()){
    try{
