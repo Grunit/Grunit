@@ -9,6 +9,7 @@ import {createProjectTemplate} from "./project-template-engine.js";
 import {generateUiScreen} from "./ui-screen-generator.js";
 import {generateDatabaseSchema} from "./database-schema-generator.js";
 import {generateApiLayer} from "./api-layer-generator.js";
+import {generateProjectBlueprint} from "./project-factory.js";
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
@@ -68,6 +69,16 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   if(await host.workspace.approve(request)!==true)return {status:"denied",resourceName:api.resourceName,quality,networkAllowed:false};
   const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
   return {status:"applied",resourceName:api.resourceName,basePath:api.basePath,result,quality,notes:api.notes,networkAllowed:false};
+ }
+ async function createProject(options={}){
+  const blueprint=generateProjectBlueprint(options);
+  const proposal=validateProposal({operations:blueprint.operations});
+  const quality=assessChangeQuality(proposal.operations);
+  if(!quality||quality.status==="blocked")return {status:"blocked",projectName:blueprint.projectName,manifest:blueprint.manifest,components:blueprint.components,quality,networkAllowed:false};
+  const request={kind:"complete_project",projectName:blueprint.projectName,templateId:blueprint.templateId,platform:blueprint.platform,components:blueprint.components,operations:blueprint.manifest,quality};
+  if(await host.workspace.approve(request)!==true)return {status:"denied",projectName:blueprint.projectName,manifest:blueprint.manifest,components:blueprint.components,quality,networkAllowed:false};
+  const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
+  return {status:"applied",projectName:blueprint.projectName,templateId:blueprint.templateId,platform:blueprint.platform,components:blueprint.components,manifest:blueprint.manifest,result,quality,notes:blueprint.notes,networkAllowed:false};
  }
  async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
  async function run(task,context={}){
@@ -131,5 +142,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
