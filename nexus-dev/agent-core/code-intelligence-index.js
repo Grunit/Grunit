@@ -2,7 +2,7 @@ const MAX_FILES = 200;
 const MAX_FILE_BYTES = 64 * 1024;
 
 function normalizePath(path) {
-  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\") || path.split("/").some((part) => part === ".." || part === "." || !part)) {
+  if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\") || path.split("/").some((part) => part === ".." || part === "." || !part)) {
     throw new Error("Unsafe or invalid project path");
   }
   return path;
@@ -10,10 +10,10 @@ function normalizePath(path) {
 
 function collectSymbols(content) {
   const patterns = [
-    /\\bclass\\s+([A-Za-z_$][\\w$]*)/g,
-    /\\binterface\\s+([A-Za-z_$][\\w$]*)/g,
-    /\\b(?:function|fun)\\s+([A-Za-z_$][\\w$]*)/g,
-    /\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:function|\\([^)]*\\)\\s*=>)/g,
+    /\bclass\s+([A-Za-z_$][\w$]*)/g,
+    /\binterface\s+([A-Za-z_$][\w$]*)/g,
+    /\b(?:function|fun)\s+([A-Za-z_$][\w$]*)/g,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function|\([^)]*\)\s*=>)/g,
   ];
   const symbols = new Set();
   for (const pattern of patterns) {
@@ -25,9 +25,9 @@ function collectSymbols(content) {
 function collectImports(path, content) {
   const imports = new Set();
   const patterns = [
-    /\\bfrom\\s+["']([^"']+)["']/g,
-    /\\bimport\\s+["']([^"']+)["']/g,
-    /\\bimport\\s*\\([^)]*?["']([^"']+)["']\\s*\\)/g,
+    /\bfrom\s+["']([^"']+)["']/g,
+    /\bimport\s+["']([^"']+)["']/g,
+    /\bimport\s*\([^)]*?["']([^"']+)["']\s*\)/g,
   ];
   for (const pattern of patterns) {
     for (const match of content.matchAll(pattern)) {
