@@ -11,9 +11,9 @@ test("adapter is host-injected and approval gates writes",async()=>{
  const w=createWorkspaceManager(adapter);
  assert.deepEqual(await w.list(),["src/a.js"]);
  assert.equal(await w.read("workspace/src/a.js"),undefined); // relative paths required
- assert.equal(await w.read("src/a.js"),undefined); // adapter namespace expected by host
+ assert.equal(await w.read("src/a.js"),"old");
  await assert.rejects(w.write("src/a.js","new"),/approval_required/);
- await w.write("src/a.js","new",true);assert.deepEqual(calls,["write"]);
+ await w.write("src/a.js","new",true);assert.deepEqual(calls,["write"]);assert.equal(await w.read("src/a.js"),"new");
  await assert.rejects(w.remove("../escape",true),/unsafe_path/);
 });
 test("requires list/read adapter and bounded listing",()=>assert.throws(()=>createWorkspaceManager({}),TypeError));
