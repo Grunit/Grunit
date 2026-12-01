@@ -51,7 +51,7 @@ test("requires rollback capabilities before creating files",async()=>{
 
 test("rechecks target content before mutation and preserves concurrent drift",async()=>{
  const files={"a.txt":"old"};let reads=0,writes=0;
- const adapter={read:async p=>{reads++;if(reads===1)return "old";return files[p]??"concurrent-change";},write:async(p,c)=>{writes++;files[p]=c;},remove:async p=>delete files[p]};
+ const adapter={read:async p=>{reads++;if(reads===1)return "old";files[p]="concurrent-change";return files[p];},write:async(p,c)=>{writes++;files[p]=c;},remove:async p=>delete files[p]};
  await assert.rejects(applyFileOperations(adapter,[{type:"update",path:"a.txt",expectedContent:"old",content:"new"}],true),/concurrent_content_conflict/);
- assert.equal(writes,0);assert.equal(files["a.txt"],"old");
+ assert.equal(writes,0);assert.equal(files["a.txt"],"concurrent-change");
 });
