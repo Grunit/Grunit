@@ -13,7 +13,7 @@ function validatePatch(raw){
  if(quality.status==="blocked")return {proposal,quality,blocked:true};
  return {proposal,quality,blocked:false};
 }
-function testsPassed(result){return result?.passed===true||result?.status==="passed";}
+function testsPassed(result){if(typeof result?.passed==="boolean")return result.passed;return result?.status==="passed";}
 export async function runCodingPipeline(handlers,task,options={}){
  if(!handlers||["analyze","plan","propose","apply","test","review"].some(k=>typeof handlers[k]!=="function"))throw new TypeError("all pipeline handlers required");
  const text=String(task||"").trim();if(!text||text.length>MAX_TASK)throw new RangeError("task length invalid");
