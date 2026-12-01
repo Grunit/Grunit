@@ -9,7 +9,7 @@ function adapters(overrides={}){
   storage:{get:()=>[],set:()=>{}},
   workspace:{list:async()=>Object.keys(files),read:async p=>files[p]??null},
   plan:async(_task,analysis)=>{state.planned=analysis;return {steps:[{id:"inspect",title:"Inspect impacted code"}]};},
-  propose:async()=>({operations:[{type:"update",path:"src/core.js",expectedContent:"export function run() {};",content:"export function run() { return 1; }"}]}),
+  propose:async()=>({operations:[{type:"update",path:"src/core.js",expectedContent:"export function run() {}",content:"export function run() { return 1; }"}]}),
   review:async()=>({accepted:true}),
   runTests:async(plan)=>{state.testPlan=plan;return {status:"passed"};},
   applyOperations:{read:async p=>files[p]??null,write:async(p,v)=>{files[p]=v;},remove:async p=>{delete files[p];}},
