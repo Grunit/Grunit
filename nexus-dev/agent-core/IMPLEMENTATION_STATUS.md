@@ -189,3 +189,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Project decision memory (2026-12-01)
 - Added `project-memory.js` for bounded, project-scoped architectural decision records via injected local storage, with list/search/removal and a 100-entry cap.
 - Added tests and `PROJECT_MEMORY.md`. Tests authored but not executed; storage adapter durability/encryption remain host responsibilities.
+
+## Memory-to-planner context integration (2026-12-01)
+- Added `project-context-memory.js` to add bounded project-specific historical decisions to planner context (20 records, max 8 KB memory payload); decisions remain explicitly untrusted data.
+- Fixed `local-planner.js` to import the CommonJS runtime contract through its default export instead of requesting unsupported named ESM exports. Static tests were not run in this environment.
