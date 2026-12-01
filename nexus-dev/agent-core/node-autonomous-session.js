@@ -5,6 +5,9 @@ import {runWithRepair} from "./autonomous-repair.js";
 import {createSafeStepExecutor} from "./safe-step-executor.js";
 import {createLocalCodeProposer} from "./local-code-proposer.js";
 import {buildRepairContext} from "./repair-context.js";
+import {createProjectTemplate} from "./project-template-engine.js";
+import {validateProposal} from "./pipeline-contract.js";
+import {assessChangeQuality} from "./change-quality-gate.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
 export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,errorIndex,projectId=""}={}){
  if(!runtime||typeof runtime.generate!=="function")throw new TypeError("local runtime required");
@@ -22,6 +25,16 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   if(result?.status==="denied")throw new Error("Step approval denied");
   if(result?.status==="no_changes")throw new Error("No file changes proposed for step");
   return result;
+ }
+ async function createFromTemplate(options={}){
+  const template=createProjectTemplate(options);
+  const proposal=validateProposal({operations:template.files});
+  const quality=assessChangeQuality(proposal.operations);
+  if(!quality||quality.status==="blocked")return {status:"blocked",templateId:template.templateId,quality,networkAllowed:false};
+  const request={kind:"project_template",templateId:template.templateId,projectName:template.projectName,operations:proposal.operations.map(op=>({type:op.type,path:op.path,characters:op.content?.length||0})),quality};
+  if(await host.workspace.approve(request)!==true)return {status:"denied",templateId:template.templateId,quality,networkAllowed:false};
+  const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
+  return {status:"applied",templateId:template.templateId,projectName:template.projectName,result,quality,notes:template.notes,networkAllowed:false};
  }
  async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
  async function run(task,context={}){
@@ -85,5 +98,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
