@@ -289,3 +289,5 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `node-autonomous-session.js` now has a default local-model repair planner; a custom injected planner remains supported. Repair feedback is passed to the planner, recurring errors are recorded when available, and prior verified solutions can be retrieved as advisory context.
 - Added repair-context unit tests and autonomous-session integration tests.
 - Every repair still passes through the existing change quality gate and explicit approval; build/test verification remains a separate host operation. No model inference or test execution was performed in this environment.
+
+- Added `repairAndVerify(task, plan, profile, context, lesson)`: after bounded repair succeeds, it runs the host verification profile and stores a reusable lesson only on an explicit passing result. Added regression coverage for denied verification preventing learning.
