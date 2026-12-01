@@ -52,7 +52,7 @@ export function assessChangeQuality(operations){
  const counts={critical:0,high:0,medium:0,low:0};
  for(const item of issues)counts[item.severity]=(counts[item.severity]||0)+1;
  const score=Math.min(100,counts.critical*40+counts.high*20+counts.medium*8+counts.low*2);
- const blocked=counts.critical>0;
+ const blocked=counts.critical>0||counts.high>0;
  return {status:blocked?"blocked":issues.length?"review":"clear",score,issues,requiresApproval:true,summary:counts,limits:{maxOperations:MAX_OPS,maxFileCharacters:MAX_FILE,maxTotalCharacters:MAX_TOTAL}};
 }
 export {MAX_OPS,MAX_FILE,MAX_TOTAL};
