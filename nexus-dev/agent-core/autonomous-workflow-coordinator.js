@@ -26,7 +26,8 @@ export function createAutonomousWorkflowCoordinator({storage}={}){
   for(const task of result.tasks)if(!existing.has(task.id)){queue.add({id:task.id,title:task.title,description:task.description});queued.push(task.id);}
   return {...result,queuedIds:queued,queueSize:queue.list().length,advisoryOnly:true};
  }
- function analyzeProject(options={}){latestProjectIntelligence=analyzeProjectIntelligence(options);return latestProjectIntelligence;}\n function selectWork(options={}){return selectNextWork({...options,projectIntelligence:options.projectIntelligence||latestProjectIntelligence});}
+ function analyzeProject(options={}){latestProjectIntelligence=analyzeProjectIntelligence(options);return latestProjectIntelligence;}
+ function selectWork(options={}){return selectNextWork({...options,projectIntelligence:options.projectIntelligence||latestProjectIntelligence});}
  async function recordProjectOutcome(input={}){return projectLearning.recordOutcome(input);}
  async function recommendProjectStrategies(options={}){return projectLearning.recommendations(options);}
  async function projectLearningStats(options={}){return projectLearning.stats(options);}
