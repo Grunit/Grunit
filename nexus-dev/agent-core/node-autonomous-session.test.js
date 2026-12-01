@@ -260,3 +260,52 @@ test("API layer creation does not write when approval is denied",async()=>{
   assert.deepEqual(await fs.readdir(root),[]);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("unified project creation applies all layers after one explicit approval",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-project-factory-"));
+ try{
+  let approvals=0,request;
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"{}",networkEnabled:false},
+   approval:async value=>{approvals++;request=value;return true;}
+  });
+  const result=await session.createProject({projectName:"Unified Workspace"});
+  assert.equal(result.status,"applied");
+  assert.equal(result.networkAllowed,false);
+  assert.equal(approvals,1);
+  assert.equal(request.kind,"complete_project");
+  assert.deepEqual(result.components,{starter:true,screen:true,database:true,api:true});
+  for(const relative of ["index.html","screens/dashboard.html","database/schema.sql","api/tasks-service.js"]){
+   await fs.access(path.join(root,relative));
+  }
+  assert.equal(result.manifest.length,11);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test("unified project creation writes nothing when the single approval is denied",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-project-denied-"));
+ try{
+  let approvals=0;
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"{}",networkEnabled:false},
+   approval:async()=>{approvals++;return false;}
+  });
+  const result=await session.createProject({projectName:"Denied Workspace"});
+  assert.equal(result.status,"denied");
+  assert.equal(approvals,1);
+  assert.deepEqual(await fs.readdir(root),[]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test("unified project creation can omit API and database layers",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-project-minimal-"));
+ try{
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"{}",networkEnabled:false},approval:async()=>true
+  });
+  const result=await session.createProject({projectName:"Minimal Workspace",includeDatabase:false,includeApi:false});
+  assert.equal(result.status,"applied");
+  assert.deepEqual(result.components,{starter:true,screen:true,database:false,api:false});
+  assert.equal(result.manifest.length,7);
+  await assert.rejects(fs.access(path.join(root,"database")));
+  await assert.rejects(fs.access(path.join(root,"api")));
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
