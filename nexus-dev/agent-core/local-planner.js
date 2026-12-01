@@ -1,4 +1,5 @@
-import {validateRuntime,makeRequest} from "./model-runtime-contract.js";
+import runtimeContract from "./model-runtime-contract.js";
+const {validateRuntime,makeRequest}=runtimeContract;
 import {validatePlan} from "./pipeline-contract.js";
 const MAX_PROMPT=48000,MAX_OUTPUT=12000;
 function boundedJson(value,max,label){const s=JSON.stringify(value??{});if(s.length>max)throw new RangeError(label+" too large");return s;}
