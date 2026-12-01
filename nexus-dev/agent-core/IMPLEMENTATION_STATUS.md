@@ -145,3 +145,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `recovery-journal.js`: injected-storage journal for file-operation snapshots, bounded history, statuses, and JSON export/import.
 - Added `recovery-journal.test.js` and `RECOVERY_JOURNAL.md`.
 - Journal is not yet integrated with patch-apply; runtime/tests are not executed in this environment. Storage durability and encryption are host responsibilities.
+
+## Dependency-aware plan scheduler (2026-12-01)
+- Added `plan-scheduler.js`: bounded DAG scheduler state transitions; ready promotion after dependencies complete; blocked/retry/failed handling and summaries.
+- Added `plan-scheduler.test.js` and `PLAN_SCHEDULER.md`.
+- Standalone prototype, not yet connected to orchestrator; tests authored but not executed in this environment.
