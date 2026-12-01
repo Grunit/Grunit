@@ -4,7 +4,35 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <mutex>
 #include <string>
+#include <vector>
+
+#if NEXUS_HAS_LLAMA
+#include "llama.h"
+#include "ggml-backend.h"
+#endif
+
+namespace {
+std::mutex g_mutex;
+#if NEXUS_HAS_LLAMA
+llama_model * g_model = nullptr;
+llama_context * g_context = nullptr;
+FILE * g_model_file = nullptr;
+bool g_backend_ready = false;
+
+void release_model_locked() {
+    if (g_context) { llama_free(g_context); g_context = nullptr; }
+    if (g_model) { llama_model_free(g_model); g_model = nullptr; }
+    if (g_model_file) { std::fclose(g_model_file); g_model_file = nullptr; }
+}
+#endif
+
+jstring json_string(JNIEnv *env, const std::string &value) {
+    return env->NewStringUTF(value.c_str());
+}
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_nexus_agent_MainActivity_nativeInspectModel(JNIEnv* env, jclass, jint fd) {
@@ -22,12 +50,150 @@ Java_dev_nexus_agent_MainActivity_nativeInspectModel(JNIEnv* env, jclass, jint f
                 | (static_cast<uint32_t>(header[7]) << 24)
             : 0;
     char output[320];
+#if NEXUS_HAS_LLAMA
+    const char * runtime = "llama.cpp_linked";
+#else
+    const char * runtime = "llama.cpp_not_linked";
+#endif
     std::snprintf(output, sizeof(output),
             "{\"available\":true,\"seekable\":%s,\"signature\":%s,"
-            "\"version\":%u,\"size\":%lld,\"errno\":%d,"
-            "\"runtime\":\"llama.cpp_not_linked\"}",
+            "\"version\":%u,\"size\":%lld,\"errno\":%d,\"runtime\":\"%s\"}",
             seekable ? "true" : "false", signature ? "true" : "false",
             version, stat_ok ? static_cast<long long>(info.st_size) : -1LL,
-            seekable ? 0 : errno);
+            seekable ? 0 : errno, runtime);
     return env->NewStringUTF(output);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_nexus_agent_MainActivity_nativeLoadModel(
+        JNIEnv *env, jclass, jint fd, jstring native_lib_dir, jint requested_context) {
+#if NEXUS_HAS_LLAMA
+    std::lock_guard<std::mutex> lock(g_mutex);
+    release_model_locked();
+    const char * lib_dir = env->GetStringUTFChars(native_lib_dir, nullptr);
+    if (!lib_dir) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось получить путь к нативным библиотекам\"}");
+    if (!g_backend_ready) {
+        ggml_backend_load_all_from_path(lib_dir);
+        llama_backend_init();
+        g_backend_ready = true;
+    }
+    env->ReleaseStringUTFChars(native_lib_dir, lib_dir);
+
+    const int duplicate_fd = dup(fd);
+    if (duplicate_fd < 0) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось дублировать файловый дескриптор\"}");
+    FILE * file = fdopen(duplicate_fd, "rb");
+    if (!file) {
+        close(duplicate_fd);
+        return json_string(env, "{\"ok\":false,\"message\":\"Не удалось открыть модель как файл\"}");
+    }
+    std::rewind(file);
+    auto model_params = llama_model_default_params();
+    model_params.use_mmap = true;
+    llama_model * model = llama_model_load_from_file_ptr(file, model_params);
+    if (!model) {
+        std::fclose(file);
+        return json_string(env, "{\"ok\":false,\"message\":\"llama.cpp не смог загрузить GGUF-модель\"}");
+    }
+    auto context_params = llama_context_default_params();
+    const int context_size = requested_context < 512 ? 512 : (requested_context > 4096 ? 4096 : requested_context);
+    context_params.n_ctx = static_cast<uint32_t>(context_size);
+    context_params.n_batch = 512;
+    context_params.n_ubatch = 512;
+    context_params.n_threads = 4;
+    context_params.n_threads_batch = 4;
+    llama_context * context = llama_init_from_model(model, context_params);
+    if (!context) {
+        llama_model_free(model);
+        std::fclose(file);
+        return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать контекст модели; возможно, недостаточно памяти\"}");
+    }
+    g_model = model;
+    g_context = context;
+    g_model_file = file;
+    char desc[128] = {};
+    llama_model_desc(g_model, desc, sizeof(desc));
+    char output[320];
+    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\"}", desc, context_size);
+    return env->NewStringUTF(output);
+#else
+    (void) fd; (void) native_lib_dir; (void) requested_context;
+    return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
+#endif
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jprompt, jint max_tokens) {
+#if NEXUS_HAS_LLAMA
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_context) return json_string(env, "{\"ok\":false,\"message\":\"Сначала загрузи модель\"}");
+    const char * raw_prompt = env->GetStringUTFChars(jprompt, nullptr);
+    if (!raw_prompt) return json_string(env, "{\"ok\":false,\"message\":\"Пустой запрос\"}");
+    std::string prompt(raw_prompt);
+    env->ReleaseStringUTFChars(jprompt, raw_prompt);
+    if (prompt.empty() || prompt.size() > 12000) return json_string(env, "{\"ok\":false,\"message\":\"Запрос пустой или превышает 12 КБ\"}");
+
+    llama_memory_clear(llama_get_memory(g_context), true);
+    const llama_vocab * vocab = llama_model_get_vocab(g_model);
+    std::vector<llama_token> tokens(prompt.size() + 32);
+    int32_t token_count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+            tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+    if (token_count < 0) {
+        tokens.resize(static_cast<size_t>(-token_count));
+        token_count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+                tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+    }
+    if (token_count <= 0) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось токенизировать запрос\"}");
+    tokens.resize(static_cast<size_t>(token_count));
+    if (tokens.size() + 8 >= llama_n_ctx(g_context)) return json_string(env, "{\"ok\":false,\"message\":\"Запрос превышает размер контекста модели\"}");
+
+    llama_batch_ext * batch = llama_batch_ext_init(g_context);
+    if (!batch) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать пакет токенов\"}");
+    bool valid = true;
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        const llama_pos pos = static_cast<llama_pos>(i);
+        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &pos)
+                || !llama_batch_ext_set_output_logits(batch, idx, i + 1 == tokens.size())) {
+            valid = false; break;
+        }
+    }
+    if (!valid || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+        llama_batch_ext_free(batch);
+        return json_string(env, "{\"ok\":false,\"message\":\"Ошибка обработки входного запроса\"}");
+    }
+    auto sampler_params = llama_sampler_chain_default_params();
+    llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
+    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    std::string output;
+    const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
+    llama_pos position = static_cast<llama_pos>(tokens.size());
+    for (int i = 0; i < limit; ++i) {
+        const llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        if (llama_vocab_is_eog(vocab, token)) break;
+        char piece[256];
+        const int32_t piece_size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        if (piece_size > 0) output.append(piece, static_cast<size_t>(piece_size));
+        llama_sampler_accept(sampler, token);
+        llama_batch_ext_clear(batch);
+        const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
+        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
+                || !llama_batch_ext_set_output_logits(batch, idx, true)
+                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
+        ++position;
+    }
+    llama_sampler_free(sampler);
+    llama_batch_ext_free(batch);
+    return json_string(env, std::string("{\"ok\":true,\"text\":\"") + output + "\"}");
+#else
+    (void) jprompt; (void) max_tokens;
+    return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_nexus_agent_MainActivity_nativeReleaseModel(JNIEnv *, jclass) {
+#if NEXUS_HAS_LLAMA
+    std::lock_guard<std::mutex> lock(g_mutex);
+    release_model_locked();
+#endif
 }

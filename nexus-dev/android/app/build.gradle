@@ -5,7 +5,7 @@ plugins {
 android {
     namespace 'dev.nexus.agent'
     compileSdk 35
-    ndkVersion '27.2.12479018'
+    ndkVersion '29.0.13113456'
     defaultConfig {
         applicationId 'dev.nexus.agent'
         minSdk 23
@@ -15,12 +15,13 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags '-std=c++17'
+                arguments "-DLLAMA_CPP_SOURCE=${project.findProperty('llamaCppSource') ?: ''}"
             }
         }
     }
     externalNativeBuild {
         cmake {
-            version '3.22.1'
+            version '3.31.6'
             path 'src/main/cpp/CMakeLists.txt'
         }
     }

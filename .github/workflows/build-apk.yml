@@ -42,10 +42,14 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "ndk;27.2.12479018" "cmake;3.22.1"
+          "$SDKMANAGER" "ndk;29.0.13113456" "cmake;3.31.6"
+      - name: Fetch pinned llama.cpp source
+        run: |
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$GITHUB_WORKSPACE/llama.cpp"
+          git -C "$GITHUB_WORKSPACE/llama.cpp" checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
       - name: Build NEXUS DEV APK
         working-directory: nexus-dev/android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon -PllamaCppSource="$GITHUB_WORKSPACE/llama.cpp" assembleDebug
       - name: Verify NEXUS DEV APK
         run: test -s nexus-dev/android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4

@@ -21,6 +21,8 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.DataInputStream;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 2404;
@@ -38,6 +40,10 @@ public final class MainActivity extends Activity {
         }
     }
     private static native String nativeInspectModel(int fileDescriptor);
+    private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize);
+    private static native String nativeGenerate(String prompt, int maxTokens);
+    private static native void nativeReleaseModel();
+    private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +97,40 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void loadModel() {
+            inferenceExecutor.execute(() -> {
+                String uriText = getSharedPreferences(PREFS, MODE_PRIVATE).getString("uri", "");
+                if (uriText.isEmpty()) {
+                    publishInferenceStatus("{\\"ok\\":false,\\"message\\":\\"Сначала выбери GGUF-модель\\"}");
+                    return;
+                }
+                if (!nativeLoaded) {
+                    publishInferenceStatus("{\\"ok\\":false,\\"message\\":\\"Нативный движок не загружен\\"}");
+                    return;
+                }
+                try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(Uri.parse(uriText), "r")) {
+                    if (descriptor == null) throw new IllegalStateException("Файл модели недоступен");
+                    String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
+                    publishInferenceStatus(result);
+                } catch (Exception error) {
+                    publishInferenceStatus("{\\"ok\\":false,\\"message\\":\\"Ошибка загрузки: " + error.getClass().getSimpleName() + "\\"}");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void generate(String prompt) {
+            inferenceExecutor.execute(() -> {
+                try {
+                    String result = nativeGenerate(prompt, 256);
+                    publishGenerated(result);
+                } catch (Exception error) {
+                    publishGenerated("{\\"ok\\":false,\\"message\\":\\"Ошибка генерации: " + error.getClass().getSimpleName() + "\\"}");
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String getModelStatus() {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             String uri = prefs.getString("uri", "");
@@ -106,6 +146,18 @@ public final class MainActivity extends Activity {
             } catch (JSONException ignored) { }
             return status.toString();
         }
+    }
+
+    private void publishInferenceStatus(String result) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")", null));
+    }
+
+    private void publishGenerated(String result) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusGenerated && window.onNexusGenerated(" + JSONObject.quote(result) + ")", null));
     }
 
     private JSONObject inspectNativeModel(Uri uri) {
@@ -282,6 +334,8 @@ public final class MainActivity extends Activity {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
         }
+        inferenceExecutor.shutdownNow();
+        if (nativeLoaded) nativeReleaseModel();
         if (webView != null) {
             webView.destroy();
             webView = null;
