@@ -220,3 +220,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added docs and tests for runtime/session composition. Tests not executed in this environment.
 - Fixed syntax errors in `pipeline-contract.js` and `plan-scheduler.js` identified during source audit.
 - Real local model loading, CLI compatibility, runtime execution, and end-to-end builds remain unverified.
+
+## Structured coding executor and project verification (2026-12-01)
+- Added `safe-step-executor.js`: model-generated file proposals are schema-validated, update/delete require expected original content, and non-empty patches require explicit approval before rollback-capable patch application. Model-supplied shell commands are not executed.
+- Added `project-verifier.js` with fixed, allowlisted profiles for Node tests, web build, Android debug APK build, and Android tests. All runs still pass through explicit command approval.
+- Added tests and docs for both modules. Tests/builds were authored but not executed in this environment.
+- Corrected workspace-manager default root to align project-relative paths with the Node host; exposed `networkEnabled:false` on llama.cpp runtime for the model runtime contract; allowed the repository Gradle wrapper in the command host.
+- Remaining blockers: no confirmed local Node/llama.cpp/Gradle/Android SDK environment, no actual model loaded, no end-to-end run, and OS sandboxing is still required.
