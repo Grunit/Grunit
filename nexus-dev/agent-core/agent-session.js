@@ -14,7 +14,7 @@ function cleanText(value, max) {
 }
 export function createAgentSession({id, task, context = ""} = {}) {
   if (typeof id !== "string" || !/^[a-z0-9._-]{1,80}$/i.test(id)) throw new TypeError("Invalid session id");
-  if (typeof task !== "string" || !task.trim() || task.length > MAX_TASK) throw new TypeTypeError("Invalid task");
+  if (typeof task !== "string" || !task.trim() || task.length > MAX_TASK) throw new TypeError("Invalid task");
   let state = "idle";
   let actions = 0;
   let retries = 0;
