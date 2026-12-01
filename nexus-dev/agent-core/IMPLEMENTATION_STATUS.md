@@ -75,3 +75,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `workspace-manager.test.js` and `WORKSPACE_MANAGER.md`. Tests are authored but not executed.
 - Added `patch-apply.js`: applies create/update/delete operations through an injected adapter after approval, with exact-content conflict checks for updates/deletes and bounded operations/content.
 - Added `patch-apply.test.js` and `PATCH_APPLY.md`. Tests are authored but not executed. This is not transactional and does not provide a sandbox.
+
+
+## Command executor facade
+- Added `command-executor.js`: host-injected command delegation using executable/argv, allowlist, approval gate, bounded timeout and outputs. It does not spawn processes itself and is not a sandbox.
+- Added `command-executor.test.js` and `COMMAND_EXECUTOR.md`. Tests authored but not run.
