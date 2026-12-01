@@ -77,7 +77,11 @@ export function analyzeNaturalLanguage(input, { context = null, feedbackMemory =
   for (const [id, pattern] of featureRules) if (pattern.test(normalized)) features.push(id);
   const confidence = intents.length >= 2 || (intents.length === 1 && normalized.split(" ").length >= 4)
     ? "high" : intents.length === 1 ? "medium" : "low";
-  const clarification = confidence === "low" && !context;\n  let learnedExamples = [];\n  if (feedbackMemory && typeof feedbackMemory.search === "function") {\n    try { learnedExamples = feedbackMemory.search(normalized, { projectId, limit: 3 }); } catch { learnedExamples = []; }\n  }
+  const clarification = confidence === "low" && !context;
+  let learnedExamples = [];
+  if (feedbackMemory && typeof feedbackMemory.search === "function") {
+    try { learnedExamples = feedbackMemory.search(normalized, { projectId, limit: 3 }); } catch { learnedExamples = []; }
+  }
   return Object.freeze({
     original, normalized, intents: Object.freeze(intents),
     primaryIntent: intents[0] || "unknown", platform, offline, asksForAutonomy,
