@@ -1,24 +1,43 @@
-name: Build DOMIO APK
+name: NEXUS DEV validation and DOMIO APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, nexus-dev]
+permissions:
+  contents: read
+concurrency:
+  group: nexus-validation-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  build:
+  agent-core-tests:
+    name: NEXUS DEV core tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run agent-core tests
+        run: node --test nexus-dev/agent-core/*.test.js
+  android-build:
+    name: DOMIO Android debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Build debug APK
-        run: gradle assembleDebug
-      - name: Verify APK
-        run: test -f app/build/outputs/apk/debug/app-debug.apk
+      - name: Run Android unit tests and build APK
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DOMIO-debug-apk
