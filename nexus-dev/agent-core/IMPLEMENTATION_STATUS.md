@@ -124,3 +124,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `patch-apply.js` now preflights all operations before the first mutation: validates operation types/paths, duplicate paths, existence/conflicts, adapter support, and content bounds.
 - Regression tests verify a later stale-content failure does not leave earlier create operations applied, and duplicate target paths are rejected.
 - `PATCH_PREFLIGHT.md` documents the behavior and the remaining non-transactional limitation: adapter failures during mutation can still leave partial writes. No tests executed in this environment.
+
+## Best-effort rollback (2026-12-01)
+- `patch-apply.js` now retains snapshots and attempts reverse-order rollback when a host write/remove fails after preflight.
+- Rollback distinguishes complete recovery (`patch_failed_rolled_back`) from recovery with errors (`patch_failed_rollback_incomplete`); error details include failed rollback paths and attempted operations.
+- Added tests for a mid-batch mutation failure and for rollback failure reporting. Source/test edits are committed; tests have not been executed.
+- This is best-effort recovery, not an atomic filesystem transaction. Crash recovery, sandboxing, and host adapter enforcement remain external.
