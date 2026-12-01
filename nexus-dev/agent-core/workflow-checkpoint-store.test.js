@@ -12,7 +12,7 @@ test("stores and retrieves bounded offline workflow checkpoints",()=>{
 });
 test("updates an existing checkpoint without duplicating it",()=>{
  const store=createWorkflowCheckpointStore(memory());store.save(sample);
- store.save({...sample,phase:"creating"});store.save({...sample,phase:"created"});
+ store.save({...sample,phase:"creating",updatedAt:2});store.save({...sample,phase:"created",updatedAt:3});
  assert.equal(store.list().length,1);assert.equal(store.get("flow-1").phase,"created");
 });
 test("rejects malformed or oversized checkpoints",()=>{
@@ -20,29 +20,24 @@ test("rejects malformed or oversized checkpoints",()=>{
  assert.throws(()=>store.save({...sample,id:"../escape"}));
  assert.throws(()=>store.save({...sample,task:"x".repeat(8001)}));
 });
-test("ignores corrupt persisted data and limits history",()=>{
+test("ignores corrupt persisted data",()=>{
  const storage=memory();storage.setItem(KEY,"not-json");
  const store=createWorkflowCheckpointStore(storage);assert.deepEqual(store.list(),[]);
 });
-
-test("rejects invalid phase jumps and preserves last checkpoint",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);assert.throws(()=>store.save({...sample,phase:"completed"}),/Invalid workflow checkpoint transition/);assert.equal(store.get("flow-1").phase,"planned");});
-test("rejects terminal checkpoint mutation to another phase",()=>{const store=createWorkflowCheckpointStore(memory());store.save({...sample,phase:"completed"});assert.throws(()=>store.save({...sample,phase:"planned"}),/Invalid workflow checkpoint transition/);});
+test("rejects invalid phase jumps and preserves last checkpoint",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);assert.throws(()=>store.save({...sample,phase:"completed",updatedAt:2}),/Invalid workflow checkpoint transition/);assert.equal(store.get("flow-1").phase,"planned");});
+test("terminal phases cannot be used for new checkpoints",()=>{const store=createWorkflowCheckpointStore(memory());assert.throws(()=>store.save({...sample,phase:"completed"}),/Invalid initial workflow checkpoint phase/);store.save(sample);store.save({...sample,phase:"creating",updatedAt:2});store.save({...sample,phase:"created",updatedAt:3});store.save({...sample,phase:"completed",updatedAt:4});assert.throws(()=>store.save({...sample,phase:"planned",updatedAt:5}),/Invalid workflow checkpoint transition/);});
 test("allows same phase metadata refresh",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);store.save({...sample,updatedAt:2});assert.equal(store.get("flow-1").updatedAt,2);});
-
-
 test("checkpoint task and profile identity cannot be rewritten",()=>{
  const store=createWorkflowCheckpointStore(memory());store.save(sample);
- assert.throws(()=>store.save({...sample,phase:"planned",task:"Different task"}),/identity is immutable/);
- assert.throws(()=>store.save({...sample,phase:"planned",profile:"different-profile"}),/identity is immutable/);
- assert.equal(store.get("flow-1").task,sample.task);
- assert.equal(store.get("flow-1").profile,sample.profile);
+ assert.throws(()=>store.save({...sample,task:"Different task"}),/identity is immutable/);
+ assert.throws(()=>store.save({...sample,profile:"different-profile"}),/identity is immutable/);
+ assert.equal(store.get("flow-1").task,sample.task);assert.equal(store.get("flow-1").profile,sample.profile);
 });
-
-
-test("rejects invalid checkpoint timestamps and empty profile",()=>{
+test("rejects invalid timestamps, empty profile, and timestamp regression",()=>{
  const store=createWorkflowCheckpointStore(memory());
  assert.throws(()=>store.save({...sample,updatedAt:NaN}),/Invalid workflow checkpoint/);
  assert.throws(()=>store.save({...sample,updatedAt:-1}),/Invalid workflow checkpoint/);
  assert.throws(()=>store.save({...sample,updatedAt:"1"}),/Invalid workflow checkpoint/);
  assert.throws(()=>store.save({...sample,profile:""}),/Invalid workflow checkpoint/);
+ store.save(sample);assert.throws(()=>store.save({...sample,updatedAt:0}),/timestamp cannot regress/);
 });
