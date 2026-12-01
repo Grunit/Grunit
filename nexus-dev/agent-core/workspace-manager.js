@@ -12,7 +12,7 @@ export function validateWorkspacePath(path, opts={}){
 }
 export function createWorkspaceManager(adapter, opts={}){
  if(!adapter||typeof adapter.list!=="function"||typeof adapter.read!=="function") throw new TypeError("host adapter must provide list and read");
- const root=opts.root||"workspace";
+ const root=opts.root??"";
  return {
  async list(){const r=await adapter.list(root);if(!Array.isArray(r)||r.length>MAX_FILES)throw new RangeError("invalid workspace listing");return r.filter(p=>validateWorkspacePath(p,{root}).ok).slice(0,MAX_FILES);},
  async read(path){const v=validateWorkspacePath(path,{root});if(!v.ok)throw new Error(v.reason);return adapter.read(v.path);},
