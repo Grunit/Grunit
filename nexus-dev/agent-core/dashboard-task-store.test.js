@@ -1,0 +1,8 @@
+const test=require("node:test");const assert=require("node:assert/strict");
+const {createDashboardTaskStore}=require("./dashboard-task-store.js");const engine=require("./task-engine.js");
+function memoryStorage(){let value=null;return{getItem:()=>value,setItem:(_k,v)=>{value=v;}};}
+test("persists tasks across store instances",()=>{const storage=memoryStorage(),a=createDashboardTaskStore({storage,engine}),task=a.add("Build app");const b=createDashboardTaskStore({storage,engine});assert.equal(b.list()[0].id,task.id);});
+test("uses task engine state transitions",()=>{const s=createDashboardTaskStore({storage:memoryStorage(),engine}),t=s.add("Inspect");assert.throws(()=>s.transition(t.id,"done"),/Invalid transition/);assert.equal(s.transition(t.id,"planning").state,"planning");assert.equal(s.transition(t.id,"working").attempts,1);});
+test("rejects empty titles and queue overflow",()=>{const s=createDashboardTaskStore({storage:memoryStorage(),engine});assert.throws(()=>s.add(" "),/cannot be empty/);for(let i=0;i<100;i++)s.add("Task "+i);assert.throws(()=>s.add("Overflow"),/limit/);});
+test("ignores corrupt persisted data",()=>{const storage=memoryStorage();storage.setItem("x","{bad");assert.deepEqual(createDashboardTaskStore({storage,engine,key:"x"}).list(),[]);});
+test("removes and clears tasks",()=>{const s=createDashboardTaskStore({storage:memoryStorage(),engine}),a=s.add("A"),b=s.add("B");assert.equal(s.remove(a.id),true);assert.equal(s.remove(a.id),false);assert.deepEqual(s.list().map(t=>t.id),[b.id]);s.clear();assert.deepEqual(s.list(),[]);});
