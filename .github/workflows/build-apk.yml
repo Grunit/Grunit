@@ -1,6 +1,8 @@
 name: NEXUS DEV validation and Android APK
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, 'nexus-*']
   push:
     branches: [main, nexus-dev, 'nexus-*']
 permissions:
