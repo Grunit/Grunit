@@ -9,7 +9,8 @@ function clean(v,max=500){return String(v??"").replace(/[\u0000-\u001f]/g," ").t
 function safeId(v){return /^[a-z][a-z0-9_-]{0,39}$/.test(String(v||""));}
 export function createAutonomousWorkflowCoordinator({storage}={}){
  if(!storage||typeof storage.get!=="function"||typeof storage.set!=="function")throw new TypeError("Storage adapter get/set required");
- const queue=createTaskQueue({storage}),learning=createRepairLearningEngine(storage),projectLearning=createProjectLearningLoop(storage);\n let latestProjectIntelligence=null;
+ const queue=createTaskQueue({storage}),learning=createRepairLearningEngine(storage),projectLearning=createProjectLearningLoop(storage);
+ let latestProjectIntelligence=null;
  function plan(catalog,{completed=[],maxTasks=100}={}){
   if(!Array.isArray(catalog)||catalog.length>MAX_CATALOG)throw new RangeError("Task catalog limit exceeded");
   const result=planTasks({tasks:catalog,completed,maxTasks});
