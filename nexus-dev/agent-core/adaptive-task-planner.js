@@ -12,7 +12,8 @@ export function planTasks({tasks=[],completed=[],maxTasks=MAX_OUTPUT}={}){
  const done=new Set(Array.isArray(completed)?completed.filter(x=>ID.test(String(x))).slice(0,MAX_TASKS):[]);
  const duplicateIds=list.length!==byId.size,missing=[],blocked=new Set();
  for(const t of list){for(const d of t.dependencies)if(!byId.has(d)&&!done.has(d))missing.push({task:t.id,dependency:d});if(t.dependencies.some(d=>!byId.has(d)&&!done.has(d)))blocked.add(t.id);}
- const score=t=>Math.round(t.priority*1.5-riskPenalty[t.risk]+Math.max(0,20-t.estimatedMinutes/10));\n const initialReady=list.filter(t=>!done.has(t.id)&&!blocked.has(t.id)&&t.dependencies.every(d=>done.has(d))).length;
+ const score=t=>Math.round(t.priority*1.5-riskPenalty[t.risk]+Math.max(0,20-t.estimatedMinutes/10));
+ const initialReady=list.filter(t=>!done.has(t.id)&&!blocked.has(t.id)&&t.dependencies.every(d=>done.has(d))).length;
  const available=new Set(list.filter(t=>!done.has(t.id)&&!blocked.has(t.id)).map(t=>t.id)),scheduled=new Set(done),ordered=[];
  while(true){const frontier=list.filter(t=>available.has(t.id)&&t.dependencies.every(d=>scheduled.has(d))).sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id));if(!frontier.length)break;const chosen=frontier[0];available.delete(chosen.id);scheduled.add(chosen.id);ordered.push(chosen);}
  const selected=ordered.slice(0,limit).map((t,i)=>({...t,rank:i+1,score:score(t),reason:t.dependencies.length?"Dependencies satisfied; priority adjusted for risk and effort.":"Priority adjusted for risk and effort."}));
