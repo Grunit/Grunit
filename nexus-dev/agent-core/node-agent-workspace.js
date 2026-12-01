@@ -13,13 +13,21 @@ export function createNodeAgentWorkspace(root,{workspaceOptions={},patchOptions=
   if(approved!==true)throw new Error("approval_required");
   return applyFileOperations(host,operations,true,safePatchOptions);
  }
- async function write(path,content,{approved=false}={}){
+ async function write(filePath,content,{approved=false}={}){
   if(approved!==true)throw new Error("approval_required");
-  return workspace.write(path,content,true);
+  const value=String(content),current=await workspace.read(filePath);
+  const operation=current===null||current===undefined
+   ?{type:"create",path:filePath,content:value}
+   :{type:"update",path:filePath,expectedContent:current,content:value};
+  await applyOperations([operation],{approved:true});
+  return {path:filePath,characters:value.length};
  }
- async function remove(path,{approved=false}={}){
+ async function remove(filePath,{approved=false}={}){
   if(approved!==true)throw new Error("approval_required");
-  return workspace.remove(path,true);
+  const current=await workspace.read(filePath);
+  if(current===null||current===undefined)throw new Error("delete_target_missing");
+  await applyOperations([{type:"delete",path:filePath,expectedContent:current}],{approved:true});
+  return {path:filePath,removed:true};
  }
  async function approve(request){if(typeof approval!=="function")return false;return (await approval(request))===true;}
  return {workspace,host,applyOperations,write,remove,approve,journal};
