@@ -2,11 +2,11 @@
 (function(root){"use strict";
 const MAX_REQUEST=6000;
 const patterns=[
- {type:"bugfix",re:/\b(исправ|почин|fix|bug|ошибк|не работает|сломал)\b/i},
- {type:"feature",re:/\b(добав|созда|сделай|реализ|implement|add|feature|build|разработ)\b/i},
- {type:"refactor",re:/\b(рефактор|перепиш|оптимиз|refactor|optimiz)\b/i},
- {type:"explain",re:/\b(объяс|расскаж|почему|что делает|explain|how does)\b/i},
- {type:"test",re:/\b(тест|провер|test|verify)\b/i}
+ {type:"bugfix",re:/(исправ|почин|fix|bug|ошибк|не работает|сломал)\b/i},
+ {type:"feature",re:/(добав|созда|сделай|реализ|implement|add|feature|build|разработ)\b/i},
+ {type:"refactor",re:/(рефактор|перепиш|оптимиз|refactor|optimiz)\b/i},
+ {type:"explain",re:/(объяс|расскаж|почему|что делает|explain|how does)\b/i},
+ {type:"test",re:/(тест|провер|test|verify)\b/i}
 ];
 function parseTaskIntent(request){
  if(typeof request!=="string")throw new TypeError("Request must be text");
