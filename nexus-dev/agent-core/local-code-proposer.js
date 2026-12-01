@@ -2,6 +2,14 @@ import runtimeContract from "./model-runtime-contract.js";
 const {validateRuntime,makeRequest}=runtimeContract;
 import {validateProposal} from "./pipeline-contract.js";
 const MAX_FILES=40,MAX_FILE_CHARS=8000,MAX_PROMPT=44000,MAX_OUTPUT=12000,MAX_PRIOR_RESULTS=12000;
+/** Reject paths that could escape the project workspace before any host read/write. */
+export function validateProjectRelativePath(value){
+ if(typeof value!=="string"||!value||value.length>240)throw new Error("Invalid project path");
+ if(value.startsWith("/")||value.includes("\\")||/^[A-Za-z]:/.test(value)||/[\u0000-\u001f\u007f]/.test(value))throw new Error("Unsafe project path: "+value);
+ const parts=value.split("/");
+ if(parts.length>32||parts.some(part=>!part||part==="."||part===".."))throw new Error("Unsafe project path: "+value);
+ return value;
+}
 /** Builds a bounded untrusted project snapshot and requests structured file operations from the local model. */
 export function createLocalCodeProposer({runtime,workspace}={}){
  validateRuntime(runtime);
@@ -39,6 +47,7 @@ export function createLocalCodeProposer({runtime,workspace}={}){
   const proposal=validateProposal({operations:(parsed.operations||[]).map(op=>({type:op.type,path:op.path,content:op.content,expectedContent:(op.type==='update'||op.type==='delete')?'':undefined}))});
   const operations=[];
   for(const op of proposal.operations){
+   validateProjectRelativePath(op.path);
    const current=await workspace.read(op.path);
    if(op.type==="create"){
     if(current!==null)throw new Error("Create target already exists: "+op.path);

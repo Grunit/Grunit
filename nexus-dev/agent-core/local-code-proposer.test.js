@@ -27,3 +27,18 @@ test("rejects model output containing malformed operations",async()=>{
  const propose=createLocalCodeProposer({runtime:{networkEnabled:false,generate:async()=>"not json"},workspace:workspace({})});
  await assert.rejects(propose({task:"x",step:{title:"x"}}),/not valid JSON/);
 });
+
+import {validateProjectRelativePath} from "./local-code-proposer.js";
+test("accepts normal nested project-relative paths",()=>{
+ assert.equal(validateProjectRelativePath("src/features/task-engine.js"),"src/features/task-engine.js");
+ assert.equal(validateProjectRelativePath(".github/workflows/build.yml"),".github/workflows/build.yml");
+});
+test("rejects traversal, absolute, Windows and malformed paths before workspace access",async()=>{
+ for(const path of ["../outside.js","src/../../outside.js","/etc/passwd","C:/Windows/file.js","src\\..\\outside.js","src//file.js","src/./file.js","src/../file.js","x".repeat(241),"src/\u0000bad.js"]){
+  assert.throws(()=>validateProjectRelativePath(path),/Invalid project path|Unsafe project path/);
+ }
+ let reads=0;
+ const propose=createLocalCodeProposer({runtime:{networkEnabled:false,generate:async()=>JSON.stringify({operations:[{type:"update",path:"../outside.js",content:"owned"}]})},workspace:{list:async()=>["src/a.js"],read:async()=>{reads++;return "old";}}});
+ await assert.rejects(propose({task:"update",step:{title:"Update"}}),/Unsafe project path/);
+ assert.equal(reads,1,"only the initial project snapshot may be read; unsafe model path must be rejected");
+});
