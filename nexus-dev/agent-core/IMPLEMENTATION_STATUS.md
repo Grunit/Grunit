@@ -177,3 +177,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Local planner bridge (2026-12-01)
 - Added `local-planner.js`: builds bounded task/context prompt, requires explicit offline local runtime, requests JSON, parses and validates plans using `pipeline-contract.js`. It returns a plan only; does not execute or apply.
 - Added `local-planner.test.js` and `LOCAL_PLANNER.md`. Tests are authored, not executed.
+
+## Autonomous task orchestration (2026-12-01)
+- Added `autonomous-task.js` to connect local plan generation to dependency-aware scheduled execution using an injected host step executor. Serial execution stops at the first failure and returns an explicit incomplete status; no shell or filesystem effects occur in this module.
+- Added `autonomous-task.test.js` and `AUTONOMOUS_TASK.md`. Tests authored but not executed.
