@@ -6,7 +6,7 @@ test("rejects traversal, absolute and malformed paths", () => {
 });
 test("accepts workspace relative paths",()=>assert.deepEqual(validateWorkspacePath("src/app.js"),{ok:true,path:"src/app.js"}));
 test("adapter is host-injected and approval gates writes",async()=>{
- const files={"workspace/src/a.js":"old"};const calls=[];
+ const files={"src/a.js":"old"};const calls=[];
  const adapter={list:async()=>["src/a.js","../bad"],read:async p=>files[p],write:async(p,v)=>{files[p]=v;calls.push("write")},remove:async p=>{delete files[p]}};
  const w=createWorkspaceManager(adapter);
  assert.deepEqual(await w.list(),["src/a.js"]);
