@@ -4,7 +4,8 @@ export async function applyFileOperations(adapter, operations, approved=false, o
  if(!adapter||typeof adapter.read!=="function")throw new TypeError("adapter read required");
  if(!Array.isArray(operations)||operations.length>MAX_OPS)throw new RangeError("invalid operations");
  if(!approved)throw new Error("approval_required");
- const root=opts.root||"workspace", prepared=[], seen=new Set();
+ const root=opts.root||"workspace", prepared=[], seen=new Set(), journal=opts.journal||null, taskId=String(opts.taskId||"");
+ if(journal&&typeof journal.append!=="function")throw new TypeTypeError("invalid recovery journal adapter");
  for(const op of operations){
   if(!op||!["create","update","delete"].includes(op.type))throw new TypeError("invalid operation type");
   const check=validateWorkspacePath(op.path,{root});if(!check.ok)throw new Error(check.reason);
@@ -15,30 +16,33 @@ export async function applyFileOperations(adapter, operations, approved=false, o
    if(typeof adapter.write!=="function")throw new Error("write_not_supported");
    if(typeof adapter.remove!=="function")throw new Error("rollback_remove_not_supported");
    const content=String(op.content??"");if(content.length>MAX_TEXT)throw new RangeError("content too large");
-   prepared.push({type:op.type,path,content,original:null});
+   prepared.push({type:op.type,path,content,original:null,proposed:content});
   }else if(op.type==="update"){
    if(current===null||current===undefined)throw new Error("update_target_missing");
    if(typeof op.expectedContent!=="string"||current!==op.expectedContent)throw new Error("stale_content_conflict");
    if(typeof adapter.write!=="function")throw new Error("write_not_supported");
    const content=String(op.content??"");if(content.length>MAX_TEXT)throw new RangeError("content too large");
-   prepared.push({type:op.type,path,content,original:current});
+   prepared.push({type:op.type,path,content,original:current,proposed:content});
   }else{
    if(current===null||current===undefined)throw new Error("delete_target_missing");
    if(typeof op.expectedContent!=="string"||current!==op.expectedContent)throw new Error("stale_content_conflict");
    if(typeof adapter.remove!=="function")throw new Error("remove_not_supported");
    if(typeof adapter.write!=="function")throw new Error("rollback_write_not_supported");
-   prepared.push({type:op.type,path,original:current});
+   prepared.push({type:op.type,path,original:current,proposed:null});
   }
  }
  const applied=[], results=[];
  try{
   for(const op of prepared){
-   // Recheck immediately before mutation to reduce preflight TOCTOU risk.
    const latest=await adapter.read(op.path);
    if(op.type==="create"){if(latest!==null&&latest!==undefined)throw new Error("concurrent_create_conflict");}
    else if(latest!==op.original)throw new Error("concurrent_content_conflict");
-   applied.push(op);
+   // Persist snapshot before mutation. Journal failures fail closed.
+   const entry=journal?journal.append({taskId,path:op.path,operation:op.type,original:op.original,proposed:op.proposed}):null;
+   const tracked={...op,journalId:entry?.id||null};
+   applied.push(tracked);
    if(op.type==="delete")await adapter.remove(op.path);else await adapter.write(op.path,op.content);
+   if(entry)journal.markApplied(entry.id);
    results.push({path:op.path,type:op.type,status:"applied"});
   }
  }catch(cause){
@@ -47,7 +51,11 @@ export async function applyFileOperations(adapter, operations, approved=false, o
    try{
     if(op.original===null){const current=await adapter.read(op.path);if(current!==null&&current!==undefined)await adapter.remove(op.path);}
     else await adapter.write(op.path,op.original);
-   }catch(error){rollbackErrors.push({path:op.path,error:String(error?.message||error)});}
+    if(op.journalId)journal.markRolledBack(op.journalId);
+   }catch(error){
+    rollbackErrors.push({path:op.path,error:String(error?.message||error)});
+    try{if(op.journalId)journal.markRollbackFailed(op.journalId);}catch(journalError){rollbackErrors.push({path:op.path,error:"journal_status_update_failed: "+String(journalError?.message||journalError)});}
+   }
   }
   const failure=new Error(rollbackErrors.length?"patch_failed_rollback_incomplete":"patch_failed_rolled_back");
   failure.cause=cause;failure.rollbackErrors=rollbackErrors;failure.appliedBeforeFailure=applied.map(x=>x.path);
