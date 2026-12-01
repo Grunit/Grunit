@@ -160,13 +160,38 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
 
     llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
-    std::vector<llama_token> tokens(prompt.size() + 32);
-    int32_t token_count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
-            tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+
+    // Prefer the chat template embedded in GGUF metadata. This gives instruction/chat
+    // models their expected role markers; fall back to plain completion for base models.
+    std::string formatted_prompt = prompt;
+    bool template_applied = false;
+    const char * chat_template = llama_model_chat_template(g_model, nullptr);
+    if (chat_template && chat_template[0] != '\\0') {
+        const llama_chat_message messages[] = {
+            {"system", "You are NEXUS DEV, an offline software development assistant. Reply in Russian unless asked otherwise. Be precise. Never claim to have edited files, run commands, or tested code unless the host explicitly reports that result."},
+            {"user", prompt.c_str()}
+        };
+        const size_t suggested = prompt.size() * 2 + 2048;
+        std::vector<char> rendered(suggested);
+        int32_t rendered_size = llama_chat_apply_template(
+                chat_template, messages, sizeof(messages) / sizeof(messages[0]),
+                true, rendered.data(), static_cast<int32_t>(rendered.size()));
+        if (rendered_size > 0 && static_cast<size_t>(rendered_size) < rendered.size()) {
+            formatted_prompt.assign(rendered.data(), static_cast<size_t>(rendered_size));
+            template_applied = true;
+        }
+    }
+
+    if (formatted_prompt.empty() || formatted_prompt.size() > 24000) {
+        return json_string(env, "{\\\"ok\\\":false,\\\"message\\\":\\\"Подготовленный запрос превышает безопасный лимит\\\"}");
+    }
+    std::vector<llama_token> tokens(formatted_prompt.size() + 32);
+    int32_t token_count = llama_tokenize(vocab, formatted_prompt.c_str(), static_cast<int32_t>(formatted_prompt.size()),
+            tokens.data(), static_cast<int32_t>(tokens.size()), !template_applied, template_applied);
     if (token_count < 0) {
         tokens.resize(static_cast<size_t>(-token_count));
-        token_count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
-                tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
+        token_count = llama_tokenize(vocab, formatted_prompt.c_str(), static_cast<int32_t>(formatted_prompt.size()),
+                tokens.data(), static_cast<int32_t>(tokens.size()), !template_applied, template_applied);
     }
     if (token_count <= 0) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось токенизировать запрос\"}");
     tokens.resize(static_cast<size_t>(token_count));
