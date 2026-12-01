@@ -16,8 +16,8 @@ test("detects Android module layout, SDK and namespace facts",()=>{
  assert.equal(r.findings.filter(x=>x.severity!=="low").length,0);
 });
 test("detects missing wrapper, manifest, namespace and inconsistent SDK values",()=>{
- const r=analyzeAndroidProject({listing:[{path:"gradlew"},{path:"app/build.gradle"}],sources:[{path:"app/build.gradle",content:"apply plugin: 'com.android.application'\nandroid { minSdkVersion 35; targetSdkVersion 30 }"}]});
- for(const code of ["ANDROID_GRADLE_WRAPPER_MISSING","ANDROID_WRAPPER_PROPERTIES_MISSING","ANDROID_MANIFEST_MISSING","ANDROID_NAMESPACE_MISSING","ANDROID_SDK_RANGE_INVALID"])assert.ok(r.findings.some(x=>x.code===code),code);
+ const r=analyzeAndroidProject({listing:[{path:"app/build.gradle"}],sources:[{path:"app/build.gradle",content:"apply plugin: 'com.android.application'\nandroid { minSdkVersion 35; targetSdkVersion 30 }"}]});
+ for(const code of ["ANDROID_GRADLE_WRAPPER_MISSING","ANDROID_MANIFEST_MISSING","ANDROID_NAMESPACE_MISSING","ANDROID_SDK_RANGE_INVALID"])assert.ok(r.findings.some(x=>x.code===code),code);
 });
 test("detects included modules and JVM target mismatch",()=>{
  const r=analyzeAndroidProject({listing:[{path:"settings.gradle"},{path:"app/build.gradle"},{path:"app/src/main/java/Main.java"}],sources:[
@@ -37,4 +37,9 @@ test("detects Android projects from inventory when build source is not loaded",(
  const r=analyzeAndroidProject({listing:[{path:"app/build.gradle"},{path:"gradlew"}],sources:[]});
  assert.equal(r.detected,true);
  assert.ok(r.findings.some(x=>x.code==="ANDROID_BUILD_SOURCE_UNAVAILABLE"));
+});
+
+test("warns when wrapper script exists without wrapper properties",()=>{
+ const r=analyzeAndroidProject({listing:[{path:"gradlew"},{path:"app/build.gradle"}],sources:[{path:"app/build.gradle",content:"apply plugin: 'com.android.application'"}]});
+ assert.ok(r.findings.some(x=>x.code==="ANDROID_WRAPPER_PROPERTIES_MISSING"));
 });
