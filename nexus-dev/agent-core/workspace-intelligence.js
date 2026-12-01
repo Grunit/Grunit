@@ -3,9 +3,21 @@ const MAX_LISTING=2000,MAX_SOURCE_FILES=80,MAX_FILE_CHARS=30000,MAX_TOTAL_CHARS=
 const SOURCE_EXT=/\.(?:js|mjs|cjs|jsx|ts|tsx|py|kt|kts|java|swift|dart|go|rs|vue|svelte|html|css|scss|json|gradle|xml)$/i;
 const PRIORITY_NAME=/(^|\/)(package\.json|tsconfig\.json|vite\.config\.[jt]s|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|main\.[jt]sx?|index\.[jt]sx?|app\.[jt]sx?)$/i;
 const TEST_NAME=/(?:\.test|\.spec)\.[jt]sx?$|Test\.java$|_test\.py$/i;
+function safeWorkspacePath(path){
+ if(typeof path!=="string"||!path||path.length>300||path.startsWith("/")||/^[a-z]:/i.test(path)||path.includes("\\\\"))return false;
+ const segments=path.split("/");
+ if(segments.some(x=>!x||x==="."||x===".."))return false;
+ if(segments.some(x=>["node_modules",".git",".gradle","build","dist","vendor"].includes(x)))return false;
+ return true;
+}
 function normalizeListing(listing){
  if(!Array.isArray(listing)||listing.length>MAX_LISTING)throw new RangeError("Workspace listing limit exceeded");
- return listing.map(item=>typeof item==="string"?{path:item,bytes:0}:item&&typeof item==="object"?{path:item.path,bytes:Number(item.bytes)||0}:null).filter(x=>x&&typeof x.path==="string");
+ const unique=new Map();
+ for(const item of listing){
+  const row=typeof item==="string"?{path:item,bytes:0}:item&&typeof item==="object"?{path:item.path,bytes:Number.isFinite(Number(item.bytes))&&Number(item.bytes)>=0?Number(item.bytes):0}:null;
+  if(row&&safeWorkspacePath(row.path)&&!unique.has(row.path))unique.set(row.path,row);
+ }
+ return [...unique.values()];
 }
 function rankPath(path){
  let score=0;
@@ -48,6 +60,7 @@ export async function inspectWorkspaceIntelligence(workspace,{listing=null,chang
  }
  const report=analyzeProjectIntelligence({listing:rows,sources,changedPaths});
  const summary=compactReport(report);
+ const sourceCandidates=ordered.filter(path=>SOURCE_EXT.test(path));
  const planningGuidance={
   startWith:summary.priorities.slice(0,10).map(x=>({path:x.path,score:x.score,entryPoint:x.entryPoint,dependencyHub:x.dependencyHub,affectedByChanges:x.affectedByChanges})),
   inspectCycles:summary.architecture.cycles,
@@ -59,7 +72,7 @@ export async function inspectWorkspaceIntelligence(workspace,{listing=null,chang
  return {
   files:rows.slice(0,300).map(x=>({path:x.path,bytes:x.bytes})),
   projectIntelligence:summary,planningGuidance,
-  sourceScan:{listedFiles:rows.length,attemptedReads:attempted,readFiles:sources.length,characters:total,readFailures:readFailures.slice(0,30),truncated:ordered.length>attempted||rows.length>300},
+  sourceScan:{listedFiles:rows.length,attemptedReads:attempted,readFiles:sources.length,characters:total,readFailures:readFailures.slice(0,30),truncated:sourceCandidates.length>attempted||rows.length>300},
   advisoryOnly:true,executionEnabled:false,
   limits:{maxListing:MAX_LISTING,maxSourceFiles:MAX_SOURCE_FILES,maxFileCharacters:MAX_FILE_CHARS,maxTotalCharacters:MAX_TOTAL_CHARS}
  };
