@@ -392,3 +392,16 @@ test("project orchestration stops when creation approval is denied",async()=>{
   assert.deepEqual(await fs.readdir(root),[]);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("workflow checkpoints can be reviewed and explicitly resumed after planning",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-resume-"));
+ const data=new Map(),workflowStorage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+ try{
+  let approvals=0;
+  const session=createNodeAutonomousSession(root,{runtime:{generate:async()=>JSON.stringify(validProjectPlan),networkEnabled:false},approval:async()=>{approvals++;return true;},workflowStorage,commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}});
+  const original=await session.orchestrateProject("Create an Android task planner",{profile:"node-test",workflowId:"resume-test"});
+  assert.equal(original.status,"completed");
+  assert.equal(session.listWorkflowCheckpoints()[0].phase,"completed");
+  await assert.rejects(session.resumeProjectWorkflow("resume-test"),/Explicit resume approval/);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
