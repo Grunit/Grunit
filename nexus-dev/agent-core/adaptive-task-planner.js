@@ -28,7 +28,7 @@ export function planTasks({tasks=[],completed=[],maxTasks=MAX_OUTPUT}={}){
 export function replanWithDetours({tasks=[],completed=[],detours=[],maxDetours=3,maxTasks=MAX_OUTPUT}={}){
  if(!Array.isArray(detours)||detours.length>10)throw new RangeError("Detour catalog limit exceeded");
  const limit=Math.floor(clamp(maxDetours,0,3)),existing=new Set(tasks.map(x=>String(x?.id||""))),accepted=[];
- for(const d of detours.slice(0,limit){
+ for(const d of detours.slice(0,limit)){
   if(!d||typeof d!=="object")continue;
   const id=String(d.id||"");
   if(!ID.test(id)||existing.has(id)||accepted.some(x=>x.id===id))continue;
