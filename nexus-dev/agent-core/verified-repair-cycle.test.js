@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {runVerifiedRepairCycle} from "./verified-repair-cycle.js";
-const callbacks={diagnose:async()=>({passed:false,status:"failed"}),propose:async()=>({summary:"fix",operations:[{type:"update",path:"src/a.js",content:"fixed"}]}),apply:async()=>({status:"applied"}),verify:async()=>({passed:true,status:"passed"}),rollback:async()=>({status:"rolled_back"}),approve:async()=>true};
+const callbacks={diagnose:async()=>({passed:false,status:"failed"}),propose:async()=>({summary:"fix",operations:[{type:"update",path:"src/a.js",expectedContent:"old",content:"fixed"}]}),apply:async()=>({status:"applied"}),verify:async()=>({passed:true,status:"passed"}),rollback:async()=>({status:"rolled_back"}),approve:async()=>true};
 test("returns verified when initial diagnosis already passes",async()=>{const r=await runVerifiedRepairCycle({...callbacks,diagnose:async()=>({passed:true})});assert.equal(r.status,"verified");assert.equal(r.attempts,0);});
 test("applies approved repair and verifies success",async()=>{let applied=false;const r=await runVerifiedRepairCycle({...callbacks,apply:async()=>{applied=true;return {status:"applied"}}});assert.equal(applied,true);assert.equal(r.status,"verified");assert.equal(r.attempts,1);});
 test("verification failure rolls back before stopping",async()=>{let rolled=false;const r=await runVerifiedRepairCycle({...callbacks,verify:async()=>({passed:false,status:"failed"}),rollback:async()=>{rolled=true;return {status:"rolled_back"}}});assert.equal(rolled,true);assert.equal(r.status,"failed");});
