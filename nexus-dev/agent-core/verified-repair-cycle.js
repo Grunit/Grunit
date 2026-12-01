@@ -43,11 +43,11 @@ export async function runVerifiedRepairCycle({diagnose,propose,apply,verify,roll
   if(applied?.status==="failed"||applied?.status==="blocked"||applied?.status==="denied")return {status:"blocked",attempts:attempt+1,diagnostic,history,error:"Repair apply did not succeed",applyResult:applied,networkAllowed:false};
   const verification=safeVerification(await verify({attempt,networkAllowed:false}));
   history.push({attempt,diagnostic:bounded(JSON.stringify(diagnostic)),summary:request.summary,verification});
-  if(verification.passed)return {status:"verified",attempts:attempt+1,diagnostic,verification,history,networkAllowed:false};
+  const learningSignature=rootCauseReport?.primary?.code||rootCauseReport?.primary?.summary||rootCauseReport?.primary?.message||diagnostic?.error||diagnostic?.status||"repair verification";\n  const learningStrategy=strategyHints?.strategies?.[0]?.id||"unknown";\n  if(verification.passed){if(repairLearningEngine&&typeof repairLearningEngine.observe==="function"){try{await repairLearningEngine.observe({signature:bounded(learningSignature),projectId:diagnostic?.projectId||"",strategy:learningStrategy,outcome:"success",verified:true,evidence:bounded("Verified repair; status="+verification.status+"; exitCode="+verification.exitCode)});}catch{}}return {status:"verified",attempts:attempt+1,diagnostic,verification,history,networkAllowed:false};}
   let rollbackResult;
   try{rollbackResult=await rollback({operations:proposal.operations,applyResult:applied,verification,attempt,approved:true,networkAllowed:false});}
   catch(error){return {status:"blocked",attempts:attempt+1,diagnostic,verification,history,error:"Rollback callback failed: "+bounded(error?.message||error),networkAllowed:false};}
-  if(rollbackResult?.status!=="rolled_back")return {status:"blocked",attempts:attempt+1,diagnostic,verification,history,rollbackResult,error:"Rollback not confirmed; manual review required",networkAllowed:false};
+  if(rollbackResult?.status!=="rolled_back")return {status:"blocked",attempts:attempt+1,diagnostic,verification,history,rollbackResult,error:"Rollback not confirmed; manual review required",networkAllowed:false};\n  if(repairLearningEngine&&typeof repairLearningEngine.observe==="function"){try{await repairLearningEngine.observe({signature:bounded(learningSignature),projectId:diagnostic?.projectId||"",strategy:learningStrategy,outcome:"failure",verified:false,evidence:bounded("Verification failed; rollback confirmed; status="+verification.status+"; exitCode="+verification.exitCode)});}catch{}}
  }
  return {status:"failed",attempts:limit,history,networkAllowed:false};
 }
