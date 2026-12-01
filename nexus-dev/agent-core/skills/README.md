@@ -26,6 +26,7 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `agent-session.js`: bounded session state machine, event history, action/retry counters; no execution.
 - `agent-workflow.js`: injected plan/approval/execute/review coordinator with at most 3 review cycles; no actual tool execution.
 - `session-store.js`: bounded snapshot persistence and JSON portability through an injected offline storage adapter.
+- `project-map.js`: offline inventory analysis of host-provided project listings; no disk scanning.
 - [Agent session lifecycle](../AGENT_SESSION.md)
 - [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
@@ -37,3 +38,5 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [Workflow coordinator](../AGENT_WORKFLOW.md)
 
 - [Session snapshot store](../SESSION_STORE.md)
+
+- [Project map analyzer](../PROJECT_MAP.md)
