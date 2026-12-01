@@ -5,7 +5,7 @@ import {runWithRepair} from "./autonomous-repair.js";
 import {createSafeStepExecutor} from "./safe-step-executor.js";
 import {createLocalCodeProposer} from "./local-code-proposer.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
-export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,projectId=""}={}){
+export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,errorIndex,projectId=""}={}){
  if(!runtime||typeof runtime.generate!=="function")throw new TypeError("local runtime required");
  if(typeof approval!=="function")throw new TypeError("approval callback required");
  const host=createNodeAgentHost(workspaceRoot,{approval,commandLimits});
@@ -28,7 +28,15 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   const enrichedContext={...(context&&typeof context==="object"?context:{}),verifiedSolutions};
   const planResult=await plan(task,enrichedContext);
   const execution=await executeScheduledPlan(planResult,step=>executeStepChecked({task,context:enrichedContext,plan:planResult,step}));
-  return {task,plan:planResult,execution,completed:execution.status==="completed",verifiedSolutions,networkAllowed:false};
+  let diagnostics=null;
+  if(execution.status==="failed"&&errorIndex&&typeof errorIndex.record==="function"){
+   diagnostics=[];
+   for(const failure of execution.errors||[]){
+    try{diagnostics.push(await errorIndex.record(failure.error,{projectId,task}));}
+    catch(error){diagnostics.push({status:"not_recorded",reason:String(error?.message||error).slice(0,200)});}
+   }
+  }
+  return {task,plan:planResult,execution,completed:execution.status==="completed",verifiedSolutions,diagnostics,networkAllowed:false};
  }
  async function runAndVerify(task,profile,context={},lesson){
   const work=await run(task,context);
