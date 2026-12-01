@@ -40,7 +40,7 @@ export function createVerifiedSolutionLibrary(storage,{key=KEY}={}){
  }
  async function record(input={}){
   if(input.verification?.passed!==true)throw new Error("A passed host verification result is required");
-  const evidence=[...(Array.isArray(input.evidence)?input.evidence:[]),input.verification.profile?("profile:"+input.verification.profile):"",...(input.verification.evidence||[])].filter(Boolean);
+  const evidence=[...(Array.isArray(input.evidence)?input.evidence:[]),...(Array.isArray(input.verification.evidence)?input.verification.evidence:[])].filter(Boolean);
   const item=normalize({...input,verified:true,evidence,verificationProfile:input.verification.profile||input.verificationProfile});
   if(!item)throw new Error("Verified solution requires a summary, reusable pattern and evidence");
   const items=await read();
