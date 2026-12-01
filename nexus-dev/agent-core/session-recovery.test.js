@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {createSessionStore} from "./session-store.js";import {listRecoveryCandidates,prepareResume} from "./session-recovery.js";
+function mem(){const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v)};}
+test("lists unfinished sessions and requires approval",()=>{const store=createSessionStore(mem());store.save({id:"unfinished",task:"compile",state:"working",actions:1,retries:0,history:[{event:"started"}]});store.save({id:"finished",task:"done",state:"done",actions:1,retries:0,history:[]});const candidates=listRecoveryCandidates(store);assert.equal(candidates.length,1);assert.equal(prepareResume(candidates[0]).status,"approval_required");assert.equal(prepareResume(candidates[0],{approved:true}).status,"ready");});
+test("does not allow resume candidate without snapshot",()=>{assert.throws(()=>prepareResume({id:"x"}),/candidate required/);});
