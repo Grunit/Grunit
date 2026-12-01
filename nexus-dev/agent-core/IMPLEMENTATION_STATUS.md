@@ -185,3 +185,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Autonomous repair orchestration (2026-12-01)
 - Added `autonomous-repair.js`: validated scheduled plan execution with bounded re-planning after failures, capped at 2 repair rounds (default 1), and blocked status when repair planning returns no plan.
 - Added tests and `AUTONOMOUS_REPAIR.md`. Tests authored but not executed.
+
+## Project decision memory (2026-12-01)
+- Added `project-memory.js` for bounded, project-scoped architectural decision records via injected local storage, with list/search/removal and a 100-entry cap.
+- Added tests and `PROJECT_MEMORY.md`. Tests authored but not executed; storage adapter durability/encryption remain host responsibilities.
