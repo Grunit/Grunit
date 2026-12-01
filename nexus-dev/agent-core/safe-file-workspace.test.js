@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {normalizePath,prepareFileChange,applyFileChange}=require('./safe-file-workspace');
+(async()=>{
+ assert.equal(normalizePath('src\\main.js'),'src/main.js');
+ for(const bad of ['../secret','/etc/passwd','C:\\Windows\\x','a/../../b']) assert.throws(()=>normalizePath(bad));
+ const store=new Map([['src/app.js','old']]);
+ const adapter={exists:async p=>store.has(p),read:async p=>store.get(p),write:async(p,c)=>store.set(p,c),delete:async p=>store.delete(p),isSafePath:async p=>!p.includes('link')};
+ const update=await prepareFileChange({action:'update',filePath:'src/app.js',content:'new',adapter});
+ assert.equal(update.preview.before,'old'); assert.equal(update.preview.after,'new');
+ assert.equal((await applyFileChange(update,{adapter})).status,'awaiting_approval');
+ assert.equal(store.get('src/app.js'),'old');
+ assert.equal((await applyFileChange(update,{approved:true,adapter})).status,'applied');
+ assert.equal(store.get('src/app.js'),'new');
+ const create=await prepareFileChange({action:'create',filePath:'src/new.js',content:'hello',adapter});
+ await assert.rejects(()=>applyFileChange(create,{approved:true,adapter:{...adapter,isSafePath:async()=>false}}),/safety/);
+ const del=await prepareFileChange({action:'delete',filePath:'src/app.js',adapter});
+ await applyFileChange(del,{approved:true,adapter}); assert.equal(store.has('src/app.js'),false);
+ console.log('safe file workspace tests passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
