@@ -41,8 +41,7 @@ test("concurrent content conflict is never overwritten",async()=>{
  assert.equal(out.results[0].status,"conflict");assert.equal(files.a,"user-edit");assert.equal(j.get(e.id).status,"rollback_failed");
 });
 test("unsafe journal paths are never accessed",async()=>{
- let reads=0;const a={read:async()=>{reads++;return null;}},j=makeJournal();
- j.append({path:"../outside",operation:"create",original:null,proposed:"x"});
+ let reads=0;const a={read:async()=>{reads++;return null;}},j={pending:()=>[{id:"bad",path:"../outside",operation:"create",original:null,proposed:"x",status:"prepared"}],markRolledBack(){throw new Error("must_not_mark");},markRollbackFailed(){throw new Error("must_not_mark");}};
  const out=await recoverPendingOperations(a,j,{approved:true});
  assert.equal(out.results[0].status,"unsafe_path");assert.equal(reads,0);
 });
