@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {analyzeCodeFiles} from './code-intelligence.js';
+test('maps relative JS imports and entrypoints',()=>{const r=analyzeCodeFiles([{path:'src/main.js',content:"import {x} from './util'; const y=require('./lib');"},{path:'src/util.js',content:'export const x=1;'},{path:'src/lib/index.js',content:'module.exports=1;'}]);assert.equal(r.edges.length,2);assert.deepEqual(r.entrypoints,['src/main.js']);assert.equal(r.missingLocalImports.length,0);});
+test('reports unresolved local imports but ignores external packages',()=>{const r=analyzeCodeFiles([{path:'src/app.ts',content:"import React from 'react'; import x from './missing';"}]);assert.equal(r.missingLocalImports.length,1);assert.equal(r.missingLocalImports[0].spec,'./missing');assert.equal(r.imports.length,1);});
+test('rejects duplicate paths and oversized file lists',()=>{assert.throws(()=>analyzeCodeFiles([{path:'a.js',content:''},{path:'a.js',content:''}]),/Duplicate/);assert.throws(()=>analyzeCodeFiles(Array(501).fill({path:'x',content:''})),/limit/);});
