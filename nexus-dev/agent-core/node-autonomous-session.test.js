@@ -13,7 +13,8 @@ function makeSession({approval=async()=>true,repairPlanner}={}){
 }
 test("session requires an offline runtime and supplies a safe default executor",()=>{
  assert.throws(()=>createNodeAutonomousSession(".",{}),/local runtime/);
- const session=createNodeAutonomousSession(".",{runtime:{generate:async()=>"",networkEnabled:false},approval:async()=>true});\n assert.equal(typeof session.executeStep,"function");
+ const session=createNodeAutonomousSession(".",{runtime:{generate:async()=>"",networkEnabled:false},approval:async()=>true});
+ assert.equal(typeof session.executeStep,"function");
 });
 test("session exposes planning, execution, verification and repair",()=>{
  const session=makeSession();
