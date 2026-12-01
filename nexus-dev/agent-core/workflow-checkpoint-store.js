@@ -8,7 +8,7 @@ const TRANSITIONS={inspected:["planned","failed"],planned:["creating","denied","
 function allowedTransition(previous,next){return previous===next||!previous||TRANSITIONS[previous]?.includes(next)===true;}
 function valid(row){
  if(!row||typeof row!=="object"||!ID.test(row.id||"")||typeof row.task!=="string"||row.task.length>8000||
-  typeof row.profile!=="string"||row.profile.length>80||!["inspected","planned","creating","created","completed","denied","blocked","failed"].includes(row.phase))return false;
+  typeof row.profile!=="string"||row.profile.length===0||row.profile.length>80||typeof row.updatedAt!=="number"||!Number.isFinite(row.updatedAt)||row.updatedAt<0||!["inspected","planned","creating","created","completed","denied","blocked","failed"].includes(row.phase))return false;
  try{return JSON.stringify(row).length<=MAX_BYTES;}catch{return false;}
 }
 export function createWorkflowCheckpointStore(storage){
