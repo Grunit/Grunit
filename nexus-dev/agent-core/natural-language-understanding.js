@@ -55,7 +55,7 @@ const INTENTS = Object.freeze([
   ["explain", /(?<![\p{L}\p{N}])(объясн\w*|расскаж\w*|покаж\w*|что такое|как работа\w*)(?![\p{L}\p{N}])/u]
 ]);
 
-export function analyzeNaturalLanguage(input, { context = null } = {}) {
+export function analyzeNaturalLanguage(input, { context = null, feedbackMemory = null, projectId = "" } = {}) {
   const { original, normalized } = normalizeRussianText(input);
   const intents = INTENTS.filter(([, pattern]) => pattern.test(normalized)).map(([id]) => id);
   const platform = /(?<![\p{L}\p{N}])(android|андроид\w*|apk|kotlin)(?![\p{L}\p{N}])/u.test(normalized) ? "android"
@@ -77,11 +77,11 @@ export function analyzeNaturalLanguage(input, { context = null } = {}) {
   for (const [id, pattern] of featureRules) if (pattern.test(normalized)) features.push(id);
   const confidence = intents.length >= 2 || (intents.length === 1 && normalized.split(" ").length >= 4)
     ? "high" : intents.length === 1 ? "medium" : "low";
-  const clarification = confidence === "low" && !context;
+  const clarification = confidence === "low" && !context;\n  let learnedExamples = [];\n  if (feedbackMemory && typeof feedbackMemory.search === "function") {\n    try { learnedExamples = feedbackMemory.search(normalized, { projectId, limit: 3 }); } catch { learnedExamples = []; }\n  }
   return Object.freeze({
     original, normalized, intents: Object.freeze(intents),
     primaryIntent: intents[0] || "unknown", platform, offline, asksForAutonomy,
-    features: Object.freeze(features), confidence, needsClarification: clarification,
+    features: Object.freeze(features), learnedExamples: Object.freeze(learnedExamples), confidence, needsClarification: clarification,
     requiresApproval: true, networkAllowed: false
   });
 }
