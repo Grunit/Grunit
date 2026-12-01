@@ -1,6 +1,6 @@
 import {spawn} from "node:child_process";
 import path from "node:path";
-const ALLOWED=new Set(["node","npm","npx","python","python3","pytest","git","gradle"]);
+const ALLOWED=new Set(["node","npm","npx","python","python3","pytest","git","gradle","./gradlew"]);
 const DENIED=/\b(rm\s+-rf|sudo|shutdown|reboot|mkfs|dd\s+if=|curl\s+.*\|\s*(sh|bash)|wget\s+.*\|\s*(sh|bash))\b/i;
 export function createNodeCommandHost(workspaceRoot,{timeoutMs=120000,outputBytes=20000}={}){
  if(!workspaceRoot)throw new TypeError("workspace root required");
