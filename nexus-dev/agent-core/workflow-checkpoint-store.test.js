@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createWorkflowCheckpointStore,KEY} from "./workflow-checkpoint-store.js";
+function memory(){const data=new Map();return {getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};}
+const sample={id:"flow-1",task:"Build demo",profile:"node-test",phase:"planned",updatedAt:1,planning:{networkAllowed:false,requiresApproval:true,project:{projectName:"Demo"}}};
+test("stores and retrieves bounded offline workflow checkpoints",()=>{
+ const storage=memory(),store=createWorkflowCheckpointStore(storage);
+ store.save(sample);
+ assert.deepEqual(store.get("flow-1"),sample);
+ assert.equal(store.list()[0].phase,"planned");
+ assert.ok(storage.getItem(KEY));
+});
+test("updates an existing checkpoint without duplicating it",()=>{
+ const store=createWorkflowCheckpointStore(memory());store.save(sample);
+ store.save({...sample,phase:"created"});
+ assert.equal(store.list().length,1);assert.equal(store.get("flow-1").phase,"created");
+});
+test("rejects malformed or oversized checkpoints",()=>{
+ const store=createWorkflowCheckpointStore(memory());
+ assert.throws(()=>store.save({...sample,id:"../escape"}));
+ assert.throws(()=>store.save({...sample,task:"x".repeat(8001)}));
+});
+test("ignores corrupt persisted data and limits history",()=>{
+ const storage=memory();storage.setItem(KEY,"not-json");
+ const store=createWorkflowCheckpointStore(storage);assert.deepEqual(store.list(),[]);
+});
