@@ -315,7 +315,7 @@ public final class MainActivity extends Activity {
                             .onUnmappableCharacter(CodingErrorAction.REPORT)
                             .decode(ByteBuffer.wrap(bytes)).toString();
                 } catch (CharacterCodingException invalidText) { skipped[0]++; continue; }
-                if (content.indexOf('\u0000') >= 0) { skipped[0]++; continue; }
+                if (content.indexOf(0) >= 0) { skipped[0]++; continue; }
                 String relativePath = parentPath.isEmpty() ? name : parentPath + "/" + name;
                 JSONObject item = new JSONObject();
                 item.put("path", relativePath);
