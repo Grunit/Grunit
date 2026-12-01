@@ -51,3 +51,13 @@ test("recognizes everyday phrases for repair and design", () => {
   assert.ok(analyzeNaturalLanguage("Сделай интерфейс попроще").intents.includes("improve_design"));
   assert.ok(analyzeNaturalLanguage("Можешь добавить возможность фотографировать").intents.includes("add_feature"));
 });
+
+
+test("uses confirmed local corrections only as advisory examples", () => {
+  const feedbackMemory = { search: (query, options) => [{ request: "сделай приложение", correction: "создай Android проект", score: 0.8 }] };
+  const result = analyzeNaturalLanguage("Хочу приложение для андроида", { feedbackMemory, projectId: "demo" });
+  assert.equal(result.primaryIntent, "create_project");
+  assert.equal(result.learnedExamples.length, 1);
+  assert.equal(result.requiresApproval, true);
+  assert.equal(result.networkAllowed, false);
+});
