@@ -1,5 +1,10 @@
 import test from "node:test";import assert from "node:assert/strict";
-import { applyFileOperations } from "./patch-apply.js";
+import { applyFileOperations as applyFileOperationsCore } from "./patch-apply.js";
+import { createRecoveryJournal } from "./recovery-journal.js";
+function testJournal(){const storage={data:null,getItem(){return this.data;},setItem(key,value){this.data=value;}};return createRecoveryJournal(storage);}
+function applyFileOperations(adapter,operations,approved=false,opts={}) {
+ return applyFileOperationsCore(adapter,operations,approved,{journal:opts.journal||testJournal(),...opts});
+}
 test("approval required and creates a new file",async()=>{
  const files={};const a={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c,remove:async p=>delete files[p]};
  await assert.rejects(applyFileOperations(a,[{type:"create",path:"new.js",content:"x"}]),/approval_required/);
@@ -69,4 +74,16 @@ test("journals attempted operation and marks it rolled back after write failure"
  const adapter={read:async p=>files[p]??null,write:async(p,c)=>{if(c==="new")throw new Error("write failure");files[p]=c;},remove:async p=>delete files[p]};
  await assert.rejects(applyFileOperations(adapter,[{type:"update",path:"a.txt",expectedContent:"old",content:"new"}],true,{journal}),/patch_failed_rolled_back/);
  assert.equal(journal.list()[0].status,"rolled_back");assert.equal(files["a.txt"],"old");
+});
+
+test("fails closed when no durable recovery journal is supplied",async()=>{
+ const files={};const adapter={read:async p=>files[p]??null,write:async(p,c)=>files[p]=c,remove:async p=>delete files[p]};
+ await assert.rejects(applyFileOperationsCore(adapter,[{type:"create",path:"new.txt",content:"x"}],true),/durable_recovery_journal_required/);
+ assert.equal(files["new.txt"],undefined);
+});
+test("does not mutate when journal cannot persist pre-change snapshot",async()=>{
+ const files={};let writes=0;const adapter={read:async p=>files[p]??null,write:async(p,c)=>{writes++;files[p]=c;},remove:async p=>delete files[p]};
+ const journal={append(){throw new Error("journal_storage_full");},markApplied(){},markRolledBack(){},markRollbackFailed(){}};
+ await assert.rejects(applyFileOperationsCore(adapter,[{type:"create",path:"new.txt",content:"x"}],true,{journal}),/journal_storage_full/);
+ assert.equal(writes,0);assert.equal(files["new.txt"],undefined);
 });
