@@ -43,3 +43,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Bounded workflow prototype
 - Added `agent-workflow.js`: coordinates host-provided plan/approval/execute/review handlers, caps review cycles at 3, stops on denied approval, and accepts completion only from explicit review.
 - Added `agent-workflow.test.js` and `AGENT_WORKFLOW.md`. Tests are authored but not run here. This module has no model, filesystem, shell, or network access.
+
+
+## Session persistence prototype
+- Added `session-store.js`: bounded snapshots via injected offline storage, list/get/remove, import/export with validation; max 20 snapshots and 60 KB serialized cap.
+- Added `session-store.test.js` and `SESSION_STORE.md`. Tests are authored but not run here.
