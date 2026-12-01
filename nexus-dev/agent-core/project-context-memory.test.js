@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {buildProjectContextWithMemory} from "./project-context-memory.js";
+test("adds project scoped memory to context",()=>{const memory={search:(p,q)=>p==="prism"?[{decision:"web version",rationale:"iOS",tags:["ios"],createdAt:"date"}]:[]};const ctx=buildProjectContextWithMemory({memory,projectId:"prism"});assert.equal(ctx.projectMemory.length,1);assert.equal(ctx.projectMemory[0].decision,"web version");});
+test("without memory adapter remains usable",()=>{const ctx=buildProjectContextWithMemory({});assert.deepEqual(ctx.projectMemory,[]);});
