@@ -25,3 +25,28 @@ test("repair approval includes ranked root cause evidence",async()=>{let request
 test("verified repairs feed safe outcome into learning memory",async()=>{const observed=[];const memory={observe:async x=>observed.push(x)};const r=await runVerifiedRepairCycle({...callbacks,diagnose:async()=>({passed:false,projectId:"demo",findings:[{code:"IMPORT_MISSING",message:"missing import"}]}),repairLearningEngine:memory});assert.equal(r.status,"verified");assert.equal(observed.length,1);assert.equal(observed[0].outcome,"success");assert.equal(observed[0].verified,true);assert.equal(observed[0].projectId,"demo");assert.ok(observed[0].strategy);});
 
 test("failed repair is learned only after confirmed rollback",async()=>{const observed=[];const memory={observe:async x=>observed.push(x)};const r=await runVerifiedRepairCycle({...callbacks,diagnose:async()=>({passed:false,projectId:"demo",error:"build error"}),verify:async()=>({passed:false,status:"failed"}),rollback:async()=>({status:"rolled_back"}),repairLearningEngine:memory});assert.equal(r.status,"failed");assert.equal(observed.length,1);assert.equal(observed[0].outcome,"failure");assert.equal(observed[0].verified,false);});
+
+test("unknown apply result is rolled back and never treated as success",async()=>{
+ let verified=false,rolled=false;
+ const r=await runVerifiedRepairCycle({...callbacks,apply:async()=>({status:"unknown"}),verify:async()=>{verified=true;return {passed:true}},rollback:async()=>{rolled=true;return {status:"rolled_back"}}});
+ assert.equal(rolled,true);assert.equal(verified,false);assert.equal(r.status,"failed");
+});
+test("apply exception triggers rollback because host may have partially written",async()=>{
+ let rolled=false;
+ const r=await runVerifiedRepairCycle({...callbacks,apply:async()=>{throw new Error("host disconnected after write")},rollback:async request=>{rolled=true;assert.match(request.failure,/host disconnected/);return {status:"rolled_back"}}});
+ assert.equal(rolled,true);assert.equal(r.status,"failed");
+});
+test("verification exception triggers rollback and records no verified success",async()=>{
+ let rolled=false;const observed=[];
+ const r=await runVerifiedRepairCycle({...callbacks,verify:async()=>{throw new Error("test runner crashed")},rollback:async()=>{rolled=true;return {status:"rolled_back"}},repairLearningEngine:{observe:async x=>observed.push(x)}});
+ assert.equal(rolled,true);assert.equal(r.status,"failed");assert.equal(r.history[0].rollback,"confirmed");assert.equal(observed.length,1);assert.equal(observed[0].verified,false);
+});
+test("uncertain rollback after apply exception blocks for manual review",async()=>{
+ const r=await runVerifiedRepairCycle({...callbacks,apply:async()=>{throw new Error("partial write")},rollback:async()=>({status:"unknown"})});
+ assert.equal(r.status,"blocked");assert.match(r.error,/manual review/);
+});
+test("apply status must be exactly applied before verification",async()=>{
+ let verifyCalls=0;
+ const r=await runVerifiedRepairCycle({...callbacks,apply:async()=>({status:"completed"}),verify:async()=>{verifyCalls++;return {passed:true}},rollback:async()=>({status:"rolled_back"})});
+ assert.equal(verifyCalls,0);assert.equal(r.status,"failed");
+});
