@@ -39,8 +39,10 @@ jobs:
           gradle-version: '8.10.2'
       - name: Install Android NDK and CMake
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Build NEXUS DEV APK
         working-directory: nexus-dev/android
         run: gradle --no-daemon assembleDebug

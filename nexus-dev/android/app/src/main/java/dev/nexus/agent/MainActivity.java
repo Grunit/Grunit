@@ -19,6 +19,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.InputStream;
+import java.io.DataInputStream;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
@@ -149,8 +150,13 @@ public final class MainActivity extends Activity {
             return;
         }
         try {
-            int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            getContentResolver().takePersistableUriPermission(uri, flags & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            int flags = data.getFlags();
+            if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0
+                    || (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0) {
+                publishModelStatus(modelStatus("error", "Провайдер не выдал постоянное разрешение на чтение модели"));
+                return;
+            }
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             String name = queryDisplayName(uri);
             if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".gguf")) {
                 publishModelStatus(modelStatus("error", "Выбери файл с расширением .gguf"));
@@ -162,10 +168,18 @@ public final class MainActivity extends Activity {
                 return;
             }
             byte[] header = new byte[8];
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null || input.read(header) != header.length) {
-                    publishModelStatus(modelStatus("error", "Не удалось прочитать полный заголовок GGUF"));
+            try (InputStream raw = getContentResolver().openInputStream(uri)) {
+                if (raw == null) {
+                    publishModelStatus(modelStatus("error", "Не удалось открыть файл GGUF"));
                     return;
+                }
+                try (DataInputStream input = new DataInputStream(raw)) {
+                    try {
+                        input.readFully(header);
+                    } catch (java.io.EOFException truncated) {
+                        publishModelStatus(modelStatus("error", "Заголовок GGUF неполный"));
+                        return;
+                    }
                 }
             }
             if (header[0] != 'G' || header[1] != 'G' || header[2] != 'U' || header[3] != 'F') {
