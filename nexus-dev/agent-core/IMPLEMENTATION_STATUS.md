@@ -351,3 +351,12 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added multilingual analyzer tests and end-to-end approval tests.
 - This analyzer is a conservative keyword-based first pass, not model training or semantic LLM understanding. Ambiguous requests default to offline web starter and are marked low confidence.
 - CI verification for this milestone is pending.
+
+
+## Model-driven local project planning (2026-12-01)
+- Added `local-project-planner.js`: asks the explicitly offline local runtime to interpret a software brief and produce a bounded project configuration plus a dependency-aware 3-8 step plan.
+- Validates platform allowlist (Kotlin Android or offline web), project/screen identifiers, names, component flags, summary, step schema, dependency references, and cycles before using model output.
+- Added `planProject()` to the autonomous session. `createProjectFromTask()` now uses the local model planner and passes only validated configuration to the unified project factory.
+- File creation still goes through proposal validation, static change-quality gate, one explicit approval, and workspace apply. No model output can directly issue shell commands or bypass approval.
+- Added planner unit tests and end-to-end session tests. CI result pending.
+- This is local-model inference/planning, not fine-tuning or model training. Actual quality depends on the configured model; no model is bundled or downloaded by this code.
