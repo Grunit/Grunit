@@ -4,6 +4,8 @@
  */
 const KEY="nexus.project.workflows.v1",MAX_ITEMS=20,MAX_BYTES=120000;
 const ID=/^[a-z0-9._-]{1,80}$/i;
+const TRANSITIONS={inspected:["planned","failed"],planned:["creating","denied","blocked","failed"],creating:["created","denied","blocked"],created:["completed","failed"],completed:[],denied:[],blocked:[],failed:[]};
+function allowedTransition(previous,next){return previous===next||!previous||TRANSITIONS[previous]?.includes(next)===true;}
 function valid(row){
  if(!row||typeof row!=="object"||!ID.test(row.id||"")||typeof row.task!=="string"||row.task.length>8000||
   typeof row.profile!=="string"||row.profile.length>80||!["inspected","planned","creating","created","completed","denied","blocked","failed"].includes(row.phase))return false;
@@ -18,6 +20,8 @@ export function createWorkflowCheckpointStore(storage){
  return Object.freeze({
   save(snapshot){
    if(!valid(snapshot))throw new TypeError("Invalid workflow checkpoint");
+   const previous=read().find(x=>x.id===snapshot.id);
+   if(previous&&!allowedTransition(previous.phase,snapshot.phase))throw new Error("Invalid workflow checkpoint transition: "+previous.phase+" -> "+snapshot.phase);
    const rows=read().filter(x=>x.id!==snapshot.id);rows.push(snapshot);
    const trimmed=rows.slice(-MAX_ITEMS),raw=JSON.stringify(trimmed);
    if(raw.length>MAX_BYTES)throw new Error("Workflow checkpoint storage limit reached");

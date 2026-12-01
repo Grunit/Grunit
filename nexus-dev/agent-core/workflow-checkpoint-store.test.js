@@ -12,7 +12,7 @@ test("stores and retrieves bounded offline workflow checkpoints",()=>{
 });
 test("updates an existing checkpoint without duplicating it",()=>{
  const store=createWorkflowCheckpointStore(memory());store.save(sample);
- store.save({...sample,phase:"created"});
+ store.save({...sample,phase:"creating"});store.save({...sample,phase:"created"});
  assert.equal(store.list().length,1);assert.equal(store.get("flow-1").phase,"created");
 });
 test("rejects malformed or oversized checkpoints",()=>{
@@ -24,3 +24,7 @@ test("ignores corrupt persisted data and limits history",()=>{
  const storage=memory();storage.setItem(KEY,"not-json");
  const store=createWorkflowCheckpointStore(storage);assert.deepEqual(store.list(),[]);
 });
+
+test("rejects invalid phase jumps and preserves last checkpoint",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);assert.throws(()=>store.save({...sample,phase:"completed"}),/Invalid workflow checkpoint transition/);assert.equal(store.get("flow-1").phase,"planned");});
+test("rejects terminal checkpoint mutation to another phase",()=>{const store=createWorkflowCheckpointStore(memory());store.save({...sample,phase:"completed"});assert.throws(()=>store.save({...sample,phase:"planned"}),/Invalid workflow checkpoint transition/);});
+test("allows same phase metadata refresh",()=>{const store=createWorkflowCheckpointStore(memory());store.save(sample);store.save({...sample,updatedAt:2});assert.equal(store.get("flow-1").updatedAt,2);});
