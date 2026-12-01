@@ -9,13 +9,13 @@ export function analyzeProjectRequest(task,{projectName}={}){
  const text=String(task||"").trim();
  if(!text||text.length>MAX_TASK_LENGTH)throw new RangeError("Project request must contain 1 to "+MAX_TASK_LENGTH+" characters");
  const lower=text.toLowerCase();
- const android=has(lower,/\b(android|apk|kotlin|мобильн|андроид|апк)\b/);
- const web=has(lower,/\b(web|website|website|сайт|веб|браузер|ios|айфон)\b/);
+ const android=has(lower,/(?:\\b(?:android|apk|kotlin)\\b|мобильн|андроид|апк)/);
+ const web=has(lower,/(?:\\b(?:web|website|ios)\\b|сайт|веб|браузер|айфон)/);
  const templateId=android?"android-kotlin-basic":"web-vanilla";
- const wantsDatabase=has(lower,/\b(database|sqlite|sql|storage|хранени|база данных|бд)\b/);
- const wantsApi=has(lower,/\b(api|backend|server|сервер|бэкенд|интеграц|сервис)\b/);
+ const wantsDatabase=has(lower,/(?:\\b(?:database|sqlite|sql|storage)\\b|хранени|база данных|бд)/);
+ const wantsApi=has(lower,/(?:\\b(?:api|backend|server)\\b|сервер|бэкенд|интеграц|сервис)/);
  const name=projectName?safeProjectName(projectName):"New Project";
- const screenTitle=has(lower,/\b(shop|store|покуп|магазин)\b/)?"Shopping":has(lower,/\b(task|todo|задач|планиров)\b/)?"Workspace":"Home";
+  const screenTitle=has(lower,/(?:\\b(?:shop|store)\\b|покуп|магазин)/)?"Shopping":has(lower,/(?:\\b(?:task|todo)\\b|задач|планиров)/)?"Workspace":"Home";
  const screenId=screenTitle.toLowerCase();
  const reasons=[
   android?"Android terms detected; selected Kotlin Android starter.":"No Android-specific terms; selected offline web starter.",
