@@ -33,7 +33,8 @@ export function createRecoveryJournal(storage){
   const original=input.original??null, proposed=input.proposed??null;
   if((original!==null&&typeof original!=="string")||(proposed!==null&&typeof proposed!=="string"))throw new TypeError("Recovery snapshots must be text or null");
   if((original&&original.length>MAX_TEXT)||(proposed&&proposed.length>MAX_TEXT))throw new RangeError("Recovery snapshot too large");
-  const rows=read(),seq=(rows.at(-1)?.seq||0)+1;\n  const id=String(input.id||"recovery-"+seq);if(rows.some(e=>e.id===id))throw new Error("Recovery id already exists");
+  const rows=read(),seq=(rows.at(-1)?.seq||0)+1;
+  const id=String(input.id||"recovery-"+seq);if(rows.some(e=>e.id===id))throw new Error("Recovery id already exists");
   const entry={seq,id,taskId:String(input.taskId||"").slice(0,120),path:input.path,operation:input.operation,original,proposed,status:"prepared",createdAt:input.createdAt??null};
   if(!validEntry(entry))throw new TypeError("Invalid recovery entry");
   persist([...rows,entry]);return entry;
