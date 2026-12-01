@@ -1,13 +1,19 @@
 # NEXUS execution controller status
 
-Added an injected-handler execution controller. It is intentionally not a filesystem or terminal implementation.
+## Added
+- Bounded injected-handler controller (24 step maximum).
+- Approval gates for writes/deletes/installs/network/publish/credentials.
+- Bounded retries and explicit failed/blocked states.
+- Safe workspace adapter wrapper using workspace path policy.
+- Command policy builder with allowlisted executable/argument pairs, timeout/output caps, and network approval check.
+- Agent loop integration blueprint.
 
-- Creates bounded runs (maximum 24 steps).
-- Requires approval flags for write, delete, install, network, publish, and credentials.
-- Executes only host-registered handler functions.
-- Retries failed handler steps up to a bounded maximum of two retries.
-- Stops on missing handlers, failure, or blocked approval.
-- Does not execute shell, perform filesystem operations, or access the network.
-- Test file added but not executed in this environment.
+## Not yet connected
+- Host filesystem adapter and real workspace.
+- Process spawn runner and cancellation.
+- Model runtime/inference and planner parser.
+- Approval UX and diff viewer.
+- Test/build execution from host.
+- Android packaging and device installation.
 
-Next integration requirements: local workspace adapter with real path/symlink containment; command runner with executable allowlist, timeout, output cap, cancellation, and approval UI; model-planner bridge; automated test/build runner.
+Tests exist but are not executed in this environment. These modules are policies/adapters; they do not grant the repository agent real filesystem or terminal access by themselves.
