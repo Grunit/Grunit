@@ -38,3 +38,33 @@ test("runAndVerify uses the approval-gated predefined verifier",async()=>{
  assert.equal(result.verification.status,"denied");
  assert.equal(approved,1);
 });
+
+test("run retrieves verified lessons as bounded untrusted context",async()=>{
+ let plannedContext;
+ const library={search:async(q,opts)=>[{summary:"Known fix",pattern:"Use the supported build task",verified:true,trustBoundary:"Historical data"}]};
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{generate:async request=>{plannedContext=request.prompt;return JSON.stringify(validPlan);},networkEnabled:false},
+  approval:async()=>true,solutionLibrary:library,projectId:"demo",
+  stepExecutor:async()=>({status:"ok"})
+ });
+ const result=await session.run("fix build");
+ assert.equal(result.verifiedSolutions.length,1);
+ assert.match(plannedContext,/Known fix/);
+});
+test("failed or denied verification never stores a lesson",async()=>{
+ let writes=0;
+ const library={search:async()=>[],record:async()=>{writes++;}};
+ const session=createNodeAgentHostlessDeniedSession(library);
+ const result=await session.runAndVerify("implement","node-test",{},{
+  summary:"Reusable fix",pattern:"Safe repair pattern",evidence:["test log"]
+ });
+ assert.equal(result.verification.status,"denied");
+ assert.equal(writes,0);
+});
+function createNodeAgentHostlessDeniedSession(solutionLibrary){
+ return createNodeAutonomousSession(process.cwd(),{
+  runtime:{generate:async()=>JSON.stringify(validPlan),networkEnabled:false},
+  approval:async()=>false,solutionLibrary,
+  stepExecutor:async()=>({status:"ok"})
+ });
+}
