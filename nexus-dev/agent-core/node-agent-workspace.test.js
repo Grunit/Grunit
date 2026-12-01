@@ -1,7 +1,7 @@
 import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs/promises";import os from "node:os";import path from "node:path";import {createNodeAgentWorkspace} from "./node-agent-workspace.js";
-test("composed workspace blocks writes until approved and patch uses preconditions",async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-agent-"));try{const w=createNodeAgentWorkspace(dir);await assert.rejects(w.write("src/a.js","x"),/approval_required/);await w.write("src/a.js","one",{approved:true});const out=await w.applyOperations([{type:"update",path:"src/a.js",expectedContent:"one",content:"two"}],{approved:true});assert.equal(out.status,"applied");assert.equal(await w.host.read("src/a.js"),"two");}finally{await fs.rm(dir,{recursive:true,force:true});}});
-test("denies unapproved delete",async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-agent-"));try{const w=createNodeAgentWorkspace(dir);await w.write("src/x","data",{approved:true});await assert.rejects(w.remove("src/x"),/approval_required/);}finally{await fs.rm(dir,{recursive:true,force:true});}});
-
+test("composed workspace blocks writes until approved and patch uses preconditions",async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-agent-"));try{const w=createNodeAgentWorkspace(dir);await assert.rejects(w.write("src/a.js","x"),/approval_required/);await w.write("src/a.js","one",{approved:true});const out=await w.applyOperations([{type:"update",path:"src/a.js",expectedContent:"one",content:"two"}],{approved:true});assert.equal(out.status,"applied");assert.equal(await w.host.read("src/a.js"),"two");const entries=w.journal.list();assert.equal(entries.length,2);assert.equal(entries[0].operation,"create");assert.equal(entries[1].operation,"update");}finally{await fs.rm(dir,{recursive:true,force:true});}});
+test("denies unapproved delete",async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-agent-"));try{const w=createNodeAgentWorkspace(dir);await w.write("src/x","data",{approved:true});await assert.rejects(w.remove("src/x"),/approval_required/);assert.equal(await w.host.read("src/x"),"data");}finally{await fs.rm(dir,{recursive:true,force:true});}});
+test("direct writes and deletes use the durable recovery journal",async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-direct-journal-"));try{const w=createNodeAgentWorkspace(dir);await w.write("src/a.js","before",{approved:true});await w.write("src/a.js","after",{approved:true});await w.remove("src/a.js",{approved:true});const entries=w.journal.list();assert.equal(entries.length,3);assert.deepEqual(entries.map(x=>x.operation),["create","update","delete"]);assert.deepEqual(entries.map(x=>x.status),["applied","applied","applied"]);assert.equal(entries[0].original,null);assert.equal(entries[1].original,"before");assert.equal(entries[2].original,"after");assert.equal(await w.host.read("src/a.js"),null);}finally{await fs.rm(dir,{recursive:true,force:true});}});
 test("persists recovery journal snapshots in workspace-private metadata",async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-journal-"));
  try{
@@ -10,8 +10,8 @@ test("persists recovery journal snapshots in workspace-private metadata",async()
   await w.applyOperations([{type:"update",path:"src/a.js",expectedContent:"before",content:"after"}],{approved:true});
   const journalFile=path.join(dir,".nexus","recovery-journal.json");
   const saved=JSON.parse(await fs.readFile(journalFile,"utf8"));
-  assert.equal(saved.length,1);assert.equal(saved[0].original,"before");assert.equal(saved[0].status,"applied");
+  assert.equal(saved.length,2);assert.equal(saved[0].original,null);assert.equal(saved[0].status,"applied");assert.equal(saved[1].original,"before");assert.equal(saved[1].status,"applied");
   const reopened=createNodeAgentWorkspace(dir);
-  assert.equal(reopened.journal.list().length,1);
+  assert.equal(reopened.journal.list().length,2);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
