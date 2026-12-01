@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {createNodeAutonomousSession} from "./node-autonomous-session.js";
 const validPlan={summary:"Test plan",steps:[{id:"s1",title:"Create feature"}]};
 function makeSession({approval=async()=>true,repairPlanner}={}){
@@ -138,4 +141,31 @@ test("repairAndVerify does not learn when host verification is denied",async()=>
  assert.equal(result.verification.status,"denied");
  assert.equal(approvals,1);
  assert.equal(writes,0);
+});
+
+test("template creation requires explicit approval",async()=>{
+ let request;
+ const session=createNodeAutonomousSession(process.cwd(),{
+  runtime:{generate:async()=>"",networkEnabled:false},
+  approval:async value=>{request=value;return false;}
+ });
+ const result=await session.createFromTemplate({templateId:"web-vanilla",projectName:"Denied Demo"});
+ assert.equal(result.status,"denied");
+ assert.equal(result.networkAllowed,false);
+ assert.equal(request.kind,"project_template");
+});
+test("approved template creation writes only validated create operations",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-template-"));
+ try{
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"",networkEnabled:false},
+   approval:async()=>true
+  });
+  const result=await session.createFromTemplate({templateId:"web-vanilla",projectName:"Generated Demo"});
+  assert.equal(result.status,"applied");
+  assert.equal(result.networkAllowed,false);
+  const html=await fs.readFile(path.join(root,"index.html"),"utf8");
+  assert.match(html,/Generated Demo/);
+  assert.equal((await fs.readdir(root)).length,4);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
 });
