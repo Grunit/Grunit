@@ -9,4 +9,4 @@ Offline, bounded journal for file operations, backed by host-injected key/value 
 - Maximum 100 entries, 100 KB serialized journal, and 20 KB per text snapshot.
 - Storage is injected; no filesystem or network access is performed.
 
-**Important:** This module is not yet wired into `patch-apply.js`. A host adapter must persist the journal reliably and connect status transitions around patch mutations. Journal entries may contain source code, so protect the host storage and exports.
+**Integration:** `patch-apply.js` accepts optional `opts.journal` and `opts.taskId`. With a journal supplied, it appends an intent snapshot immediately before each mutation, marks successful mutations `applied`, and updates entries to `rolled_back` or `rollback_failed` during recovery. If journal persistence fails, the operation fails closed before that mutation. Journal entries may contain source code, so protect host storage and exports. Without the optional journal, patch application works as before.
