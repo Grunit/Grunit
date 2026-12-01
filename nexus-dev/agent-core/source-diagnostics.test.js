@@ -24,3 +24,15 @@ test("reports invalid package manifest and enforces input limits",()=>{
 test("returns a clean result for an empty project snapshot",()=>{
  const r=analyzeSourceDiagnostics();assert.equal(r.status,"no_findings");assert.equal(r.findingCount,0);
 });
+
+test("integrates Kotlin package, Gradle catalog, and Python import diagnostics",()=>{
+ const r=analyzeSourceDiagnostics({sources:[
+  {path:"app/src/main/kotlin/com/example/Main.kt",content:"package bad.package\nclass Main"},
+  {path:"gradle/libs.versions.toml",content:"[libraries]\nandroidx-core = { module = \"androidx.core:core-ktx\" }"},
+  {path:"app/build.gradle.kts",content:"dependencies { implementation(libs.missing.core) }"},
+  {path:"tools/main.py",content:"from .missing import run"}
+ ]});
+ assert.ok(r.findings.some(x=>x.code==="JVM_PACKAGE_PATH_MISMATCH"));
+ assert.ok(r.findings.some(x=>x.code==="GRADLE_CATALOG_ALIAS_MISSING"));
+ assert.ok(r.findings.some(x=>x.code==="PYTHON_RELATIVE_IMPORT_MISSING"));
+});
