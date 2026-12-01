@@ -271,3 +271,9 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Critical and high-risk findings block before approval; medium/low findings are included in the approval review. Every accepted change still requires explicit approval.
 - Integrated the gate into `safe-step-executor.js` and added regression tests.
 - This is heuristic static screening only, not SAST, test coverage measurement, dependency audit, runtime verification, or a sandbox. Tests are authored but not executed here.
+
+
+## Change quality gate integration hardening (2026-12-01)
+- Quality-gate reports now accompany approval requests; high and critical findings stop the change before approval or mutation.
+- Autonomous session treats a blocked result as a failed step, never as successful completion.
+- Added regression coverage for the quality-gate stop condition. Tests remain authored but unexecuted.
