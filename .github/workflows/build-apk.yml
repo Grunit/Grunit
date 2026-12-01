@@ -1,4 +1,4 @@
-name: NEXUS DEV validation and DOMIO APK
+name: NEXUS DEV validation and Android APK
 on:
   workflow_dispatch:
   push:
@@ -20,31 +20,6 @@ jobs:
           node-version: '22'
       - name: Run agent-core tests
         run: node --test nexus-dev/agent-core/*.test.js
-  android-build:
-    name: DOMIO Android debug build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-      - name: Run Android unit tests and build APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
-      - name: Verify APK exists
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DOMIO-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
 
   nexus-dev-android-build:
     name: NEXUS DEV Android APK
