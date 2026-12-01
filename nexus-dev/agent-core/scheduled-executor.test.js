@@ -14,3 +14,12 @@ test("stops on failure and does not run dependent step",async()=>{
  assert.equal(out.status,"failed");assert.deepEqual(order,["a"]);assert.equal(out.summary.failed,1);
 });
 test("requires executor",async()=>{await assert.rejects(executeScheduledPlan({steps:[{title:"x"}]},null),/executor required/);});
+
+test("passes full step data and bounded prior results to later steps",async()=>{
+ const seen=[];
+ const plan={steps:[{id:"a",title:"Analyze",description:"Inspect sources"},{id:"b",title:"Implement",description:"Write feature",dependsOn:["a"]}]};
+ const out=await executeScheduledPlan(plan,async payload=>{seen.push(payload);return {summary:"result-"+payload.step.id,details:"x".repeat(5000)};});
+ assert.equal(out.status,"completed");
+ assert.equal(seen[1].step.description,"Write feature");
+ assert.equal(seen[1].completedResults.a.length,4000);
+});
