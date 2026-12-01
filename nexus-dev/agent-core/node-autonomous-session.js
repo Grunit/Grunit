@@ -10,6 +10,7 @@ import {generateUiScreen} from "./ui-screen-generator.js";
 import {generateDatabaseSchema} from "./database-schema-generator.js";
 import {generateApiLayer} from "./api-layer-generator.js";
 import {generateProjectBlueprint} from "./project-factory.js";
+import {analyzeProjectRequest} from "./project-request-analyzer.js";
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
@@ -69,6 +70,17 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   if(await host.workspace.approve(request)!==true)return {status:"denied",resourceName:api.resourceName,quality,networkAllowed:false};
   const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
   return {status:"applied",resourceName:api.resourceName,basePath:api.basePath,result,quality,notes:api.notes,networkAllowed:false};
+ }
+ async function createProjectFromTask(task,options={}){
+  const analysis=analyzeProjectRequest(task,options);
+  const result=await createProject({
+   projectName:analysis.projectName,templateId:analysis.templateId,
+   screenId:analysis.screenId,screenTitle:analysis.screenTitle,
+   includeDatabase:analysis.includeDatabase,includeApi:analysis.includeApi,
+   tableName:analysis.tableName,resourceName:analysis.resourceName,
+   ...(options.blueprintOptions&&typeof options.blueprintOptions==="object"?options.blueprintOptions:{})
+  });
+  return {...result,analysis,networkAllowed:false};
  }
  async function createProject(options={}){
   const blueprint=generateProjectBlueprint(options);
@@ -142,5 +154,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,createProjectFromTask,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
