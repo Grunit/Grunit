@@ -29,6 +29,31 @@ void release_model_locked() {
 }
 #endif
 
+std::string json_escape(const std::string &value) {
+    std::string escaped;
+    escaped.reserve(value.size() + 16);
+    char hex[7];
+    for (unsigned char c : value) {
+        switch (c) {
+            case '"': escaped += "\\\""; break;
+            case '\\': escaped += "\\\\"; break;
+            case '\b': escaped += "\\b"; break;
+            case '\f': escaped += "\\f"; break;
+            case '\n': escaped += "\\n"; break;
+            case '\r': escaped += "\\r"; break;
+            case '\t': escaped += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    std::snprintf(hex, sizeof(hex), "\\u%04x", c);
+                    escaped += hex;
+                } else {
+                    escaped += static_cast<char>(c);
+                }
+        }
+    }
+    return escaped;
+}
+
 jstring json_string(JNIEnv *env, const std::string &value) {
     return env->NewStringUTF(value.c_str());
 }
@@ -113,7 +138,7 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     char desc[128] = {};
     llama_model_desc(g_model, desc, sizeof(desc));
     char output[320];
-    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\"}", desc, context_size);
+    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\"}", json_escape(desc).c_str(), context_size);
     return env->NewStringUTF(output);
 #else
     (void) fd; (void) native_lib_dir; (void) requested_context;
@@ -183,7 +208,7 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     }
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
-    return json_string(env, std::string("{\"ok\":true,\"text\":\"") + output + "\"}");
+    return json_string(env, std::string("{\"ok\":true,\"text\":\"") + json_escape(output) + "\"}");
 #else
     (void) jprompt; (void) max_tokens;
     return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
