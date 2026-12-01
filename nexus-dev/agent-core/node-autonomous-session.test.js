@@ -4,7 +4,7 @@ import {createNodeAutonomousSession} from "./node-autonomous-session.js";
 const validPlan={summary:"Test plan",steps:[{id:"s1",title:"Create feature"}]};
 function makeSession({approval=async()=>true,repairPlanner}={}){
  return createNodeAutonomousSession(process.cwd(),{
-  runtime:{generate:async()=>JSON.stringify(validPlan)},
+  runtime:{generate:async()=>JSON.stringify(validPlan),networkEnabled:false},
   approval,
   stepExecutor:async()=>({status:"ok"}),
   repairPlanner,
@@ -13,7 +13,7 @@ function makeSession({approval=async()=>true,repairPlanner}={}){
 }
 test("session requires injected runtime and step executor",()=>{
  assert.throws(()=>createNodeAutonomousSession(".",{}),/local runtime/);
- assert.throws(()=>createNodeAutonomousSession(".",{runtime:{generate:async()=>""}}),/stepExecutor/);
+ assert.throws(()=>createNodeAutonomousSession(".",{runtime:{generate:async()=>"",networkEnabled:false}}),/stepExecutor/);
 });
 test("session exposes planning, execution, verification and repair",()=>{
  const session=makeSession();
@@ -21,7 +21,7 @@ test("session exposes planning, execution, verification and repair",()=>{
 });
 test("runAndVerify refuses verification when execution is incomplete",async()=>{
  const session=createNodeAutonomousSession(process.cwd(),{
-  runtime:{generate:async()=>JSON.stringify(validPlan)},
+  runtime:{generate:async()=>JSON.stringify(validPlan),networkEnabled:false},
   approval:async()=>true,
   stepExecutor:async()=>{throw new Error("step failed")}
  });
