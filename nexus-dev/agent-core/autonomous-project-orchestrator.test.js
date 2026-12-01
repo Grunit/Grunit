@@ -52,3 +52,6 @@ test("inspected checkpoint requires a bounded project context",async()=>{
  await assert.rejects(runAutonomousProjectWorkflow({task:missing.task,profile:missing.profile,resumeSnapshot:missing,resumeApproved:true,...handlers()}),/project context failed/);
 });
 test("missing verification profile is rejected",async()=>{await assert.rejects(runAutonomousProjectWorkflow({task:"Create demo",...handlers()}),/verification profile/);});
+
+test("nonzero verification exit code cannot be overridden by passed flag",async()=>{const r=await runAutonomousProjectWorkflow({task:"Create demo",profile:"node-test",...handlers({verify:async()=>({passed:true,exitCode:1})})});assert.equal(r.status,"verification_failed");assert.equal(r.completed,false);assert.equal(r.stages.at(-1).status,"failed");});
+test("malformed verification evidence fails closed",async()=>{const r=await runAutonomousProjectWorkflow({task:"Create demo",profile:"node-test",...handlers({verify:async()=>({passed:"true",exitCode:"0"})})});assert.equal(r.status,"verification_failed");assert.equal(r.completed,false);});
