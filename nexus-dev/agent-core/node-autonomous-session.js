@@ -2,15 +2,28 @@ import {createNodeAgentHost} from "./node-agent-host.js";
 import {planWithLocalModel} from "./local-planner.js";
 import {executeScheduledPlan} from "./scheduled-executor.js";
 import {runWithRepair} from "./autonomous-repair.js";
-/** Integrates local planning, approval-gated execution, verification, and bounded repair. */
+import {createSafeStepExecutor} from "./safe-step-executor.js";
+import {createLocalCodeProposer} from "./local-code-proposer.js";
+/** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
 export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={}}={}){
  if(!runtime||typeof runtime.generate!=="function")throw new TypeError("local runtime required");
- if(typeof stepExecutor!=="function")throw new TypeError("stepExecutor adapter required");
+ if(typeof approval!=="function")throw new TypeError("approval callback required");
  const host=createNodeAgentHost(workspaceRoot,{approval,commandLimits});
+ const localProposer=createLocalCodeProposer({runtime,workspace:host.workspace.workspace});
+ const executeStep=stepExecutor||createSafeStepExecutor({
+  workspace:host.workspace,
+  proposeChanges:localProposer,
+  approval:request=>host.workspace.approve(request)
+ });
  async function plan(task,context={}){return planWithLocalModel(runtime,task,context);}
  async function run(task,context={}){
   const planResult=await plan(task,context);
-  const execution=await executeScheduledPlan(planResult,step=>stepExecutor({task,context,plan:planResult,step,host,networkAllowed:false}));
+  const execution=await executeScheduledPlan(planResult,async step=>{
+   const result=await executeStep({task,context,plan:planResult,step,host,networkAllowed:false});
+   if(result?.status==="denied")throw new Error("Step approval denied");
+   if(result?.status==="no_changes")throw new Error("No file changes proposed for step");
+   return result;
+  });
   return {task,plan:planResult,execution,completed:execution.status==="completed",networkAllowed:false};
  }
  async function runAndVerify(task,profile,context={}){
@@ -21,7 +34,7 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
  }
  async function repair(task,initialPlan,context={}){
   if(typeof repairPlanner!=="function")throw new Error("repairPlanner_not_configured");
-  return runWithRepair({task,initialPlan,context,executeStep:args=>stepExecutor({...args,host,networkAllowed:false}),replan:args=>repairPlanner({...args,runtime,networkAllowed:false})});
+  return runWithRepair({task,initialPlan,context,executeStep:args=>executeStep({...args,host,networkAllowed:false}),replan:args=>repairPlanner({...args,runtime,networkAllowed:false})});
  }
- return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,runtime});
+ return Object.freeze({host,plan,run,runAndVerify,verify:host.verifyProject,repair,runtime,executeStep});
 }
