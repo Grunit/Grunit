@@ -312,3 +312,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added regression tests and documentation for both modules.
 - GitHub Actions run [46668975912](https://github.com/Grunit/Grunit/actions/runs/46668975912) completed successfully: **229/229 NEXUS DEV Node tests passed** and the DOMIO Android `testDebugUnitTest assembleDebug` job plus APK existence check succeeded.
 - The run uploaded artifact `DOMIO-debug-apk` (30,425,885 bytes), expiring 2026-12-31. It is the existing DOMIO app, not an installable NEXUS DEV agent. No physical-device installation test was performed.
+
+## UI screen generation (2026-12-01)
+- Added `ui-screen-generator.js`: deterministic web screen (HTML/CSS/JS) and Android XML layout proposal generation with bounded identifiers/text and markup escaping.
+- Outputs are create-only operations; Android output is a layout resource only and does not wire an Activity, navigation, or view binding.
+- Integrated `createUiScreen()` into the autonomous session. It validates the proposal, runs the change-quality gate, requires explicit host approval, then applies through the workspace. Network access remains disabled.
+- Added generator and session integration tests plus `UI_SCREEN_GENERATOR.md`.
+- Tests have been committed and are awaiting the next GitHub Actions run; no local execution is claimed.
