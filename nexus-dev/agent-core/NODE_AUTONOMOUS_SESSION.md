@@ -13,3 +13,10 @@ Composition facade connecting the offline local planner, model-backed file propo
 - `host`: filesystem and command capabilities require approval.
 
 The default executor is a controlled file-editing bridge, not a security sandbox. Production use still requires OS-level isolation, safe local model installation, real adapter tests, and review of each patch. Tests are authored; not run in this environment.
+
+
+## Full project workflow
+- `inspectProject()` reads a bounded workspace listing and source snapshot, then builds a compact project context with import/code intelligence, Android structure, source, and UI diagnostics.
+- `orchestrateProject(task, {profile})` performs inspection, offline local-model planning, one approved project-factory application, and one predefined build/test verification.
+- A creation denial/block stops the workflow before verification. A build is considered complete only when the host verifier explicitly returns `passed: true`. The verification command itself requires host approval.
+- The plan's natural-language steps are preserved for audit; only supported factory actions and fixed verifier profiles execute. Arbitrary model-generated commands remain prohibited.
