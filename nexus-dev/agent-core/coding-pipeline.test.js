@@ -10,3 +10,15 @@ test("validates task length and plan shape",async()=>{await assert.rejects(runCo
 test("repair cycles are bounded",async()=>{let calls=0;const h=makeHandlers();h.review=async()=>({accepted:false});h.proposeRepair=async()=>{calls++;return {operations:[]};};h.apply=async()=>({});h.test=async()=>({status:"failed"});const out=await runCodingPipeline(h,"task",{approved:true});assert.equal(out.state,"needs_review");assert.equal(calls,getCodingPipelineLimits().maxRepairCycles);});
 
 test("rejected review without repair handler returns needs_review",async()=>{const h=makeHandlers();h.review=async()=>({accepted:false});const out=await runCodingPipeline(h,"task",{approved:true});assert.equal(out.state,"needs_review");});
+
+test("explicit approval callback can approve and apply proposal",async()=>{
+ let applied=false,approvalPayload=null;
+ const h=makeHandlers();h.apply=async ops=>{applied=true;return {applied:ops.length}};
+ const out=await runCodingPipeline(h,"task",{approveProposal:async payload=>{approvalPayload=payload;return true;}});
+ assert.equal(out.state,"completed");assert.equal(applied,true);assert.equal(approvalPayload.task,"task");
+});
+test("approval callback denial blocks apply",async()=>{
+ let applied=false;const h=makeHandlers();h.apply=async()=>{applied=true;return {}};
+ const out=await runCodingPipeline(h,"task",{approveProposal:async()=>false});
+ assert.equal(out.state,"approval_denied");assert.equal(applied,false);
+});
