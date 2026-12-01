@@ -37,4 +37,18 @@ test("interrupted create is never blindly replayed",async()=>{
  assert.equal(r.status,"manual_review_required");assert.equal(store.get("f3").phase,"creating");
  await assert.rejects(runAutonomousProjectWorkflow({task:"Create demo",profile:"node-test",resumeSnapshot:store.get("f3"),resumeApproved:true,...handlers()}),/not resumable/);
 });
+test("created checkpoint must prove that project creation was applied",async()=>{
+ const resume={id:"f4",task:"Create demo",profile:"node-test",phase:"created",planning:plan,creation:{status:"denied"}};
+ await assert.rejects(runAutonomousProjectWorkflow({task:resume.task,profile:resume.profile,resumeSnapshot:resume,resumeApproved:true,...handlers()}),/project creation failed/);
+ const missing={...resume,creation:undefined};
+ await assert.rejects(runAutonomousProjectWorkflow({task:missing.task,profile:missing.profile,resumeSnapshot:missing,resumeApproved:true,...handlers()}),/project creation failed/);
+});
+test("planned checkpoint rejects malformed or duplicate step identities",async()=>{
+ const malformed={id:"f5",task:"Create demo",profile:"node-test",phase:"planned",planning:{...plan,steps:[{id:"same"},{id:"same"}]}};
+ await assert.rejects(runAutonomousProjectWorkflow({task:malformed.task,profile:malformed.profile,resumeSnapshot:malformed,resumeApproved:true,...handlers()}),/local plan failed/);
+});
+test("inspected checkpoint requires a bounded project context",async()=>{
+ const missing={id:"f6",task:"Create demo",profile:"node-test",phase:"inspected"};
+ await assert.rejects(runAutonomousProjectWorkflow({task:missing.task,profile:missing.profile,resumeSnapshot:missing,resumeApproved:true,...handlers()}),/project context failed/);
+});
 test("missing verification profile is rejected",async()=>{await assert.rejects(runAutonomousProjectWorkflow({task:"Create demo",...handlers()}),/verification profile/);});
