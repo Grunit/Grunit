@@ -11,7 +11,7 @@ export function createCheckpointSnapshot({ workflowId, taskId, stage, state, not
   return {schemaVersion:1,workflowId,taskId,stage:cleanText(stage,100),state:cleanText(state,100),notes:cleanText(notes,4000),data,createdAt:Date.now()};
 }
 export function addCheckpoint(history,snapshot,{limit=MAX_HISTORY}={}) {
-  if(!Array.isArray(history)) throw new TypeTypeError("history must be an array");
+  if(!Array.isArray(history)) throw new TypeError("history must be an array");
   if(!Number.isInteger(limit)||limit<1||limit>MAX_HISTORY) throw new RangeError("limit invalid");
   const normalized=createCheckpointSnapshot(snapshot);
   return [...history,normalized].slice(-limit);
