@@ -60,3 +60,8 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `project-task-queue.js`: bounded task queue metadata with storage injection; does not execute or schedule tasks.
 - [Command runner contract](../COMMAND_RUNNER.md)
 - [Project task queue](../TASK_QUEUE.md)
+
+- `core-facade.js`: central dependency-injected composition facade; pipeline remains proposal-only until proposal-bound approval is implemented.
+- `local-runtime-setup.js`: offline local-model configuration validation only, not inference.
+- [Core facade](../CORE_FACADE.md)
+- [Local runtime configuration](../LOCAL_RUNTIME_SETUP.md)
