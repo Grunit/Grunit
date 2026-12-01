@@ -197,3 +197,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Safe session recovery (2026-12-01)
 - Added `session-recovery.js` to list unfinished snapshots and prepare a resume candidate only after explicit approval; it never auto-runs tasks and requires a host executor.
 - Added tests and `SESSION_RECOVERY.md`. Tests authored but not run.
+
+## Local model readiness diagnostics (2026-12-01)
+- Added `local-model-health.js` to assess an injected runtime's offline declaration, generation hook, model metadata, local path, and context capacity before treating it as ready.
+- Added tests and `LOCAL_MODEL_HEALTH.md`. This is a diagnostic contract only; it does not load/probe a real model or filesystem. Tests authored, not executed.
