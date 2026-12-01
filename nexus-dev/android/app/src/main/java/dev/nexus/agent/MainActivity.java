@@ -113,15 +113,27 @@ public final class MainActivity extends Activity {
                 return;
             }
             long size = querySize(uri);
-            byte[] magic = new byte[4];
+            if (size >= 0 && size < 24) {
+                publishModelStatus(modelStatus("error", "Файл слишком мал для корректной модели GGUF"));
+                return;
+            }
+            byte[] header = new byte[8];
             try (InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null || input.read(magic) != 4) {
-                    publishModelStatus(modelStatus("error", "Не удалось прочитать заголовок GGUF"));
+                if (input == null || input.read(header) != header.length) {
+                    publishModelStatus(modelStatus("error", "Не удалось прочитать полный заголовок GGUF"));
                     return;
                 }
             }
-            if (magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
+            if (header[0] != 'G' || header[1] != 'G' || header[2] != 'U' || header[3] != 'F') {
                 publishModelStatus(modelStatus("error", "Файл не прошёл проверку сигнатуры GGUF"));
+                return;
+            }
+            long formatVersion = ((long) header[4] & 0xff)
+                    | (((long) header[5] & 0xff) << 8)
+                    | (((long) header[6] & 0xff) << 16)
+                    | (((long) header[7] & 0xff) << 24);
+            if (formatVersion < 2 || formatVersion > 3) {
+                publishModelStatus(modelStatus("error", "Неподдерживаемая версия GGUF: " + formatVersion));
                 return;
             }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -129,7 +141,7 @@ public final class MainActivity extends Activity {
                     .putString("name", name)
                     .putLong("size", size)
                     .apply();
-            JSONObject status = modelStatus("selected", "GGUF: заголовок проверен; запуск модели пока не подключён");
+            JSONObject status = modelStatus("selected", "GGUF v" + formatVersion + ": заголовок проверен; запуск модели пока не подключён");
             status.put("name", name);
             status.put("size", size);
             status.put("uri", uri.toString());
