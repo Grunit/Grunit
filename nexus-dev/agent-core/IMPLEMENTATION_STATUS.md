@@ -291,3 +291,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Every repair still passes through the existing change quality gate and explicit approval; build/test verification remains a separate host operation. No model inference or test execution was performed in this environment.
 
 - Added `repairAndVerify(task, plan, profile, context, lesson)`: after bounded repair succeeds, it runs the host verification profile and stores a reusable lesson only on an explicit passing result. Added regression coverage for denied verification preventing learning.
+
+## Multi-language diagnostics and CI (2026-12-01)
+- Added `language-diagnostics.js` and tests for Kotlin/Java package-directory mismatches, simple Gradle version-catalog alias references, and missing Python relative-import targets.
+- Integrated these findings into `source-diagnostics.js`, which already feeds bounded project context for the planner.
+- Expanded `.github/workflows/build-apk.yml`: pushes to both `main` and `nexus-dev` now trigger a NEXUS DEV Node test job (`node --test nexus-dev/agent-core/*.test.js`) and a DOMIO Android job (unit tests + debug APK build + APK artifact upload).
+- Workflow commit created on `nexus-dev`; GitHub Actions run has not yet appeared in the repository API, so no CI result or APK is claimed.
+- Static language diagnostics are heuristic and do not replace compilers, Android Lint, Python tooling, dependency resolution, or actual builds.
