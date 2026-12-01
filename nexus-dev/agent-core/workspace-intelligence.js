@@ -4,7 +4,7 @@ const SOURCE_EXT=/\.(?:js|mjs|cjs|jsx|ts|tsx|py|kt|kts|java|swift|dart|go|rs|vue
 const PRIORITY_NAME=/(^|\/)(package\.json|tsconfig\.json|vite\.config\.[jt]s|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|main\.[jt]sx?|index\.[jt]sx?|app\.[jt]sx?)$/i;
 const TEST_NAME=/(?:\.test|\.spec)\.[jt]sx?$|Test\.java$|_test\.py$/i;
 function safeWorkspacePath(path){
- if(typeof path!=="string"||!path||path.length>300||path.startsWith("/")||/^[a-z]:/i.test(path)||path.includes("\\\\"))return false;
+ if(typeof path!=="string"||!path||path.length>300||path.startsWith("/")||/^[a-z]:/i.test(path)||path.indexOf(String.fromCharCode(92))!==-1)return false;
  const segments=path.split("/");
  if(segments.some(x=>!x||x==="."||x===".."))return false;
  if(segments.some(x=>["node_modules",".git",".gradle","build","dist","vendor"].includes(x)))return false;
