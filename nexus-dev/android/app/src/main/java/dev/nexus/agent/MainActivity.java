@@ -144,13 +144,18 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void downloadDefaultModel() {
+        public void downloadDefaultModel(String modelId) {
             if (modelDownloadInProgress) {
                 publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
                 return;
             }
+            if (!"fast".equals(modelId) && !"balanced".equals(modelId) && !"pro".equals(modelId)) {
+                publishModelDownloadStatus("error", 0, 0, 0, "Неизвестный вариант модели");
+                return;
+            }
             modelDownloadInProgress = true;
-            inferenceExecutor.execute(() -> downloadDefaultModelFile());
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
+            inferenceExecutor.execute(() -> downloadDefaultModelFile(modelId));
         }
 
         @JavascriptInterface
@@ -269,7 +274,7 @@ public final class MainActivity extends Activity {
         return getContentResolver().openFileDescriptor(Uri.parse(uriText), "r");
     }
 
-    private void downloadDefaultModelFile() {
+    private void downloadDefaultModelFile(String modelId) {
         File partial = null;
         HttpURLConnection connection = null;
         try {
@@ -278,8 +283,24 @@ public final class MainActivity extends Activity {
             if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
                 throw new IllegalStateException("Не удалось создать каталог моделей");
             }
-            File target = new File(modelDirectory, DEFAULT_MODEL_FILE);
-            partial = new File(modelDirectory, DEFAULT_MODEL_FILE + ".part");
+            String modelUrl;
+            String modelFileName;
+            long minFree;
+            if ("fast".equals(modelId)) {
+                modelUrl = DEFAULT_MODEL_URL;
+                modelFileName = DEFAULT_MODEL_FILE;
+                minFree = 1350L * 1024L * 1024L;
+            } else if ("balanced".equals(modelId)) {
+                modelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf";
+                modelFileName = "qwen2.5-coder-3b-instruct-q4_k_m.gguf";
+                minFree = 2500L * 1024L * 1024L;
+            } else {
+                modelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+                modelFileName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+                minFree = 5200L * 1024L * 1024L;
+            }
+            File target = new File(modelDirectory, modelFileName);
+            partial = new File(modelDirectory, modelFileName + ".part");
             if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
                 byte[] existingHeader = new byte[8];
                 try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(target))) {
@@ -294,10 +315,10 @@ public final class MainActivity extends Activity {
                         && existingVersion >= 2 && existingVersion <= 3) {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
-                            .putString("name", DEFAULT_MODEL_FILE).putLong("size", target.length()).apply();
+                            .putString("name", modelFileName).putLong("size", target.length()).apply();
                     publishModelDownloadStatus("complete", 100, target.length(), target.length(),
                             "Модель уже установлена. Повторное скачивание не требуется.");
-                    publishModelStatus(modelStatus("selected", "Qwen2.5-Coder 1.5B уже установлена"));
+                    publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
                     if (nativeLoaded) {
                         try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
                             publishInferenceStatus(nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048));
@@ -314,7 +335,7 @@ public final class MainActivity extends Activity {
                 throw new IllegalStateException("Нужно не менее 1,35 ГБ свободного места. Освободи память и повтори.");
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
-            connection = (HttpURLConnection) new URL(DEFAULT_MODEL_URL).openConnection();
+            connection = (HttpURLConnection) new URL(modelUrl).openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
@@ -381,8 +402,8 @@ public final class MainActivity extends Activity {
                     .putString("sha256", hash.toString())
                     .apply();
             publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
-            JSONObject status = modelStatus("selected", "Qwen2.5-Coder 1.5B установлена");
-            status.put("name", DEFAULT_MODEL_FILE);
+            JSONObject status = modelStatus("selected", "Выбранная модель установлена");
+            status.put("name", modelFileName);
             status.put("size", target.length());
             status.put("sha256", hash.toString());
             status.put("nativeBridge", nativeLoaded);
