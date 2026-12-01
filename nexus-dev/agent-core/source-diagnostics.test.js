@@ -36,3 +36,9 @@ test("integrates Kotlin package, Gradle catalog, and Python import diagnostics",
  assert.ok(r.findings.some(x=>x.code==="GRADLE_CATALOG_ALIAS_MISSING"));
  assert.ok(r.findings.some(x=>x.code==="PYTHON_RELATIVE_IMPORT_MISSING"));
 });
+
+test("integrates UI accessibility findings into project diagnostics",()=>{
+ const r=analyzeSourceDiagnostics({sources:[{path:"src/App.jsx",content:'<img src="hero.png"><button><svg /></button>'}]});
+ assert.ok(r.findings.some(x=>x.code==="UI_IMAGE_ALT_MISSING"));
+ assert.ok(r.findings.some(x=>x.code==="UI_BUTTON_NAME_MISSING"));
+});
