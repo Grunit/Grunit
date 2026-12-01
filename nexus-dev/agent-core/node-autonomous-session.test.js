@@ -200,3 +200,30 @@ test("approved UI screen generation applies validated create-only files",async()
   assert.equal((await fs.readdir(path.join(root,"screens"))).length,3);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("database schema generation is approval-gated and writes parameterized repository",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-db-approved-"));
+ try{
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"{}",networkEnabled:false},
+   approval:async request=>request.kind==="database_schema"
+  });
+  const result=await session.createDatabaseSchema({tableName:"tasks",fields:[{name:"id",type:"INTEGER",primaryKey:true},{name:"title",type:"TEXT"}]});
+  assert.equal(result.status,"applied");
+  assert.equal(result.networkAllowed,false);
+  assert.equal(result.quality.status,"clear");
+  const sql=await fs.readFile(path.join(root,"database","schema.sql"),"utf8");
+  const repository=await fs.readFile(path.join(root,"database","tasks-repository.js"),"utf8");
+  assert.match(sql,/CREATE TABLE IF NOT EXISTS/);
+  assert.match(repository,/VALUES \\(\\?, \\?\\)/);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test("database schema generation does not write without approval",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-db-denied-"));
+ try{
+  const session=createNodeAutonomousSession(root,{runtime:{generate:async()=>"{}",networkEnabled:false},approval:async()=>false});
+  const result=await session.createDatabaseSchema({tableName:"tasks",fields:[{name:"id",type:"INTEGER",primaryKey:true}]});
+  assert.equal(result.status,"denied");
+  assert.deepEqual(await fs.readdir(root),[]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
