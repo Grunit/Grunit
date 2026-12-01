@@ -22,6 +22,8 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `skill-loader.js`: fetches allow-listed local skill files, never executes them.
 - `task-context.js`: combines routed skills with verified local lessons to create a bounded task context.
 - `learning-progress.js`: tracks learning statuses, exercise IDs, notes, and portable JSON backup using injected storage.
+- `agent-capabilities.js`: evaluates exact-scope capability grants and explicit approval gates; does not execute tools.
+- [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
 
 ## Curriculum
