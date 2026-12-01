@@ -9,7 +9,7 @@ test("creates a safe Android Kotlin project proposal",()=>{
  assert.equal(p.requiresApproval,true);assert.equal(p.networkAllowed,false);
  assert.ok(p.files.some(x=>x.path==="app/src/main/java/com/example/demo/MainActivity.kt"));
  assert.ok(p.files.some(x=>x.path==="app/src/main/AndroidManifest.xml"));
- assert.ok(p.files.every(x=>x.operation==="create"&&x.expectedContent===null));
+ assert.ok(p.files.every(x=>x.type==="create"&&x.expectedContent===null));
  assert.match(p.files.find(x=>x.path==="app/build.gradle.kts").content,/jvmTarget = "17"/);
 });
 test("creates dependency-free accessible web starter",()=>{
