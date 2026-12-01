@@ -278,12 +278,42 @@ public final class MainActivity extends Activity {
             if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
                 throw new IllegalStateException("Не удалось создать каталог моделей");
             }
+            File target = new File(modelDirectory, DEFAULT_MODEL_FILE);
+            partial = new File(modelDirectory, DEFAULT_MODEL_FILE + ".part");
+            if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
+                byte[] existingHeader = new byte[8];
+                try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(target))) {
+                    input.readFully(existingHeader);
+                }
+                long existingVersion = ((long) existingHeader[4] & 0xff)
+                        | (((long) existingHeader[5] & 0xff) << 8)
+                        | (((long) existingHeader[6] & 0xff) << 16)
+                        | (((long) existingHeader[7] & 0xff) << 24);
+                if (existingHeader[0] == 'G' && existingHeader[1] == 'G'
+                        && existingHeader[2] == 'U' && existingHeader[3] == 'F'
+                        && existingVersion >= 2 && existingVersion <= 3) {
+                    String savedHash = getSharedPreferences(PREFS, MODE_PRIVATE).getString("sha256", "");
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString("path", target.getAbsolutePath()).putString("uri", "")
+                            .putString("name", DEFAULT_MODEL_FILE).putLong("size", target.length()).apply();
+                    publishModelDownloadStatus("complete", 100, target.length(), target.length(),
+                            "Модель уже установлена. Повторное скачивание не требуется.");
+                    publishModelStatus(modelStatus("selected", "Qwen2.5-Coder 1.5B уже установлена"));
+                    if (nativeLoaded) {
+                        try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                            publishInferenceStatus(nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048));
+                        }
+                    } else {
+                        publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен"));
+                    }
+                    return;
+                }
+                if (!target.delete()) throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
+            }
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
             if (storage.getAvailableBytes() < MIN_FREE_BYTES) {
                 throw new IllegalStateException("Нужно не менее 1,35 ГБ свободного места. Освободи память и повтори.");
             }
-            File target = new File(modelDirectory, DEFAULT_MODEL_FILE);
-            partial = new File(modelDirectory, DEFAULT_MODEL_FILE + ".part");
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(DEFAULT_MODEL_URL).openConnection();
             connection.setRequestMethod("GET");
@@ -351,7 +381,7 @@ public final class MainActivity extends Activity {
                     .putLong("size", target.length())
                     .putString("sha256", hash.toString())
                     .apply();
-            publishModelDownloadStatus("complete", 100, received, total, "Модель скачана и проверена. SHA-256: " + hash);
+            publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
             JSONObject status = modelStatus("selected", "Qwen2.5-Coder 1.5B установлена");
             status.put("name", DEFAULT_MODEL_FILE);
             status.put("size", target.length());
