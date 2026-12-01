@@ -1,0 +1,31 @@
+/**
+ * Small injected checkpoint store for offline project workflows.
+ * The adapter owns persistence; this module never touches browser or filesystem APIs.
+ */
+const KEY="nexus.project.workflows.v1",MAX_ITEMS=20,MAX_BYTES=120000;
+const ID=/^[a-z0-9._-]{1,80}$/i;
+function valid(row){
+ if(!row||typeof row!=="object"||!ID.test(row.id||"")||typeof row.task!=="string"||row.task.length>8000||
+  typeof row.profile!=="string"||row.profile.length>80||!["inspected","planned","creating","created","completed","denied","blocked","failed"].includes(row.phase))return false;
+ try{return JSON.stringify(row).length<=MAX_BYTES;}catch{return false;}
+}
+export function createWorkflowCheckpointStore(storage){
+ if(!storage||typeof storage.getItem!=="function"||typeof storage.setItem!=="function")throw new TypeError("Storage adapter required");
+ function read(){
+  let value;try{value=JSON.parse(storage.getItem(KEY)||"[]");}catch{return [];}
+  return Array.isArray(value)?value.filter(valid).slice(-MAX_ITEMS):[];
+ }
+ return Object.freeze({
+  save(snapshot){
+   if(!valid(snapshot))throw new TypeError("Invalid workflow checkpoint");
+   const rows=read().filter(x=>x.id!==snapshot.id);rows.push(snapshot);
+   const trimmed=rows.slice(-MAX_ITEMS),raw=JSON.stringify(trimmed);
+   if(raw.length>MAX_BYTES)throw new Error("Workflow checkpoint storage limit reached");
+   storage.setItem(KEY,raw);return snapshot.id;
+  },
+  get(id){return read().find(x=>x.id===id)||null;},
+  list(){return read().map(({id,task,profile,phase,updatedAt,error})=>({id,task,profile,phase,updatedAt,error}));},
+  remove(id){const rows=read().filter(x=>x.id!==id);storage.setItem(KEY,JSON.stringify(rows));return rows.length;}
+ });
+}
+export {KEY,MAX_ITEMS,MAX_BYTES};
