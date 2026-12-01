@@ -22,3 +22,8 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [Core curriculum](../CURRICULUM.md)
 
 - [Local model runtime](model-runtime/SKILL.md)
+
+- [Algorithms and data structures](algorithms/SKILL.md)
+- [Kotlin and Android](kotlin-android/SKILL.md)
+- [JavaScript web](javascript-web/SKILL.md)
+- [Python automation](python-automation/SKILL.md)
