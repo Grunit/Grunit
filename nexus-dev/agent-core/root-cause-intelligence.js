@@ -12,4 +12,4 @@ function assessRootCause({diagnostics=[],buildFailures=[],errorPatterns=[],patch
  const ranked=[...scores.values()].sort((a,b)=>b.score-a.score).slice(0,10).map(x=>({...x,confidence:Math.min(95,x.score),confidenceLabel:x.score>=70?"high":x.score>=40?"medium":"low",trustBoundary:"Hypothesis, not proof; validate with tests and source inspection."}));
  return {ranked,primary:ranked[0]||null,confidence:ranked[0]?.confidence||0,impactedFiles:unique(impact?.affectedFiles),patchSummary:patch&&typeof patch==="object"?{changedFiles:unique(patch.changedFiles),addedLines:Math.max(0,Number(patch.addedLines)||0),removedLines:Math.max(0,Number(patch.removedLines)||0)}:null,needsMoreEvidence:!ranked.length||ranked[0].confidenceLabel==="low"};
 }
-export {MAX_ITEMS,MAX_SCORE};
+export {assessRootCause,MAX_ITEMS,MAX_SCORE};
