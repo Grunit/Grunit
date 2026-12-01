@@ -2,16 +2,28 @@ package dev.nexus.agent;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
-import android.webkit.ValueCallback;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.util.Locale;
+
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 2404;
+    private static final int MODEL_PICKER_REQUEST = 2405;
+    private static final String PREFS = "nexus_model";
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -28,6 +40,7 @@ public final class MainActivity extends Activity {
         settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSupportZoom(false);
+        webView.addJavascriptInterface(new AndroidBridge(), "NexusAndroid");
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -49,8 +62,126 @@ public final class MainActivity extends Activity {
         setContentView(webView);
     }
 
+    private final class AndroidBridge {
+        @JavascriptInterface
+        public void chooseModel() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try {
+                    startActivityForResult(intent, MODEL_PICKER_REQUEST);
+                } catch (android.content.ActivityNotFoundException error) {
+                    publishModelStatus(modelStatus("error", "Не найден системный выбор файлов"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getModelStatus() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String uri = prefs.getString("uri", "");
+            if (uri.isEmpty()) return modelStatus("missing", "Модель GGUF не выбрана").toString();
+            JSONObject status = modelStatus("selected", "Файл выбран и доступен приложению");
+            try {
+                status.put("name", prefs.getString("name", "model.gguf"));
+                status.put("size", prefs.getLong("size", 0));
+                status.put("uri", uri);
+                status.put("inference", false);
+            } catch (JSONException ignored) { }
+            return status.toString();
+        }
+    }
+
+    private void handleModelResult(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            publishModelStatus(modelStatus("missing", "Выбор модели отменён"));
+            return;
+        }
+        Uri uri = data.getData();
+        if (!"content".equalsIgnoreCase(uri.getScheme())) {
+            publishModelStatus(modelStatus("error", "Поддерживаются только документы из системного хранилища Android"));
+            return;
+        }
+        try {
+            int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            getContentResolver().takePersistableUriPermission(uri, flags & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            String name = queryDisplayName(uri);
+            if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".gguf")) {
+                publishModelStatus(modelStatus("error", "Выбери файл с расширением .gguf"));
+                return;
+            }
+            long size = querySize(uri);
+            byte[] magic = new byte[4];
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null || input.read(magic) != 4) {
+                    publishModelStatus(modelStatus("error", "Не удалось прочитать заголовок GGUF"));
+                    return;
+                }
+            }
+            if (magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
+                publishModelStatus(modelStatus("error", "Файл не прошёл проверку сигнатуры GGUF"));
+                return;
+            }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("uri", uri.toString())
+                    .putString("name", name)
+                    .putLong("size", size)
+                    .apply();
+            JSONObject status = modelStatus("selected", "GGUF: заголовок проверен; запуск модели пока не подключён");
+            status.put("name", name);
+            status.put("size", size);
+            status.put("uri", uri.toString());
+            status.put("inference", false);
+            publishModelStatus(status);
+        } catch (Exception error) {
+            publishModelStatus(modelStatus("error", "Ошибка доступа к модели: " + error.getClass().getSimpleName()));
+        }
+    }
+
+    private String queryDisplayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) return cursor.getString(index);
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private long querySize(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index);
+            }
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
+    private JSONObject modelStatus(String state, String message) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("state", state);
+            result.put("message", message);
+            result.put("inference", false);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishModelStatus(JSONObject status) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")", null));
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == MODEL_PICKER_REQUEST) {
+            handleModelResult(resultCode, data);
+            return;
+        }
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (filePathCallback != null) {
                 Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
