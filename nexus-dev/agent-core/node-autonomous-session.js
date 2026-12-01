@@ -13,6 +13,8 @@ import {generateProjectBlueprint} from "./project-factory.js";
 import {planProjectWithLocalModel} from "./local-project-planner.js";
 import {validateProposal} from "./pipeline-contract.js";
 import {assessChangeQuality} from "./change-quality-gate.js";
+import {buildProjectContext} from "./project-context.js";
+import {runAutonomousProjectWorkflow} from "./autonomous-project-orchestrator.js";
 /** Integrates local planning, model-proposed file edits, approval, verification, and repair. */
 export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,stepExecutor,repairPlanner,commandLimits={},solutionLibrary,errorIndex,projectId=""}={}){
  if(!runtime||typeof runtime.generate!=="function")throw new TypeError("local runtime required");
@@ -70,6 +72,27 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   if(await host.workspace.approve(request)!==true)return {status:"denied",resourceName:api.resourceName,quality,networkAllowed:false};
   const result=await host.workspace.applyOperations(proposal.operations,{approved:true});
   return {status:"applied",resourceName:api.resourceName,basePath:api.basePath,result,quality,notes:api.notes,networkAllowed:false};
+ }
+ async function inspectProject(){
+  const paths=await host.workspace.workspace.list();
+  const listing=paths.slice(0,3000).map(path=>({path,bytes:0}));
+  const sourcePaths=paths.filter(path=>/\\.(?:js|mjs|cjs|ts|tsx|jsx|json|kt|java|gradle|kts|xml|html|css|sql|py)$/i.test(path)).slice(0,100);
+  const sources=[];let total=0;
+  for(const path of sourcePaths){
+   if(total>=200000)break;
+   try{const content=await host.workspace.workspace.read(path);if(typeof content!=="string"||content.length>50000)continue;
+    const bounded=content.slice(0,Math.min(50000,200000-total));sources.push({path,content:bounded});total+=bounded.length;
+   }catch{}
+  }
+  return buildProjectContext({listing,sources});
+ }
+ async function orchestrateProject(task,{profile,blueprintOptions={}}={}){
+  return runAutonomousProjectWorkflow({task,profile,
+   inspect:inspectProject,
+   plan:(request,context)=>planProject(request,context),
+   create:project=>createProject({...project,...(blueprintOptions&&typeof blueprintOptions==="object"?blueprintOptions:{})}),
+   verify:host.verifyProject
+  });
  }
  async function planProject(task,context={},options={}){
   return planProjectWithLocalModel(runtime,task,context,options);
@@ -152,5 +175,5 @@ export function createNodeAutonomousSession(workspaceRoot,{runtime,approval,step
   }
   return {...work,verification,learning,verified:verification.passed===true};
  }
- return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,planProject,createProjectFromTask,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
+ return Object.freeze({host,plan,run,runAndVerify,createFromTemplate,createUiScreen,createDatabaseSchema,createApiLayer,createProject,planProject,createProjectFromTask,inspectProject,orchestrateProject,verify:host.verifyProject,repair,repairAndVerify,runtime,executeStep});
 }
