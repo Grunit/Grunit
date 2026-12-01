@@ -22,7 +22,7 @@ export async function executeScheduledPlan(plan, executor) {
   scheduler.start(stepState.id);
   try{
    const executionStep={...original,id:stepState.id,title:stepState.title,dependencies:scheduler.dependencies(stepState.id)};
-   const result=await executor({step:executionStep,completedResults:{...completedResults}});
+   const result=await executor(executionStep,{...completedResults});
    scheduler.complete(stepState.id,result??null);
    results.push({id:stepState.id,status:"done",result:result??null});
    completedResults[stepState.id]=summarizeResult(result??null);
