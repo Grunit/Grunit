@@ -102,3 +102,5 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Pipeline contract hardening
 - `pipeline-contract.js`: bounded normalization/validation of model-generated plan steps and file-operation proposals. Integrated at the core facade boundary before proposal-only pipeline processing.
 - `pipeline-contract.test.js` and `PIPELINE_CONTRACT.md` added. Tests are not run here.
+
+- `pipeline-contract.js` hardened: rejects empty plans, duplicate IDs, unknown dependencies, cycles; requires expected content for update/delete proposals. Integrated in facade. Tests expanded, not executed.
