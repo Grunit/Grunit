@@ -1,0 +1,6 @@
+import test from "node:test";import assert from "node:assert/strict";import {reviewRegression} from "./regression-intelligence.js";
+test("detects new failures and blocks critical risk",()=>{const r=reviewRegression({baseline:{failures:["old"]},current:{failures:["old","new"]},impact:{affectedCount:25,testCoverage:"no-mapped-tests"}});assert.deepEqual(r.failureDelta.newFailures,["new"]);assert.equal(r.decision,"block");});
+test("identifies fixed and persisting tests",()=>{const r=reviewRegression({baseline:{failures:["a","b"]},current:{failures:["b"]}});assert.deepEqual(r.failureDelta.fixed,["a"]);assert.deepEqual(r.failureDelta.persisting,["b"]);});
+test("considers quality and architecture findings",()=>{const r=reviewRegression({quality:{findings:[{severity:"high"}]},architecture:{metrics:{cycles:1}}});assert.ok(r.findings.length>=2);});
+test("caps input and output",()=>{assert.throws(()=>reviewRegression({baseline:{failures:Array.from({length:501},(_,i)=>i)}}),RangeError);assert.equal(reviewRegression({tests:Array.from({length:150},(_,i)=>String(i))}).testsToRun.length,100);});
+test("never claims to execute tests",()=>{const r=reviewRegression({});assert.equal(r.advisoryOnly,true);assert.ok(r.limitations.some(x=>x.includes("No tests are executed")));});
