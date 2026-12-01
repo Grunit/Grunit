@@ -164,3 +164,8 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - `patch-apply.js` now re-reads each operation target immediately before mutation, rejecting create/update/delete drift with explicit concurrent conflict errors.
 - Regression test simulates external content drift and confirms the adapter write is not called and concurrent content is preserved. Test not executed.
 - This narrows but does not eliminate the race; true compare-and-swap or locking is required from host adapter.
+
+## Recovery journal integration (2026-12-01)
+- `patch-apply.js` now accepts optional `opts.journal`/`opts.taskId`; it persists original/proposed snapshots before each mutation and tracks applied/rollback statuses.
+- Journal persistence failure stops before the corresponding write; mutation failures attempt rollback and record `rolled_back` or `rollback_failed`.
+- Tests added for journaled create success and update rollback. Test execution remains unverified.
