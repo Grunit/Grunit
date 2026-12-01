@@ -33,6 +33,7 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `workspace-manager.js`: host-injected workspace path/list/read/write/remove facade with approval checks; no filesystem access.
 - `patch-apply.js`: host-injected approved create/update/delete helper with exact-content conflict guards; no shell/filesystem access.
 - `command-executor.js`: approved host command delegation with argv allowlist and bounded settings; host sandbox remains mandatory.
+- `coding-pipeline.js`: bounded coordinator for analysis, planning, proposal, approval, application, test, review and repair stages; requires host/model handlers.
 - [Agent session lifecycle](../AGENT_SESSION.md)
 - [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
@@ -53,3 +54,4 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - [Workspace manager](../WORKSPACE_MANAGER.md)
 - [Patch application](../PATCH_APPLY.md)
 - [Command executor](../COMMAND_EXECUTOR.md)
+- [Coding pipeline](../CODING_PIPELINE.md)
