@@ -5,6 +5,7 @@ plugins {
 android {
     namespace 'dev.nexus.agent'
     compileSdk 35
+    ndkVersion '27.2.12479018'
     defaultConfig {
         applicationId 'dev.nexus.agent'
         minSdk 23
@@ -19,6 +20,7 @@ android {
     }
     externalNativeBuild {
         cmake {
+            version '3.22.1'
             path 'src/main/cpp/CMakeLists.txt'
         }
     }
