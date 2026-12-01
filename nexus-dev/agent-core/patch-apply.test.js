@@ -30,3 +30,15 @@ test("rejects duplicate paths during preflight",async()=>{
  await assert.rejects(applyFileOperations(a,[{type:"create",path:"x.txt",content:"1"},{type:"create",path:"x.txt",content:"2"}],true),/duplicate_operation_path/);
  assert.equal(files["x.txt"],undefined);
 });
+
+test("rolls back earlier changes when a later adapter write fails",async()=>{
+ const files={"old.txt":"original"};let failOnce=true;
+ const a={read:async p=>files[p]??null,write:async(p,c)=>{if(p==="new.txt"&&failOnce){failOnce=false;throw new Error("disk_failure");}files[p]=c;},remove:async p=>delete files[p]};
+ await assert.rejects(applyFileOperations(a,[{type:"update",path:"old.txt",expectedContent:"original",content:"changed"},{type:"create",path:"new.txt",content:"new"}],true),err=>err.message==="patch_failed_rolled_back");
+ assert.equal(files["old.txt"],"original");assert.equal(files["new.txt"],undefined);
+});
+test("reports rollback failure separately from mutation failure",async()=>{
+ const files={"a.txt":"old"};let writeCount=0;
+ const a={read:async p=>files[p]??null,write:async(p,c)=>{writeCount++;if(writeCount===2)throw new Error("mutation_failure");if(writeCount===3)throw new Error("rollback_failure");files[p]=c;},remove:async p=>delete files[p]};
+ await assert.rejects(applyFileOperations(a,[{type:"update",path:"a.txt",expectedContent:"old",content:"new"}],true),err=>err.message==="patch_failed_rollback_incomplete"&&err.rollbackErrors.length===1);
+});
