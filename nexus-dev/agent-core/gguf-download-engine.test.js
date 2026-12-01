@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { createDownloadRecord, transitionDownload, updateDownloadProgress, downloadPercent, finalizeDownload } from "./gguf-download-engine.js";
+let d=createDownloadRecord({id:"dl1",filename:"model-q4.gguf",url:"https://example.test/model.gguf",sizeBytes:100});
+d=transitionDownload(d,"running");
+d=updateDownloadProgress(d,45);
+assert.equal(downloadPercent(d),45);
+d=updateDownloadProgress(d,100);
+d=finalizeDownload(d,{verify:()=>true});
+assert.equal(d.status,"completed");
+let failed=createDownloadRecord({id:"dl2",filename:"bad.gguf",url:"https://example.test/bad.gguf",sizeBytes:8});
+failed=transitionDownload(failed,"running");
+failed=updateDownloadProgress(failed,8);
+failed=finalizeDownload(failed,{verify:()=>false});
+assert.equal(failed.status,"failed");
+assert.throws(()=>createDownloadRecord({id:"../x",filename:"model.gguf",url:"https://x.test/a",sizeBytes:10}));
+assert.throws(()=>createDownloadRecord({id:"dl",filename:"../bad.gguf",url:"https://x.test/a",sizeBytes:10}));
+assert.throws(()=>transitionDownload(d,"running"),/transition/);
+console.log("GGUF download engine tests passed");
