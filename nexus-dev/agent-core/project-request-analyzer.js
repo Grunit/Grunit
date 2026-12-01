@@ -7,10 +7,10 @@ function safeProjectName(value){
  if(!name||name.length>60||/[<>/\\\\\u0000-\u001f]/.test(name))throw new TypeError("Invalid project name");
  return name;
 }
-export function analyzeProjectRequest(task,{projectName}={}){
+export function analyzeProjectRequest(task,{projectName,feedbackMemory=null,projectId=""}={}){
  const text=String(task||"").trim();
  if(!text||text.length>MAX_TASK_LENGTH)throw new RangeError("Project request must contain 1 to "+MAX_TASK_LENGTH+" characters");
- const language=analyzeNaturalLanguage(text);
+ const language=analyzeNaturalLanguage(text,{feedbackMemory,projectId});
  const lower=language.normalized;
  const android=has(lower,/(?:(?:android|apk|kotlin)|мобильн|андроид\w*|апк)/);
  const web=has(lower,/(?:(?:web|website|ios)|сайт|веб|браузер|айфон)/);
