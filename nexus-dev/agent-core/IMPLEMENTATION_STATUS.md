@@ -206,3 +206,10 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 - Added `node-workspace-host.js`: bounded Node filesystem adapter rooted to a workspace, with path traversal/symlink containment checks, regular-file reads/removals, size limits, and staged writes.
 - Added `node-agent-workspace.js` to compose host, workspace manager and patch application with explicit approval gates for writes, deletes and patches.
 - Added adapter/composition tests and documentation. Tests authored but not run; implementation is not yet runtime-validated. Filesystem race hardening beyond current path checks remains a concern for a production sandbox.
+
+## Node command host and integrated host facade (2026-12-01)
+- Added `node-command-host.js`: bounded subprocess host with allowlisted executable names, no shell, fixed working directory, timeout and output caps, and basic dangerous-argument rejection.
+- Added `node-agent-host.js` to compose workspace and command hosts through approval-gated `command-runner.js`.
+- Added tests and host docs; tests are authored but **not executed** in this environment.
+- Fixed async approval callback handling in `node-agent-workspace.js`.
+- Security note: command allowlisting is not an OS sandbox; use a restricted account/container and network/filesystem/process controls. Command arguments for allowlisted tools still require careful review.
