@@ -169,3 +169,34 @@ test("approved template creation writes only validated create operations",async(
   assert.equal((await fs.readdir(root)).length,4);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test("UI screen generation is approval-gated and does not write on denial",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-ui-denied-"));
+ try{
+  let request;
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"",networkEnabled:false},
+   approval:async value=>{request=value;return false;}
+  });
+  const result=await session.createUiScreen({platform:"web",screenId:"profile",title:"Profile"});
+  assert.equal(result.status,"denied");
+  assert.equal(result.networkAllowed,false);
+  assert.equal(request.kind,"ui_screen");
+  assert.deepEqual(await fs.readdir(root),[]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test("approved UI screen generation applies validated create-only files",async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"nexus-ui-approved-"));
+ try{
+  const session=createNodeAutonomousSession(root,{
+   runtime:{generate:async()=>"",networkEnabled:false},
+   approval:async()=>true
+  });
+  const result=await session.createUiScreen({platform:"web",screenId:"profile",title:"Profile"});
+  assert.equal(result.status,"applied");
+  assert.equal(result.quality.status,"clear");
+  const html=await fs.readFile(path.join(root,"screens","profile.html"),"utf8");
+  assert.match(html,/Profile/);
+  assert.equal((await fs.readdir(path.join(root,"screens"))).length,3);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
