@@ -193,3 +193,7 @@ Run from this directory using Node.js: `node --test task-engine.test.js`. Test r
 ## Memory-to-planner context integration (2026-12-01)
 - Added `project-context-memory.js` to add bounded project-specific historical decisions to planner context (20 records, max 8 KB memory payload); decisions remain explicitly untrusted data.
 - Fixed `local-planner.js` to import the CommonJS runtime contract through its default export instead of requesting unsupported named ESM exports. Static tests were not run in this environment.
+
+## Safe session recovery (2026-12-01)
+- Added `session-recovery.js` to list unfinished snapshots and prepare a resume candidate only after explicit approval; it never auto-runs tasks and requires a host executor.
+- Added tests and `SESSION_RECOVERY.md`. Tests authored but not run.
