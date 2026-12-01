@@ -23,6 +23,8 @@ Skills are reusable offline workflows. They are not model-weight training. Retri
 - `task-context.js`: combines routed skills with verified local lessons to create a bounded task context.
 - `learning-progress.js`: tracks learning statuses, exercise IDs, notes, and portable JSON backup using injected storage.
 - `agent-capabilities.js`: evaluates exact-scope capability grants and explicit approval gates; does not execute tools.
+- `agent-session.js`: bounded session state machine, event history, action/retry counters; no execution.
+- [Agent session lifecycle](../AGENT_SESSION.md)
 - [Capability policy](../CAPABILITY_POLICY.md)
 - [Learning progress schema](LEARNING_PROGRESS_SCHEMA.md)
 
