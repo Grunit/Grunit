@@ -7,8 +7,14 @@ const WORD_ALIASES = Object.freeze({
   "приложуху": "приложение",
   "приложеньку": "приложение",
   "андройд": "андроид",
+  "андройда": "андроида",
+  "андройде": "андроиде",
+  "андройду": "андроиду",
+  "андройдом": "андроидом",
   "андроидд": "андроид",
   "интеренет": "интернет",
+  "интеренета": "интернета",
+  "интеренете": "интернете",
   "интырнет": "интернет",
   "ошипка": "ошибка",
   "ошипки": "ошибки",
@@ -42,7 +48,7 @@ const INTENTS = Object.freeze([
   ["continue", /\b(продолж\w*|дальше|с того места|возобнов\w*|продолжай работу)\b/u],
   ["create_project", /\b(созда\w*|сдела\w*|разработа\w*|постро\w*|нужн\w* мне)\b.*\b(прилож\w*|сайт\w*|игр\w*|проект\w*|программ\w*)\b/u],
   ["fix_bug", /\b(исправ\w*|почин\w*|устран\w*|не работа\w*|вылета\w*|сломал\w*|ошибк\w*|баг\w*)\b/u],
-  ["add_feature", /\b(добав\w*|внедр\w*|подключ\w*|сделай еще|сделай ещё)\b/u],
+  ["add_feature", /\b(добав\w*|внедр\w*|подключ\w*|сделай еще|сделай еще)\b/u],
   ["improve_design", /\b(красив\w*|дизайн\w*|оформлен\w*|интерфейс\w*|стиль\w*|лаконич\w*|современ\w*)\b/u],
   ["build_apk", /\b(apk|собер\w*|сборк\w*|установочн\w* файл|андроид пакет)\b/u],
   ["inspect_project", /\b(проверь\w*|посмотр\w*|проанализ\w*|изуч\w*|найди проблем\w*|что не так)\b/u],
@@ -52,7 +58,7 @@ const INTENTS = Object.freeze([
 export function analyzeNaturalLanguage(input, { context = null } = {}) {
   const { original, normalized } = normalizeRussianText(input);
   const intents = INTENTS.filter(([, pattern]) => pattern.test(normalized)).map(([id]) => id);
-  const platform = /\b(android|андроид|apk|kotlin)\b/u.test(normalized) ? "android"
+  const platform = /\b(android|андроид\w*|apk|kotlin)\b/u.test(normalized) ? "android"
     : /\b(ios|iphone|айфон|веб|сайт|браузер)\b/u.test(normalized) ? "web" : null;
   const offline = /\b(без интернета|офлайн|offline|локальн\w* режим)\b/u.test(normalized);
   const asksForAutonomy = /\b(сам\w*|автоматическ\w*|автономн\w*|без моег\w* участи\w*)\b/u.test(normalized);
@@ -73,18 +79,10 @@ export function analyzeNaturalLanguage(input, { context = null } = {}) {
     ? "high" : intents.length === 1 ? "medium" : "low";
   const clarification = confidence === "low" && !context;
   return Object.freeze({
-    original,
-    normalized,
-    intents: Object.freeze(intents),
-    primaryIntent: intents[0] || "unknown",
-    platform,
-    offline,
-    asksForAutonomy,
-    features: Object.freeze(features),
-    confidence,
-    needsClarification: clarification,
-    requiresApproval: true,
-    networkAllowed: false
+    original, normalized, intents: Object.freeze(intents),
+    primaryIntent: intents[0] || "unknown", platform, offline, asksForAutonomy,
+    features: Object.freeze(features), confidence, needsClarification: clarification,
+    requiresApproval: true, networkAllowed: false
   });
 }
 
