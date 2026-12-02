@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const {evaluateBuildPolicy} = require("./build-policy.cjs");
 
 const nowMs = 1_800_000_000_000;
-const snapshot = {source: "C:\\work\\sample-project", detached: true, executionStarted: false, sha256: "a".repeat(64)};
+const snapshot = {source: "C:\\work\\sample-project", detached: true, executionStarted: false, integrityVerified: true, sha256: "a".repeat(64)};
 const consent = {confirmed: true, task: "assembleDebug", workspacePath: snapshot.source, snapshotSha256: snapshot.sha256, authorizationId: "authorization-123456", expiresAt: nowMs + 60_000};
 const isolatedSandbox = {available: true, isolationVerified: true};
 
@@ -43,6 +43,7 @@ test("policy blocks network access and invalid snapshots", () => {
   assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, sha256: "bad"}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, detached: false}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, executionStarted: true}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, integrityVerified: false}}).allowed, false);
 });
 
 test("policy fails closed when Sandbox isolation is not verified", () => {
