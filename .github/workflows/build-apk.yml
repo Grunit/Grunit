@@ -40,12 +40,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Install Android NDK and CMake
-        run: |
-          SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager -print -quit)"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "ndk;29.0.13113456" "cmake;3.31.6"
+      - name: Install Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: |
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;29.0.13113456
+            cmake;3.31.6
       - name: Build generated Android scaffold end-to-end
         run: node nexus-dev/agent-core/android-project-generator.integration.js
       - name: Fetch pinned llama.cpp source
