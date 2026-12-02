@@ -39,8 +39,8 @@ Gradle build files, plugins, annotation processors, compiler plugins, wrapper di
 
 ## Implementation sequence
 
-1. Add a sandbox capability probe and a clear unavailable state. This is diagnostic only.
-2. Implement immutable workspace staging and path/link validation with unit tests.
+1. Add a sandbox capability probe and a clear unavailable state. **Diagnostic-only probe is implemented**: it checks whether `WindowsSandbox.exe` exists, but deliberately reports `available: false` and `isolationVerified: false`. File presence alone does not prove the Windows feature, hypervisor or isolation policy is enabled. No worker can start from this result.
+2. Implement immutable workspace staging and path/link validation with unit tests. The current snapshot is a detached temporary copy with link, hard-link, special-file, size and race checks; it is **not immutable** and is not yet safe to treat as a build sandbox.
 3. Add a worker adapter for one explicitly supported isolation backend.
 4. Add one-shot consent and strict task/profile validation.
 5. Add bounded process supervision, cancellation and redacted logs.
@@ -49,4 +49,4 @@ Gradle build files, plugins, annotation processors, compiler plugins, wrapper di
 
 ## Current implementation boundary
 
-The existing Windows shell supports workspace file editing and read-only toolchain diagnostics. It does not execute Gradle, spawn a worker, or claim that a local build can complete. The Android APK workflow is built and verified separately in CI.
+The existing Windows shell supports workspace file editing, read-only toolchain diagnostics and a fail-closed Windows Sandbox executable-presence check. It does not execute Gradle, spawn a worker, verify actual sandbox isolation, or claim that a local build can complete. The Android APK workflow is built and verified separately in CI.
