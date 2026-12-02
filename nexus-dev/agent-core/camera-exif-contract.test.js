@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const root = new URL("../android/app/", import.meta.url);
 const gradle = readFileSync(new URL("build.gradle", root), "utf8");
 const activity = readFileSync(new URL("src/main/java/dev/nexus/agent/MainActivity.java", root), "utf8");
+const cameraActivity = readFileSync(new URL("src/main/java/dev/nexus/agent/CameraActivity.java", root), "utf8");
 
 test("camera processing reads EXIF rotation before decoding output JPEG", () => {
   assert.match(gradle, /androidx\.exifinterface:exifinterface:1\.3\.7/);
@@ -23,6 +24,6 @@ test("camera JPEG size remains bounded for native image inference", () => {
   assert.match(activity, /for \(int attempt = 0; attempt < 6; attempt\+\+\)/);
 });
 test("camera captures use collision-resistant filenames", () => {
-  assert.match(activity, /"NEXUS_" \+ stamp \+ "_" \+ System\.currentTimeMillis\(\) \+ "\.jpg"/);
+  assert.match(cameraActivity, /"NEXUS_" \+ stamp \+ "_" \+ System\.currentTimeMillis\(\) \+ "\.jpg"/);
 });
 
