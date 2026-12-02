@@ -13,7 +13,7 @@ export function createNodeCommandHost(workspaceRoot,{timeoutMs=120000,outputByte
   return await new Promise((resolve,reject)=>{
    const child=spawn(command.executable,command.args,{cwd, shell:false, windowsHide:true, env:{PATH:process.env.PATH||"",HOME:process.env.HOME||"",TMPDIR:process.env.TMPDIR||"/tmp"}});
    let stdout="",stderr="",bytes=0,timedOut=false,closed=false;
-   const collect=(stream,target)=>stream.on("data",chunk=>{if(bytes>=limit)return;const text=chunk.toString("utf8"),remaining=limit-bytes;const kept=text.slice(0,remaining);target(kept);bytes+=Buffer.byteLength(kept);});
+   const collect=(stream,target)=>stream.on("data",chunk=>{if(bytes>=limit)return;const remaining=limit-bytes;const kept=chunk.subarray(0,remaining);target(kept.toString("utf8"));bytes+=kept.length;});
    collect(child.stdout,t=>stdout+=t);collect(child.stderr,t=>stderr+=t);
    const timer=setTimeout(()=>{timedOut=true;child.kill("SIGTERM");setTimeout(()=>{if(!closed)child.kill("SIGKILL");},1000);},timeout);
    child.on("error",err=>{clearTimeout(timer);reject(err);});
