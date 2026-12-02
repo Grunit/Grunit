@@ -22,3 +22,7 @@ test("camera JPEG size remains bounded for native image inference", () => {
   assert.match(activity, /final int maxBytes = 1800 \* 1024/);
   assert.match(activity, /for \(int attempt = 0; attempt < 6; attempt\+\+\)/);
 });
+test("camera captures use collision-resistant filenames", () => {
+  assert.match(activity, /"NEXUS_" \+ stamp \+ "_" \+ System\.currentTimeMillis\(\) \+ "\.jpg"/);
+});
+
