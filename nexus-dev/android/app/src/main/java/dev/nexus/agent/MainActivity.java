@@ -499,9 +499,6 @@ public final class MainActivity extends Activity {
                 if (!backup.renameTo(target)) {
                     throw new IllegalStateException("Не удалось восстановить предыдущую модель после прерванной замены");
                 }
-            } else if (target.isFile() && backup.exists()) {
-                // A complete target means the atomic replacement already committed.
-                backup.delete();
             }
             if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
                 byte[] existingHeader = new byte[8];
@@ -516,6 +513,8 @@ public final class MainActivity extends Activity {
                         && existingHeader[2] == 'U' && existingHeader[3] == 'F'
                         && existingVersion >= 2 && existingVersion <= 3) {
                     String existingHash = sha256File(target);
+                    // Retain a backup until the replacement target has passed GGUF validation.
+                    if (backup.isFile()) backup.delete();
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
                             .putString("name", modelFileName).putLong("size", target.length())
@@ -533,6 +532,11 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if (!target.delete()) throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
+                // If a prior replacement was interrupted, restore its backup before
+                // starting another download so the last known model is not discarded.
+                if (backup.isFile() && !backup.renameTo(target)) {
+                    throw new IllegalStateException("Не удалось восстановить резервную копию предыдущей модели");
+                }
             }
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
             if (storage.getAvailableBytes() < minFree) {
