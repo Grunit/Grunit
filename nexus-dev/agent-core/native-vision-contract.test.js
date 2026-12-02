@@ -24,6 +24,8 @@ test("image inference is bounded, uses mtmd and shares the serialized inference 
   assert.match(native, /mtmd_helper_bitmap_init_from_buf/);
   assert.match(native, /mtmd_tokenize\(g_mtmd/);
   assert.match(native, /mtmd_helper_eval_chunks\(/);
+  assert.match(native, /bool decode_failed = false/);
+  assert.match(native, /Ошибка декодирования ответа vision-модели/);
   assert.match(native, /mtmd_helper_video_free/);
   assert.match(native, /mtmd_input_chunks_free/);
   assert.match(cmake, /LLAMA_BUILD_MTMD ON/);
