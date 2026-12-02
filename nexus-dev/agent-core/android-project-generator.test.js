@@ -36,3 +36,16 @@ test("Android WebView asset stays byte-for-byte in sync with tested generator", 
   const asset = path.resolve(__dirname, "../android/app/src/main/assets/android-project-generator.js");
   assert.equal(fs.readFileSync(asset, "utf8"), fs.readFileSync(path.join(__dirname, "android-project-generator.js"), "utf8"));
 });
+
+
+test("WebView scaffold application is approval-gated and never overwrites existing files", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.resolve(__dirname, "../android/app/src/main/assets/index.html"), "utf8");
+  assert.ok(html.includes('id="applyScaffold"'));
+  assert.ok(html.includes("NexusAndroid.getWorkspaceStatus()"));
+  assert.ok(html.includes("workspace.state!=='selected'"));
+  assert.ok(html.includes("type:'create',path,content,expectedSha256:''"));
+  assert.ok(html.includes("window.confirm('Создать '"));
+  assert.ok(html.includes("NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}),true)"));
+});
