@@ -13,7 +13,7 @@ export function createNodeCommandHost(workspaceRoot,{timeoutMs=120000,outputByte
   return await new Promise((resolve,reject)=>{
    const child=spawn(command.executable,command.args,{cwd, shell:false, windowsHide:true, env:{PATH:process.env.PATH||"",HOME:process.env.HOME||"",TMPDIR:process.env.TMPDIR||"/tmp"}});
    let stdout="",stderr="",bytes=0,timedOut=false,closed=false;
-   const collect=(stream,target)=>stream.on("data",chunk=>{if(bytes>=limit)return;const remaining=limit-bytes;const kept=chunk.subarray(0,remaining);target(kept.toString("utf8"));bytes+=kept.length;});
+   const collect=(stream,target)=>stream.on("data",chunk=>{if(bytes>=limit)return;const remaining=limit-bytes;const kept=chunk.subarray(0,remaining);let decoded=kept.toString("utf8");while(decoded&&Buffer.byteLength(decoded)>kept.length)decoded=decoded.slice(0,-1);target(decoded);bytes+=kept.length;});
    collect(child.stdout,t=>stdout+=t);collect(child.stderr,t=>stderr+=t);
    const timer=setTimeout(()=>{timedOut=true;child.kill("SIGTERM");setTimeout(()=>{if(!closed)child.kill("SIGKILL");},1000);},timeout);
    child.on("error",err=>{clearTimeout(timer);reject(err);});
