@@ -51,7 +51,7 @@ export function createPairingAuthority({
     prune();
     while (challenges.size >= maxChallenges) challenges.delete(challenges.keys().next().value);
     const challenge = {nonce: randomBytes(32).toString("hex"), expiresAt: now() + challengeTtlMs};
-    challenges.set(challenge.nonce, {...challenge, clientId});
+    challenges.set(challenge.nonce, {...challenge, clientId, failedAttempts: 0});
     return Object.freeze({...challenge});
   }
 
@@ -60,12 +60,19 @@ export function createPairingAuthority({
         !CLIENT_ID.test(clientId) || typeof proof !== "string" || !PROOF.test(proof)) return null;
 
     const saved = challenges.get(nonce);
-    challenges.delete(nonce); // A challenge is consumed on the first verification attempt.
-    if (!saved || saved.clientId !== clientId || saved.expiresAt !== expiresAt || saved.expiresAt <= now()) return null;
+    if (!saved || saved.clientId !== clientId || saved.expiresAt !== expiresAt || saved.expiresAt <= now()) {
+      challenges.delete(nonce);
+      return null;
+    }
 
     const expected = Buffer.from(createPairingProof(key, {nonce, expiresAt}, clientId), "hex");
     const supplied = Buffer.from(proof, "hex");
-    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+      saved.failedAttempts += 1;
+      if (saved.failedAttempts >= 5) challenges.delete(nonce);
+      return null;
+    }
+    challenges.delete(nonce); // Consume only after a valid proof; cap invalid attempts to prevent guessing.
 
     prune();
     while (sessions.size >= maxSessions) sessions.delete(sessions.keys().next().value);
