@@ -155,3 +155,12 @@
 - B1/B2: новый CI workflow `46852947355` завершился успешно на коммите `7a82202`: core tests, Android APK build, APK/native vision verification прошли. Это подтверждает компиляцию/статические контракты, но не заменяет физический тест CameraX и inference на телефоне.
 - Свежий APK workflow опубликован как artifact `NEXUS-DEV-debug-apk` (artifact ID `15589752572`); APK извлечён и ZIP-целостность проверена локально.
 - Следующий шаг: прогнать новые тесты pairing в CI; затем спроектировать и реализовать transport с локальным TLS/подтверждением fingerprint, не открывая произвольный доступ к командам. По камере — тестировать совместимую пару GGUF/mmproj на реальном устройстве и измерить RAM/время ответа.
+
+
+### Итерация 11 — 2026-12-02 — подтверждённая Android/Windows сборка 1001
+- GitHub Actions run `46961045891` для commit `b6bc0c4b14be7f8d4a75c68fe7ef9d1b0cd03b97` завершился с итогом `success`: Android APK, Windows installer и core tests — все три job успешны.
+- Android: Gradle `:app:assembleDebug` завершился успешно; CI проверил ZIP/APK и наличие arm64 `libnexus_native.so`, `libllama.so`, `libmtmd.so`, а также JNI entry points `nativeGenerateImage` и `nativeLoadModel`.
+- APK artifact ID `15649298071`, ZIP SHA-256 `ac997762a94d19d189c3d27f8a416d173f51c9b26555323d83ae9b5b0577d3f9`. Архив скачан и ZIP integrity проверена локально; APK размером 85,694,209 байт, SHA-256 `b8816b386f66824d10f37259fc9cad4a0402b047f7bb39252b25056e966f4061`. Проверены AndroidManifest.xml, библиотеки arm64-v8a и x86_64, JNI-символы image/model load.
+- Windows: NSIS x64 installer artifact ID `15647288780`; архив проверен, SHA-256 ZIP совпал с GitHub digest `6dedfcb5ec7ab34bda26b22d6dea2db3d6e73227114111bb72058b82530110ce`.
+- Важно: это подтверждение CI-сборки и структуры артефактов, не установка/запуск на физическом Android или Windows устройстве. Реальный vision inference с совместимой GGUF+mmproj парой, камера и производительность на телефоне ещё не проверены.
+- Следующий этап: безопасный build worker для Windows остаётся заблокированным до доказуемой изоляции; затем — pairing/transport и тесты физического устройства. Не запускать Gradle на host напрямую и не ослаблять fail-closed policy.
