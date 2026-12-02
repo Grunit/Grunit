@@ -58,6 +58,20 @@ test("native workspace bridge confines file operations to the selected folder", 
   assert.match(main, /жёсткими ссылками/);
 });
 
+test("workspace file IO opens verified file handles and rejects links and hardlinks", () => {
+  assert.match(main, /function sameWorkspaceFile\(before, after\)/);
+  assert.match(main, /fs\.lstat\(safeTarget\)/);
+  assert.match(main, /before\.nlink > 1/);
+  assert.match(main, /fs\.constants\.O_NOFOLLOW/);
+  assert.match(main, /sameWorkspaceFile\(before, opened\)/);
+  assert.match(main, /sameWorkspaceFile\(opened, after\)/);
+  assert.match(main, /fs\.constants\.O_EXCL/);
+  assert.match(main, /handle\.truncate\(0\)/);
+  assert.match(main, /handle\.sync\(\)/);
+  assert.match(main, /Файл изменился во время чтения/);
+  assert.match(main, /Файл изменился перед записью/);
+});
+
 test("Windows shared renderer loads the native workspace editor", () => {
   const assets = path.join(root, "../android/app/src/main/assets");
   const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
