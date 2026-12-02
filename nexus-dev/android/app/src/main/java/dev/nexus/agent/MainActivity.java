@@ -41,6 +41,7 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 2404;
+    private static final int CAMERA_REQUEST = 2407;
     private static final int MODEL_PICKER_REQUEST = 2405;
     private static final int WORKSPACE_PICKER_REQUEST = 2406;
     private static final String WORKSPACE_PREFS = "nexus_workspace";
@@ -108,6 +109,17 @@ public final class MainActivity extends Activity {
     }
 
     private final class AndroidBridge {
+        @JavascriptInterface
+        public void openCamera() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(MainActivity.this, CameraActivity.class), CAMERA_REQUEST);
+                } catch (Exception error) {
+                    publishCameraResult(null, "Не удалось открыть камеру: " + error.getClass().getSimpleName());
+                }
+            });
+        }
+
         @JavascriptInterface
         public void chooseWorkspace() {
             runOnUiThread(() -> {
@@ -1112,8 +1124,45 @@ public final class MainActivity extends Activity {
                 "window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")", null));
     }
 
+    private void publishCameraResult(String imageData, String error) {
+        if (webView == null) return;
+        try {
+            JSONObject result = new JSONObject();
+            result.put("dataUrl", imageData == null ? JSONObject.NULL : imageData);
+            result.put("error", error == null ? JSONObject.NULL : error);
+            webView.post(() -> webView.evaluateJavascript(
+                    "window.onNexusCameraResult && window.onNexusCameraResult(" + result.toString() + ")", null));
+        } catch (JSONException ignored) { }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == CAMERA_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                String path = data.getStringExtra(CameraActivity.EXTRA_IMAGE_PATH);
+                try {
+                    if (path == null) throw new java.io.IOException("Путь к снимку не получен");
+                    File photo = new File(path);
+                    long length = photo.length();
+                    if (!photo.isFile() || length <= 0 || length > 5L * 1024L * 1024L) {
+                        throw new java.io.IOException("Снимок пустой или превышает лимит 5 МБ");
+                    }
+                    ByteArrayOutputStream output = new ByteArrayOutputStream((int) length);
+                    try (InputStream input = new java.io.FileInputStream(photo)) {
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    }
+                    String encoded = android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP);
+                    publishCameraResult("data:image/jpeg;base64," + encoded, null);
+                } catch (Exception error) {
+                    publishCameraResult(null, "Не удалось прочитать снимок: " + error.getMessage());
+                }
+            } else {
+                publishCameraResult(null, "Съёмка отменена");
+            }
+            return;
+        }
         if (requestCode == WORKSPACE_PICKER_REQUEST) {
             handleWorkspaceResult(resultCode, data);
             return;
