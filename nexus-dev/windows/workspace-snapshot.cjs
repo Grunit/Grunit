@@ -144,4 +144,71 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
   }
 }
 
-module.exports = {createWorkspaceSnapshot, DEFAULT_LIMITS};
+
+async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
+  const limits = {...DEFAULT_LIMITS, ...overrides};
+  const rootStat = await fs.lstat(snapshotPath, {bigint: true});
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error("Snapshot root must be a real directory");
+  const root = await fs.realpath(snapshotPath);
+  const digest = crypto.createHash("sha256");
+  let entriesSeen = 0;
+  let totalBytes = 0;
+
+  async function walk(directory, relativeDir = ".", depth = 0) {
+    if (depth > limits.maxDepth) throw new Error("Snapshot depth limit exceeded");
+    const names = await fs.readdir(directory);
+    names.sort();
+    for (const name of names) {
+      entriesSeen += 1;
+      if (entriesSeen > limits.maxEntries) throw new Error("Snapshot entry limit exceeded");
+      const fullPath = path.join(directory, name);
+      const relative = relativeDir === "." ? name : path.join(relativeDir, name);
+      if (!inside(root, fullPath)) throw new Error("Snapshot path escaped its root: " + relative);
+      const before = await fs.lstat(fullPath, {bigint: true});
+      if (before.isSymbolicLink()) throw new Error("Snapshot contains a symbolic link or junction: " + relative);
+      if (before.isDirectory()) {
+        digest.update("directory\\0");
+        digest.update(relative.replace(/\\\\/g, "/"));
+        digest.update("\\0");
+        await walk(fullPath, relative, depth + 1);
+        const after = await fs.lstat(fullPath, {bigint: true});
+        if (!sameFile(before, after)) throw new Error("Snapshot changed during verification: " + relative);
+        continue;
+      }
+      if (!before.isFile() || before.nlink > 1n) throw new Error("Snapshot contains an unsupported file: " + relative);
+      if (before.size > BigInt(limits.maxFileBytes)) throw new Error("Snapshot file size limit exceeded: " + relative);
+      totalBytes += Number(before.size);
+      if (totalBytes > limits.maxTotalBytes) throw new Error("Snapshot total size limit exceeded");
+      const input = await fs.open(fullPath, fs.constants.O_RDONLY | NOFOLLOW);
+      try {
+        const opened = await input.stat({bigint: true});
+        if (!sameFile(before, opened)) throw new Error("Snapshot changed before verification: " + relative);
+        digest.update("file\\0");
+        digest.update(relative.replace(/\\\\/g, "/"));
+        digest.update("\\0");
+        digest.update(String(before.size));
+        digest.update("\\0");
+        const buffer = Buffer.allocUnsafe(64 * 1024);
+        let position = 0;
+        while (true) {
+          const {bytesRead} = await input.read(buffer, 0, buffer.length, position);
+          if (!bytesRead) break;
+          digest.update(buffer.subarray(0, bytesRead));
+          position += bytesRead;
+        }
+        const after = await input.stat({bigint: true});
+        if (!sameFile(before, after) || position !== Number(before.size)) {
+          throw new Error("Snapshot changed during verification: " + relative);
+        }
+        digest.update("\\0end-file\\0");
+      } finally {
+        await input.close();
+      }
+    }
+  }
+
+  await walk(root);
+  return {sha256: digest.digest("hex"), entriesSeen, totalBytes};
+}
+
+module.exports = {createWorkspaceSnapshot, hashWorkspaceSnapshot, DEFAULT_LIMITS};
