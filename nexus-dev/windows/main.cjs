@@ -107,6 +107,41 @@ ipcMain.handle("nexus:workspace-write", async (event, relativePath, content) => 
   return {saved: true, path: relativePath, bytes: Buffer.byteLength(content, "utf8")};
 });
 
+
+async function exists(target) {
+  try { await fs.access(target); return true; } catch (_) { return false; }
+}
+
+ipcMain.handle("nexus:toolchain-check", async (event) => {
+  assertTrustedSender(event);
+  const javaHome = process.env.JAVA_HOME || "";
+  const sdkRoot = process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME ||
+    (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Android", "Sdk") : "");
+  const javaReleasePath = javaHome ? path.join(javaHome, "release") : "";
+  let javaVersion = null;
+  if (javaReleasePath && await exists(javaReleasePath)) {
+    const release = await fs.readFile(javaReleasePath, "utf8");
+    javaVersion = (release.match(/^JAVA_VERSION="([^"]+)"/m) || [])[1] || null;
+  }
+  const wrapper = selectedWorkspace ? path.join(selectedWorkspace, "gradlew.bat") : "";
+  const wrapperUnix = selectedWorkspace ? path.join(selectedWorkspace, "gradlew") : "";
+  const hasWrapper = !!(wrapper && (await exists(wrapper) || await exists(wrapperUnix)));
+  const platformsPath = sdkRoot ? path.join(sdkRoot, "platforms") : "";
+  const buildToolsPath = sdkRoot ? path.join(sdkRoot, "build-tools") : "";
+  const platformEntries = platformsPath && await exists(platformsPath) ? await fs.readdir(platformsPath) : [];
+  const buildToolEntries = buildToolsPath && await exists(buildToolsPath) ? await fs.readdir(buildToolsPath) : [];
+  const javaReady = !!(javaHome && javaVersion);
+  const sdkReady = !!(sdkRoot && platformEntries.some(x => /^android-\\d+$/.test(x)) && buildToolEntries.length);
+  return {
+    checked: true,
+    java: {ready: javaReady, version: javaVersion, configured: !!javaHome},
+    androidSdk: {ready: sdkReady, configured: !!sdkRoot, platforms: platformEntries.filter(x => /^android-\\d+$/.test(x)).sort(), buildTools: buildToolEntries.sort()},
+    gradleWrapper: {ready: hasWrapper, workspaceSelected: !!selectedWorkspace},
+    ready: javaReady && sdkReady && hasWrapper,
+    executionStarted: false
+  };
+});
+
 ipcMain.handle("nexus:workspace-status", (event) => {
   assertTrustedSender(event);
   return selectedWorkspace
