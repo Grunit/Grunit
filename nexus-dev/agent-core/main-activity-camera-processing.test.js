@@ -73,3 +73,18 @@ test("mmproj picker reports executor shutdown instead of throwing during activit
   assert.match(branch, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
   assert.match(branch, /Обработчик моделей уже остановлен/);
 });
+
+test("WebView callbacks capture a stable instance and ignore activity teardown", () => {
+  assert.match(main, /private volatile WebView webView;/);
+  const start = main.indexOf("private void postWebViewJavascript(String javascript)");
+  const end = main.indexOf("private void publishInferenceStatus", start);
+  assert.ok(start >= 0 && end > start);
+  const helper = main.slice(start, end);
+  assert.match(helper, /WebView target = webView/);
+  assert.match(helper, /if \(webView != target\) return/);
+  assert.match(helper, /target\.evaluateJavascript\(javascript, null\)/);
+  assert.match(helper, /catch \(IllegalStateException ignored\)/);
+  assert.match(main, /postWebViewJavascript\("window\.onNexusCameraResult/);
+  assert.match(main, /postWebViewJavascript\("window\.onNexusMmprojStatus/);
+  assert.match(main, /postWebViewJavascript\("window\.onNexusVisionResult/);
+});
