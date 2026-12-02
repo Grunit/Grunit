@@ -154,9 +154,10 @@ test("snapshot verification enforces resource limits independently", async (t) =
   const f = await fixture(t);
   await fs.mkdir(f.destination);
   await fs.writeFile(path.join(f.destination, "large.txt"), "12345");
+  await fs.writeFile(path.join(f.destination, "second.txt"), "x");
   await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxFileBytes: 4}), /file size limit/);
   await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxTotalBytes: 4}), /total size limit/);
-  await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxEntries: 0}), /entry limit/);
+  await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxEntries: 1}), /entry limit/);
 });
 
 test("snapshot verification rejects a symbolic-link root", async (t) => {
