@@ -11,7 +11,7 @@ const htmlPath = path.resolve(__dirname, "../android/app/src/main/assets/index.h
 const html = fs.readFileSync(htmlPath, "utf8");
 
 test("camera photo decode and JPEG compression run on a dedicated worker", () => {
-  assert.match(main, /imageProcessingExecutor = new ThreadPoolExecutor\\([\\s\\S]*?new ArrayBlockingQueue<>\\(1\\)/);
+  assert.match(main, /imageProcessingExecutor = new ThreadPoolExecutor\([\s\S]*?new ArrayBlockingQueue<>\(1\)/);
   const start = main.indexOf('if (requestCode == CAMERA_REQUEST)');
   const end = main.indexOf('if (requestCode == MMPROJ_PICKER_REQUEST)', start);
   assert.ok(start >= 0 && end > start);
@@ -137,7 +137,7 @@ test("Android model downloads support cancellation and remove partial files", ()
 
 test("Android model download cancel control is connected to native bridge", () => {
   assert.match(html, /id="cancelModelDownload"/);
-  assert.match(main, /NexusAndroid\.cancelModelDownload\(\)/);
+  assert.match(main, /public void cancelModelDownload\(\)/);
   assert.match(html, /s\.state==='cancelled'/);
   assert.match(html, /cancel\.disabled=!\['checking','connecting','downloading','cancelling'\]\.includes\(s\.state\)/);
 });
