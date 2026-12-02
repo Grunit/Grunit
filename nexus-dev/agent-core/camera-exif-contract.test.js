@@ -27,3 +27,9 @@ test("camera captures use collision-resistant filenames", () => {
   assert.match(cameraActivity, /"NEXUS_" \+ stamp \+ "_" \+ System\.currentTimeMillis\(\) \+ "\.jpg"/);
 });
 
+
+test("camera ignores repeated capture taps while a photo is being saved", () => {
+  assert.match(cameraActivity, /if \(captureInProgress\)\s*\{[\s\S]*?Снимок уже сохраняется/);
+  assert.match(cameraActivity, /captureInProgress = true;\s*imageCapture\.takePicture/);
+  assert.match(cameraActivity, /captureInProgress = false;\s*statusView\.setText\("Ошибка съёмки:/);
+});
