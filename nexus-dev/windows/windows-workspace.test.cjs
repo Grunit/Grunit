@@ -1,0 +1,42 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const ui = fs.readFileSync(path.join(root, "android/app/src/main/assets/windows-workspace.js"), "utf8");
+const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
+const preload = fs.readFileSync(path.join(__dirname, "preload.cjs"), "utf8");
+
+test("Windows UI exposes build policy only after a detached snapshot is prepared", () => {
+  assert.match(ui, /id="nxDeskPolicy"[^>]*disabled/);
+  assert.match(ui, /api\.createWorkspaceSnapshot\(\)/);
+  assert.match(ui, /\$\('nxDeskPolicy'\)\.disabled = false/);
+  assert.match(ui, /api\.checkBuildPolicy\(true\)/);
+  assert.match(ui, /\$\('nxDeskPolicy'\)\.disabled = true/);
+});
+
+test("build policy IPC is restricted to the trusted renderer and explicit boolean confirmation", () => {
+  assert.match(main, /ipcMain\.handle\("nexus:build-policy-check"/);
+  assert.match(main, /assertTrustedSender\(event\)/);
+  assert.match(main, /typeof confirmed !== "boolean"/);
+  assert.match(preload, /checkBuildPolicy: \(confirmed = false\) => ipcRenderer\.invoke\("nexus:build-policy-check", confirmed\)/);
+});
+
+test("policy preflight never starts Gradle or a child process", () => {
+  const start = main.indexOf('ipcMain.handle("nexus:build-policy-check"');
+  const end = main.indexOf('ipcMain.handle("nexus:workspace-snapshot-cleanup"', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = main.slice(start, end);
+  assert.match(handler, /evaluateBuildPolicy/);
+  assert.match(handler, /executionStarted: false/);
+  assert.doesNotMatch(handler, /spawn\(|exec\(|execFile\(/);
+  assert.doesNotMatch(handler, /gradlew/);
+});
+
+test("policy UI explains that a positive decision is not an executed build", () => {
+  assert.match(ui, /исполнитель Gradle ещё не подключён/);
+  assert.match(ui, /Исполнение Gradle не запускалось/);
+});
