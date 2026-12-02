@@ -1,0 +1,57 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const {createWorkspaceSnapshot} = require("./workspace-snapshot.cjs");
+
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "nexus-snapshot-test-"));
+  t.after(() => fs.rm(root, {recursive: true, force: true}));
+  const source = path.join(root, "project");
+  await fs.mkdir(source);
+  return {root, source, destination: path.join(root, "snapshot")};
+}
+
+test("snapshot copies ordinary project files and returns a digest without executing code", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(path.join(f.source, "app"));
+  await fs.writeFile(path.join(f.source, "settings.gradle"), "rootProject.name='demo'");
+  await fs.writeFile(path.join(f.source, "app", "build.gradle"), "plugins {}");
+  await fs.mkdir(path.join(f.source, ".gradle"));
+  await fs.writeFile(path.join(f.source, ".gradle", "cache.bin"), "skip");
+  const result = await createWorkspaceSnapshot(f.source, f.destination);
+  assert.equal(result.files, 2);
+  assert.equal(result.immutable, true);
+  assert.equal(result.executionStarted, false);
+  assert.equal(await fs.readFile(path.join(f.destination, "settings.gradle"), "utf8"), "rootProject.name='demo'");
+  await assert.rejects(fs.access(path.join(f.destination, ".gradle")));
+  assert.match(result.sha256, /^[a-f0-9]{64}$/);
+});
+
+test("snapshot rejects a destination inside the source workspace", async (t) => {
+  const f = await fixture(t);
+  await assert.rejects(createWorkspaceSnapshot(f.source, path.join(f.source, "snapshot")), /outside the source/);
+});
+
+test("snapshot rejects symbolic links and removes its partial destination", async (t) => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.root, "outside.txt"), "secret");
+  try {
+    await fs.symlink(path.join(f.root, "outside.txt"), path.join(f.source, "escape.txt"));
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP"].includes(error.code)) return t.skip("Symlink creation is unavailable");
+    throw error;
+  }
+  await assert.rejects(createWorkspaceSnapshot(f.source, f.destination), /symbolic link or junction/);
+  await assert.rejects(fs.access(f.destination));
+});
+
+test("snapshot enforces entry and file-size limits", async (t) => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.source, "large.txt"), "12345");
+  await assert.rejects(createWorkspaceSnapshot(f.source, f.destination, {maxFileBytes: 4}), /file size limit/);
+  await assert.rejects(fs.access(f.destination));
+});
