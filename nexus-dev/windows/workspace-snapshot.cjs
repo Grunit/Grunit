@@ -167,9 +167,9 @@ async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
       const before = await fs.lstat(fullPath, {bigint: true});
       if (before.isSymbolicLink()) throw new Error("Snapshot contains a symbolic link or junction: " + relative);
       if (before.isDirectory()) {
-        digest.update("directory\\0");
-        digest.update(relative.replace(/\\\\/g, "/"));
-        digest.update("\\0");
+        digest.update("directory\0");
+        digest.update(relative.replace(/\\/g, "/"));
+        digest.update("\0");
         await walk(fullPath, relative, depth + 1);
         const after = await fs.lstat(fullPath, {bigint: true});
         if (!sameFile(before, after)) throw new Error("Snapshot changed during verification: " + relative);
@@ -183,11 +183,11 @@ async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
       try {
         const opened = await input.stat({bigint: true});
         if (!sameFile(before, opened)) throw new Error("Snapshot changed before verification: " + relative);
-        digest.update("file\\0");
-        digest.update(relative.replace(/\\\\/g, "/"));
-        digest.update("\\0");
+        digest.update("file\0");
+        digest.update(relative.replace(/\\/g, "/"));
+        digest.update("\0");
         digest.update(String(before.size));
-        digest.update("\\0");
+        digest.update("\0");
         const buffer = Buffer.allocUnsafe(64 * 1024);
         let position = 0;
         while (true) {
@@ -200,7 +200,7 @@ async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
         if (!sameFile(before, after) || position !== Number(before.size)) {
           throw new Error("Snapshot changed during verification: " + relative);
         }
-        digest.update("\\0end-file\\0");
+        digest.update("\0end-file\0");
       } finally {
         await input.close();
       }
