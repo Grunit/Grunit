@@ -359,8 +359,8 @@ if(scaffoldButton){
    try{workspace=JSON.parse(NexusAndroid.getWorkspaceStatus());}catch(_){scaffoldStatus.textContent='Не удалось проверить выбранную рабочую папку.';return;}
    if(!workspace||workspace.state!=='selected'){scaffoldStatus.textContent='Сначала выбери папку проекта кнопкой «Выбрать папку проекта».';return;}
    const operations=Object.entries(scaffoldProposal.files).map(([path,content])=>({type:'create',path,content,expectedSha256:''}));
-   const names=operations.map(op=>op.path).join('\\n');
-   if(!window.confirm('Создать '+operations.length+' файлов Android-проекта в выбранной папке «'+(workspace.name||'')+'»?\\n\\n'+names+'\\n\\nСуществующие файлы и папки с такими именами не будут перезаписаны.'))return;
+   const names=operations.map(op=>op.path).join('\n');
+   if(!window.confirm('Создать '+operations.length+' файлов Android-проекта в выбранной папке «'+(workspace.name||'')+'»?\n\n'+names+'\n\nСуществующие файлы и папки с такими именами не будут перезаписаны.'))return;
    applyScaffold.disabled=true;applyScaffold.textContent='Создание…';scaffoldApplyPending=true;
    scaffoldStatus.textContent='Записываю подтверждённый каркас. При ошибке приложение выполнит откат созданных файлов и пустых папок.';
    NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}),true);
