@@ -595,15 +595,12 @@ public final class MainActivity extends Activity {
                     Uri createdUri = DocumentsContract.createDocument(getContentResolver(), update.uri,
                             mimeTypeForWorkspaceFile(name), name);
                     if (createdUri == null) throw new IllegalStateException("Не удалось создать файл: " + update.path);
-                    String actualName = readWorkspaceDocumentName(createdUri);
-                    if (!name.equals(actualName)) {
-                        try { DocumentsContract.deleteDocument(getContentResolver(), createdUri); }
-                        catch (Exception ignored) { }
-                        throw new IllegalStateException("Хранилище изменило имя нового файла: ожидалось "
-                                + name + ", получено " + actualName);
-                    }
                     WorkspaceUpdate created = new WorkspaceUpdate(createdUri, update.path, update.before, update.after, true);
                     applied.add(created);
+                    String actualName = readWorkspaceDocumentName(createdUri);
+                    if (!name.equals(actualName))
+                        throw new IllegalStateException("Хранилище изменило имя нового файла: ожидалось "
+                                + name + ", получено " + actualName);
                     try (java.io.OutputStream output = getContentResolver().openOutputStream(createdUri, "w")) {
                         if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
                         output.write(update.after); output.flush();
