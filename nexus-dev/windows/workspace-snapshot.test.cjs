@@ -133,6 +133,32 @@ test("snapshot digest matches an independent verification pass", async (t) => {
   assert.equal(verified.entriesSeen, created.entriesSeen);
 });
 
+test("snapshot verification rejects hard-linked files", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(f.destination);
+  const original = path.join(f.destination, "original.txt");
+  const linked = path.join(f.destination, "linked.txt");
+  await fs.writeFile(original, "shared data");
+  try {
+    await fs.link(original, linked);
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP"].includes(error.code)) {
+      return t.skip("Hard-link creation is unavailable");
+    }
+    throw error;
+  }
+  await assert.rejects(hashWorkspaceSnapshot(f.destination), /unsupported file/);
+});
+
+test("snapshot verification enforces resource limits independently", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(f.destination);
+  await fs.writeFile(path.join(f.destination, "large.txt"), "12345");
+  await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxFileBytes: 4}), /file size limit/);
+  await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxTotalBytes: 4}), /total size limit/);
+  await assert.rejects(hashWorkspaceSnapshot(f.destination, {maxEntries: 0}), /entry limit/);
+});
+
 test("snapshot verification rejects a symbolic-link root", async (t) => {
   const f = await fixture(t);
   await fs.mkdir(f.destination);
