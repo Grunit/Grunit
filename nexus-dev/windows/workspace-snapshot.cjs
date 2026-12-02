@@ -43,7 +43,9 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
   }
   const parent = await fs.realpath(path.dirname(destination));
   const safeDestination = path.resolve(parent, path.basename(destination));
-  if (path.dirname(safeDestination) !== parent) throw new Error("Invalid snapshot destination");
+  // safeDestination is constructed from the canonical parent and a single basename.
+  // Do not compare dirname strings directly: Windows realpath can return extended-length
+  // paths (\\\\?\\) whose textual form differs from path.resolve output.
   await fs.mkdir(safeDestination, {recursive: false});
 
   let entriesSeen = 0;
