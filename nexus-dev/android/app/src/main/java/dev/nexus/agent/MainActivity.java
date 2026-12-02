@@ -1,6 +1,8 @@
 package dev.nexus.agent;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -1144,14 +1146,40 @@ public final class MainActivity extends Activity {
                     if (path == null) throw new java.io.IOException("Путь к снимку не получен");
                     File photo = new File(path);
                     long length = photo.length();
-                    if (!photo.isFile() || length <= 0 || length > 5L * 1024L * 1024L) {
-                        throw new java.io.IOException("Снимок пустой или превышает лимит 5 МБ");
+                    if (!photo.isFile() || length <= 0 || length > 20L * 1024L * 1024L) {
+                        throw new java.io.IOException("Снимок пустой или превышает лимит 20 МБ");
                     }
-                    ByteArrayOutputStream output = new ByteArrayOutputStream((int) length);
-                    try (InputStream input = new java.io.FileInputStream(photo)) {
-                        byte[] buffer = new byte[8192];
-                        int count;
-                        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        throw new java.io.IOException("Не удалось определить размер снимка");
+                    }
+                    int sampleSize = 1;
+                    while (Math.max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 1600) {
+                        sampleSize *= 2;
+                    }
+                    BitmapFactory.Options decode = new BitmapFactory.Options();
+                    decode.inSampleSize = sampleSize;
+                    decode.inPreferredConfig = Bitmap.Config.RGB_565;
+                    Bitmap bitmap = BitmapFactory.decodeFile(photo.getAbsolutePath(), decode);
+                    if (bitmap == null) throw new java.io.IOException("Не удалось декодировать снимок");
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    try {
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output);
+                    } finally {
+                        bitmap.recycle();
+                    }
+                    if (output.size() > 1800 * 1024) {
+                        Bitmap retry = BitmapFactory.decodeFile(photo.getAbsolutePath(), decode);
+                        if (retry != null) {
+                            output.reset();
+                            try { retry.compress(Bitmap.CompressFormat.JPEG, 62, output); }
+                            finally { retry.recycle(); }
+                        }
+                    }
+                    if (output.size() <= 0 || output.size() > 1800 * 1024) {
+                        throw new java.io.IOException("Не удалось уменьшить снимок до безопасного размера");
                     }
                     String encoded = android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP);
                     publishCameraResult("data:image/jpeg;base64," + encoded, null);
