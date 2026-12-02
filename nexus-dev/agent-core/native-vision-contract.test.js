@@ -21,7 +21,15 @@ test("vision readiness is session-scoped and camera analysis stays disabled unti
   assert.match(java, /prefs\.getBoolean\("vision_ready", false\) && visionReadyInMemory/);
   assert.match(java, /visionReadyInMemory = loadStatus\.optBoolean\("ok", false\) && loadStatus\.optBoolean\("visionReady", false\)/);
   assert.match(java, /if \(!visionReadyInMemory\) \{/);
-  assert.match(java, /visionReadyInMemory = false;\s+if \(nativeLoaded\) nativeReleaseModel\(\)/);
+  assert.match(java, /private String loadNativeModel\(ParcelFileDescriptor descriptor\) throws Exception \{\s+visionReadyInMemory = false;/);
+  assert.match(java, /visionReadyInMemory = loadStatus\.optBoolean\("ok", false\) && loadStatus\.optBoolean\("visionReady", false\)/);
+  const destroyStart = java.indexOf("protected void onDestroy()");
+  const destroy = java.slice(destroyStart);
+  assert.ok(destroyStart >= 0, "Activity teardown must release native model state");
+  assert.match(destroy, /visionReadyInMemory = false/);
+  assert.match(destroy, /if \(nativeLoaded\) \{/);
+  assert.match(destroy, /nativeReleaseModel\(\)/);
+  assert.match(destroy, /new Thread\(\(\) -> \{/);
   assert.match(html, /window\.nexusVisionReady=Boolean\(s&&s\.inferenceReady\)/);
   assert.match(html, /analyze\.disabled=!window\.nexusVisionReady\|\|!currentCameraDataUrl/);
   assert.match(html, /analyze\.disabled=!window\.nexusVisionReady/);
