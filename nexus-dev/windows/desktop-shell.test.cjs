@@ -18,7 +18,7 @@ test("desktop renderer uses isolated sandboxed web preferences", () => {
 test("desktop denies new windows, non-app navigation and permission prompts", () => {
   assert.match(main, /setWindowOpenHandler\(\(\)\s*=>\s*\(\{\s*action:\s*"deny"/);
   assert.match(main, /pathToFileURL\(uiPath\)\.href/);
-  assert.match(main, /url !== allowedUiUrl/);
+  assert.match(main, /url\s*!==\s*allowedUiUrl/);
   assert.match(main, /will-navigate/);
   assert.match(main, /setPermissionRequestHandler/);
   assert.match(main, /callback\(false\)/);
