@@ -1385,9 +1385,11 @@ public final class MainActivity extends Activity {
                     .putString("mmproj_name", name)
                     .putLong("mmproj_size", total)
                     .putString("mmproj_sha256", hash.toString())
+                    .putBoolean("vision_ready", false)
+                    .putString("vision_message", "mmproj сохранён. Нажми «Загрузить в память», чтобы проверить совместимость с текстовой моделью")
                     .apply();
             JSONObject status = mmprojStatus("selected",
-                    "mmproj скопирован и проверен по заголовку GGUF; совместимость с текстовой моделью ещё не проверена");
+                    "mmproj сохранён. Нажми «Загрузить в память», чтобы проверить совместимость с текстовой моделью");
             status.put("name", name);
             status.put("size", total);
             status.put("sha256", hash.toString());
