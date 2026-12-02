@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private static final int CAMERA_REQUEST = 2407;
     private static final int MODEL_PICKER_REQUEST = 2405;
     private static final int WORKSPACE_PICKER_REQUEST = 2406;
+    private static final int MMPROJ_PICKER_REQUEST = 2408;
+    private static final long MAX_MMPROJ_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final String WORKSPACE_PREFS = "nexus_workspace";
     private static final String PREFS = "nexus_model";
     private static final String DEFAULT_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
@@ -120,6 +122,39 @@ public final class MainActivity extends Activity {
                     publishCameraResult(null, "Не удалось открыть камеру: " + error.getClass().getSimpleName());
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void chooseMmproj() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivityForResult(intent, MMPROJ_PICKER_REQUEST);
+                } catch (android.content.ActivityNotFoundException error) {
+                    publishMmprojStatus(mmprojStatus("error", "Системный выбор mmproj недоступен"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getMmprojStatus() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String path = prefs.getString("mmproj_path", "");
+            File file = path.isEmpty() ? null : new File(path);
+            if (file == null || !file.isFile() || file.length() < 8) {
+                return mmprojStatus("missing", "Vision mmproj ещё не выбран").toString();
+            }
+            JSONObject status = mmprojStatus("selected",
+                    "mmproj скопирован в память приложения; совместимость с моделью ещё не проверена");
+            try {
+                status.put("name", prefs.getString("mmproj_name", file.getName()));
+                status.put("size", file.length());
+                status.put("sha256", prefs.getString("mmproj_sha256", ""));
+            } catch (JSONException ignored) { }
+            return status.toString();
         }
 
         @JavascriptInterface
@@ -1205,6 +1240,97 @@ public final class MainActivity extends Activity {
                 "window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")", null));
     }
 
+    private JSONObject mmprojStatus(String state, String message) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("state", state);
+            result.put("message", message);
+            result.put("inferenceReady", false);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishMmprojStatus(JSONObject status) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusMmprojStatus && window.onNexusMmprojStatus(" + status.toString() + ")", null));
+    }
+
+    private void handleMmprojResult(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            publishMmprojStatus(mmprojStatus("missing", "Выбор mmproj отменён"));
+            return;
+        }
+        Uri uri = data.getData();
+        File temporary = null;
+        try {
+            if (!"content".equalsIgnoreCase(uri.getScheme()))
+                throw new IllegalArgumentException("Поддерживаются только документы Android");
+            String name = queryDisplayName(uri);
+            if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".gguf"))
+                throw new IllegalArgumentException("Выбери projector-файл с расширением .gguf");
+            long declaredSize = querySize(uri);
+            if (declaredSize > MAX_MMPROJ_BYTES)
+                throw new IllegalArgumentException("mmproj превышает лимит 2 ГБ");
+            StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+            if (declaredSize > 0 && storage.getAvailableBytes() < declaredSize + 64L * 1024L * 1024L)
+                throw new IllegalStateException("Недостаточно свободного места для копии mmproj");
+            File directory = new File(getFilesDir(), "models");
+            if (!directory.exists() && !directory.mkdirs())
+                throw new IllegalStateException("Не удалось создать каталог моделей");
+            temporary = new File(directory, "vision-mmproj.gguf.part");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long total = 0;
+            byte[] header = new byte[8];
+            int headerCount = 0;
+            try (InputStream input = getContentResolver().openInputStream(uri);
+                 FileOutputStream output = new FileOutputStream(temporary, false)) {
+                if (input == null) throw new IllegalStateException("Не удалось открыть mmproj");
+                byte[] buffer = new byte[256 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    if (total > MAX_MMPROJ_BYTES)
+                        throw new IllegalArgumentException("mmproj превышает лимит 2 ГБ");
+                    if (headerCount < header.length) {
+                        int copy = Math.min(count, header.length - headerCount);
+                        System.arraycopy(buffer, 0, header, headerCount, copy);
+                        headerCount += copy;
+                    }
+                    digest.update(buffer, 0, count);
+                    output.write(buffer, 0, count);
+                }
+                output.flush();
+                output.getFD().sync();
+            }
+            if (total < 8 || headerCount != 8 || header[0] != 'G' || header[1] != 'G'
+                    || header[2] != 'U' || header[3] != 'F')
+                throw new IllegalArgumentException("Файл не прошёл проверку заголовка GGUF");
+            File target = new File(directory, "vision-mmproj.gguf");
+            if (target.exists() && !target.delete())
+                throw new IllegalStateException("Не удалось заменить предыдущий mmproj");
+            if (!temporary.renameTo(target))
+                throw new IllegalStateException("Не удалось сохранить mmproj в памяти приложения");
+            StringBuilder hash = new StringBuilder(64);
+            for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("mmproj_path", target.getAbsolutePath())
+                    .putString("mmproj_name", name)
+                    .putLong("mmproj_size", total)
+                    .putString("mmproj_sha256", hash.toString())
+                    .apply();
+            JSONObject status = mmprojStatus("selected",
+                    "mmproj скопирован и проверен по заголовку GGUF; совместимость с текстовой моделью ещё не проверена");
+            status.put("name", name);
+            status.put("size", total);
+            status.put("sha256", hash.toString());
+            publishMmprojStatus(status);
+        } catch (Exception error) {
+            if (temporary != null && temporary.exists()) temporary.delete();
+            publishMmprojStatus(mmprojStatus("error", "Не удалось установить mmproj: " + error.getMessage()));
+        }
+    }
+
     private void publishCameraResult(String imageData, String error) {
         if (webView == null) return;
         try {
@@ -1268,6 +1394,10 @@ public final class MainActivity extends Activity {
             } else {
                 publishCameraResult(null, "Съёмка отменена");
             }
+            return;
+        }
+        if (requestCode == MMPROJ_PICKER_REQUEST) {
+            inferenceExecutor.execute(() -> handleMmprojResult(resultCode, data));
             return;
         }
         if (requestCode == WORKSPACE_PICKER_REQUEST) {
