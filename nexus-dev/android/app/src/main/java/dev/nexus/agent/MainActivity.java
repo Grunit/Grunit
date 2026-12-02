@@ -596,8 +596,20 @@ public final class MainActivity extends Activity {
                 if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
                     throw new java.io.IOException("Загрузка отменена");
                 }
-                if (target.exists() && !target.delete()) throw new IllegalStateException("Не удалось заменить старую модель");
-                if (!partial.renameTo(target)) throw new IllegalStateException("Не удалось сохранить скачанную модель");
+                File backup = new File(modelDirectory, modelFileName + ".bak");
+                if (backup.exists() && !backup.delete()) {
+                    throw new IllegalStateException("Не удалось очистить резервную копию предыдущей модели");
+                }
+                boolean hadPreviousModel = target.exists();
+                if (hadPreviousModel && !target.renameTo(backup)) {
+                    throw new IllegalStateException("Не удалось сохранить предыдущую модель перед заменой");
+                }
+                if (!partial.renameTo(target)) {
+                    if (hadPreviousModel && !backup.renameTo(target)) {
+                        throw new IllegalStateException("Не удалось установить новую модель и восстановить предыдущую копию");
+                    }
+                    throw new IllegalStateException("Не удалось сохранить скачанную модель; предыдущая модель восстановлена");
+                }
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putString("path", target.getAbsolutePath())
                         .putString("uri", "")
@@ -607,6 +619,7 @@ public final class MainActivity extends Activity {
                         .apply();
                 modelDownloadCommitted = true;
                 activeModelDownloadConnection = null;
+                if (hadPreviousModel) backup.delete();
             }
             publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
             JSONObject status = modelStatus("selected", "Выбранная модель установлена");
