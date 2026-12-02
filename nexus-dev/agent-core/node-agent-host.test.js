@@ -18,7 +18,7 @@ test("raw command host cannot bypass the approval gate",async()=>{
   host.commandHost.run({executable:"node",args:["-e","process.stdout.write('bypass')"]}),
   /Command not approved/
  );
- assert.equal(approvals,1);
+ assert.equal(approvals,0);
 });
 test("project verifier is exposed and rejects unknown profiles",async()=>{
  const host=createNodeAgentHost(process.cwd(),{approval:async()=>false});
