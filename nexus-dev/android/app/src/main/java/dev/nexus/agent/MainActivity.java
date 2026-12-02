@@ -1495,8 +1495,7 @@ public final class MainActivity extends Activity {
             JSONObject result = new JSONObject();
             result.put("dataUrl", imageData == null ? JSONObject.NULL : imageData);
             result.put("error", error == null ? JSONObject.NULL : error);
-            webView.post(() -> webView.evaluateJavascript(
-                    "window.onNexusCameraResult && window.onNexusCameraResult(" + result.toString() + ")", null));
+            postWebViewJavascript("window.onNexusCameraResult && window.onNexusCameraResult(" + result.toString() + ")");
         } catch (JSONException ignored) { }
     }
 
