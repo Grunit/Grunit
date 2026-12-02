@@ -1537,7 +1537,11 @@ public final class MainActivity extends Activity {
             return;
         }
         if (requestCode == MMPROJ_PICKER_REQUEST) {
-            inferenceExecutor.execute(() -> handleMmprojResult(resultCode, data));
+            try {
+                inferenceExecutor.execute(() -> handleMmprojResult(resultCode, data));
+            } catch (java.util.concurrent.RejectedExecutionException error) {
+                publishMmprojStatus(mmprojStatus("error", "Обработчик моделей уже остановлен. Повтори выбор после перезапуска приложения"));
+            }
             return;
         }
         if (requestCode == WORKSPACE_PICKER_REQUEST) {
