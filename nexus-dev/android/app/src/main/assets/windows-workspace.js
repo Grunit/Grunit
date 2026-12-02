@@ -11,7 +11,7 @@
   panel.id = 'nxDesk';
   panel.innerHTML = [
     '<div class="nx-head"><div><div class="eyebrow">WINDOWS WORKSPACE</div><strong>Редактор файлов проекта</strong><div class="nx-meta" id="nxDeskPath">Рабочая папка не выбрана</div></div>',
-    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button><button class="btn secondary" id="nxDeskSandbox" type="button">Проверить песочницу</button><button class="btn secondary" id="nxDeskPreflight" type="button" disabled>Проверить проект</button><button class="btn secondary" id="nxDeskSnapshot" type="button" disabled>Подготовить копию</button><button class="btn secondary" id="nxDeskCleanup" type="button" disabled>Удалить копию</button></div></div>',
+    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button><button class="btn secondary" id="nxDeskSandbox" type="button">Проверить песочницу</button><button class="btn secondary" id="nxDeskPreflight" type="button" disabled>Проверить проект</button><button class="btn secondary" id="nxDeskSnapshot" type="button" disabled>Подготовить копию</button><button class="btn secondary" id="nxDeskPolicy" type="button" disabled>Проверить допуск сборки</button><button class="btn secondary" id="nxDeskCleanup" type="button" disabled>Удалить копию</button></div></div>',
     '<div class="nx-workspace"><div class="nx-files"><div class="nx-head"><b>Файлы проекта</b><button class="btn secondary" id="nxDeskUp" type="button" disabled>↑</button></div>',
     '<div class="nx-meta" id="nxDeskFolder">Корень проекта</div><div id="nxDeskList" style="margin-top:8px"><div class="nx-meta">Выбери папку, чтобы увидеть её содержимое.</div></div>',
     '<div style="display:flex;gap:6px;margin-top:12px"><input id="nxDeskNewName" placeholder="имя-файла.txt" aria-label="Имя нового файла"><button class="btn secondary" id="nxDeskNew" type="button" disabled>＋</button></div></div>',
@@ -144,6 +144,24 @@
     } catch (error) {
       $('nxDeskToolchain').textContent = 'Не удалось подготовить копию: ' + error.message;
       $('nxDeskSnapshot').disabled = false;
+    }
+  });
+  $('nxDeskPolicy').addEventListener('click', async () => {
+    if (!window.confirm('Подтвердить разовую проверку допуска для assembleDebug? Это не запускает Gradle и не выполняет код проекта.')) return;
+    $('nxDeskPolicy').disabled = true;
+    $('nxDeskToolchain').textContent = 'Проверяю условия безопасной сборки…';
+    try {
+      const result = await api.checkBuildPolicy(true);
+      if (result.allowed) {
+        $('nxDeskToolchain').textContent = 'Допуск проверен для assembleDebug. Сеть отключена. Исполнение не запускалось: исполнитель Gradle ещё не подключён.';
+      } else {
+        $('nxDeskToolchain').textContent = 'Сборка заблокирована политикой безопасности: ' + result.reasons.join(' · ') +
+          ' Исполнение Gradle не запускалось.';
+      }
+    } catch (error) {
+      $('nxDeskToolchain').textContent = 'Не удалось проверить допуск: ' + error.message;
+    } finally {
+      $('nxDeskPolicy').disabled = false;
     }
   });
   $('nxDeskCleanup').addEventListener('click', async () => {
