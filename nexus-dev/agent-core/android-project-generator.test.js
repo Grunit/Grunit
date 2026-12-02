@@ -52,3 +52,10 @@ test("WebView scaffold application is approval-gated and never overwrites existi
   assert.ok(html.includes("window.confirm('Создать '"));
   assert.ok(html.includes("NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}),true)"));
 });
+
+test("Gradle root project name treats dollar signs literally and escapes apostrophes", () => {
+  const result = generateAndroidProject({ appName: "$rootProject's App", packageName: "dev.nexus.literal" });
+  const settings = result.files["settings.gradle"];
+  assert.ok(settings.includes("rootProject.name = '$rootProject\\'s App'"));
+  assert.ok(!settings.includes('rootProject.name = "$rootProject'));
+});
