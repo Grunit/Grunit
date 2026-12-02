@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const { pathToFileURL } = require("node:url");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -52,10 +53,12 @@ function createWindow() {
   const uiPath = app.isPackaged
     ? path.join(process.resourcesPath, "app-ui", "index.html")
     : path.join(__dirname, "../android/app/src/main/assets/index.html");
+  const allowedUiUrl = pathToFileURL(uiPath).href;
+  win.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   win.loadFile(uiPath);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith("file://")) event.preventDefault();
+    if (url !== allowedUiUrl) event.preventDefault();
   });
   win.webContents.on("did-finish-load", () => {
     win.webContents.executeJavaScript(`
