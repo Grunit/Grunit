@@ -143,7 +143,7 @@ ipcMain.handle("nexus:toolchain-check", async (event) => {
 });
 
 
-const PREFLIGHT_LIMITS = Object.freeze({maxEntries: 15000, maxTotalBytes: 300 * 1024 * 1024, maxFileBytes: 50 * 1024 * 1024});
+const PREFLIGHT_LIMITS = Object.freeze({maxEntries: 15000, maxDepth: 64, maxTotalBytes: 300 * 1024 * 1024, maxFileBytes: 50 * 1024 * 1024});
 const PREFLIGHT_IGNORED_DIRS = new Set([".git", ".gradle", ".idea", "build", "node_modules"]);
 
 ipcMain.handle("nexus:workspace-preflight", async (event) => {
@@ -156,7 +156,11 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
   let totalBytes = 0;
   const found = new Set();
 
-  async function inspectDirectory(directory, relativeDirectory = ".") {
+  async function inspectDirectory(directory, relativeDirectory = ".", depth = 0) {
+    if (depth > PREFLIGHT_LIMITS.maxDepth) {
+      blockers.push("Превышена максимальная глубина вложенности проекта");
+      return;
+    }
     const entries = await fs.readdir(directory, {withFileTypes: true});
     for (const entry of entries) {
       entriesSeen += 1;
@@ -179,7 +183,7 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
           blockers.push("Путь каталога выходит за пределы проекта: " + relativePath);
           continue;
         }
-        await inspectDirectory(actual, relativePath);
+        await inspectDirectory(actual, relativePath, depth + 1);
         if (entriesSeen > PREFLIGHT_LIMITS.maxEntries) return;
         continue;
       }
@@ -191,7 +195,10 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
       totalBytes += stat.size;
       found.add(relativePath.replace(/\\/g, "/"));
       if (stat.size > PREFLIGHT_LIMITS.maxFileBytes) blockers.push("Файл превышает 50 МБ: " + relativePath);
-      if (totalBytes > PREFLIGHT_LIMITS.maxTotalBytes) blockers.push("Общий размер проекта превышает 300 МБ");
+      if (totalBytes > PREFLIGHT_LIMITS.maxTotalBytes) {
+        blockers.push("Общий размер проекта превышает 300 МБ");
+        return;
+      }
     }
   }
 
