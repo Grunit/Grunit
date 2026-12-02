@@ -151,6 +151,101 @@ footer{opacity:.72}
  .nav span{font-size:9.5px}
 }
 
+/* Premium mobile bottom dock: spacious, swipeable and safe-area aware */
+@media(max-width:640px){
+ .side{
+  position:fixed;
+  z-index:40;
+  left:9px;
+  right:9px;
+  bottom:calc(8px + env(safe-area-inset-bottom));
+  width:auto;
+  height:76px;
+  padding:8px 9px;
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:6px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  border:1px solid #7ddcff25;
+  border-radius:23px;
+  background:linear-gradient(145deg,rgba(16,29,49,.96),rgba(8,15,29,.97));
+  box-shadow:0 14px 38px #0009,0 0 26px #20c9f510,inset 0 1px #ffffff12;
+  backdrop-filter:blur(24px) saturate(145%);
+  -webkit-backdrop-filter:blur(24px) saturate(145%);
+  scrollbar-width:none;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x mandatory;
+ }
+ .side::-webkit-scrollbar{display:none}
+ .nav{
+  position:relative;
+  isolation:isolate;
+  flex:0 0 72px;
+  min-width:72px;
+  height:58px;
+  margin:0;
+  padding:7px 4px 6px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  border:1px solid transparent;
+  border-radius:16px;
+  color:#91a5c0;
+  font-size:22px;
+  font-weight:650;
+  line-height:1;
+  white-space:normal;
+  scroll-snap-align:center;
+  -webkit-tap-highlight-color:transparent;
+ }
+ .nav span{
+  display:block;
+  width:100%;
+  min-width:0;
+  color:inherit;
+  font-size:9.5px;
+  font-weight:650;
+  line-height:1.15;
+  letter-spacing:-.01em;
+  text-align:center;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+ }
+ .nav:hover{background:#ffffff08;color:#e9f5ff}
+ .nav.active{
+  color:#f3fbff;
+  border-color:#50d9ff38;
+  background:linear-gradient(145deg,#174363e8,#30285be8);
+  box-shadow:inset 0 1px #ffffff18,0 5px 16px #0005,0 0 18px #20c9f51c;
+ }
+ .nav.active:before{
+  content:"";
+  position:absolute;
+  z-index:2;
+  top:4px;
+  left:50%;
+  width:19px;
+  height:2px;
+  border-radius:4px;
+  transform:translateX(-50%);
+  background:linear-gradient(90deg,#43dcff,#a78bfa);
+  box-shadow:0 0 10px #4bdcffb0;
+ }
+ .nav.active span{color:#ffffff}
+ .nav:active{transform:scale(.95)}
+ .main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){
+ .side{left:7px;right:7px;gap:4px;padding-left:7px;padding-right:7px}
+ .nav{flex-basis:68px;min-width:68px}
+ .nav span{font-size:9px}
+}
 </style></head>
 <body><div class="wrap"><aside class="side"><div class="brand"><svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M18 30 8 50l10 20" fill="none" stroke="#20c9f5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 30 92 50 82 70" fill="none" stroke="#a35cff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M31 73V28q0-8 8-3l30 34V27q0-7 8-7v52q0 8-8 3L39 41v32z" fill="#27baf2"/></svg><div>NEXUS <span>DEV</span></div></div>
 <div class="nav active">◈ <span>Панель</span></div><div class="nav">▣ <span>Проекты</span></div><div class="nav">⌘ <span>AI-программист</span></div><div class="nav">▤ <span>Задачи</span></div><div class="nav">▷ <span>Тестирование</span></div><div class="nav">⬡ <span>Сборки</span></div><div class="nav">⌁ <span>GitHub</span></div><div class="nav">⚙ <span>Настройки</span></div></aside>
