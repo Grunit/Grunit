@@ -24,13 +24,25 @@ function sameFile(before, after) {
     before.ctimeNs === after.ctimeNs && before.nlink === after.nlink;
 }
 
-async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = {}) {
+function resolveLimits(overrides) {
   const limits = {...DEFAULT_LIMITS, ...overrides};
+  for (const key of Object.keys(DEFAULT_LIMITS)) {
+    if (!Number.isSafeInteger(limits[key]) || limits[key] < 1) {
+      throw new Error("Invalid snapshot limit: " + key);
+    }
+  }
+  return limits;
+}
+
+async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = {}) {
+  const limits = resolveLimits(overrides);
   const sourceInputStat = await fs.lstat(sourcePath, {bigint: true});
   if (!sourceInputStat.isDirectory() || sourceInputStat.isSymbolicLink()) throw new Error("Workspace root must be a real directory");
   const source = await fs.realpath(sourcePath);
   const sourceStat = await fs.lstat(source, {bigint: true});
-  if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error("Workspace root must be a real directory");
+  if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink() || !sameFile(sourceInputStat, sourceStat)) {
+    throw new Error("Workspace root changed during snapshot initialization");
+  }
 
   const destination = path.resolve(destinationPath);
   // Check the caller-provided lexical paths before realpath normalization. On Windows,
@@ -146,7 +158,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
 
 
 async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
-  const limits = {...DEFAULT_LIMITS, ...overrides};
+  const limits = resolveLimits(overrides);
   const rootStat = await fs.lstat(snapshotPath, {bigint: true});
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error("Snapshot root must be a real directory");
   const root = await fs.realpath(snapshotPath);
@@ -211,4 +223,4 @@ async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
   return {sha256: digest.digest("hex"), entriesSeen, totalBytes};
 }
 
-module.exports = {createWorkspaceSnapshot, hashWorkspaceSnapshot, DEFAULT_LIMITS};
+module.exports = {createWorkspaceSnapshot, hashWorkspaceSnapshot, DEFAULT_LIMITS, resolveLimits};
