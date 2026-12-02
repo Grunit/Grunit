@@ -37,8 +37,8 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
     throw new Error("Snapshot destination must be outside the source workspace");
   }
   const parent = await fs.realpath(path.dirname(destination));
-  if (!inside(parent, destination)) throw new Error("Invalid snapshot destination");
-  const safeDestination = path.join(parent, path.basename(destination));
+  const safeDestination = path.resolve(parent, path.basename(destination));
+  if (path.dirname(safeDestination) !== parent) throw new Error("Invalid snapshot destination");
   await fs.mkdir(safeDestination, {recursive: false});
 
   let entriesSeen = 0;
