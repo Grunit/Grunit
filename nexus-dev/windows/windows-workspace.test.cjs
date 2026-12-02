@@ -63,3 +63,20 @@ test("Windows installer packages every local module required by the main process
     assert.equal(packaged.has(required), true, required + " must be included in the installer");
   }
 });
+
+test("snapshot creation and cleanup are serialized to prevent duplicate or orphaned copies", () => {
+  assert.match(main, /let snapshotCreationInProgress = false/);
+  const createStart = main.indexOf('ipcMain.handle("nexus:workspace-snapshot"');
+  const policyStart = main.indexOf('ipcMain.handle("nexus:build-policy-check"', createStart);
+  const createHandler = main.slice(createStart, policyStart);
+  assert.match(createHandler, /activeSnapshot \|\| snapshotCreationInProgress \|\| snapshotCleanupInProgress/);
+  assert.match(createHandler, /snapshotCreationInProgress = true/);
+  assert.match(createHandler, /finally \{\s*snapshotCreationInProgress = false/);
+
+  const cleanupStart = main.indexOf('ipcMain.handle("nexus:workspace-snapshot-cleanup"');
+  const statusStart = main.indexOf('ipcMain.handle("nexus:workspace-status"', cleanupStart);
+  const cleanupHandler = main.slice(cleanupStart, statusStart);
+  assert.match(cleanupHandler, /snapshotCreationInProgress \|\| snapshotCleanupInProgress/);
+  assert.match(cleanupHandler, /snapshotCleanupInProgress = true/);
+  assert.match(cleanupHandler, /finally \{\s*snapshotCleanupInProgress = false/);
+});
