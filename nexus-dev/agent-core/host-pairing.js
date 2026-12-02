@@ -42,7 +42,7 @@ export function createPairingAuthority({
 
   function prune() {
     const time = now();
-    for (const [nonce, item] of challenges) if (item.expiresAt < time) challenges.delete(nonce);
+    for (const [nonce, item] of challenges) if (item.expiresAt <= time) challenges.delete(nonce);
     for (const [id, item] of sessions) if (item.expiresAt <= time) sessions.delete(id);
   }
 
@@ -61,7 +61,7 @@ export function createPairingAuthority({
 
     const saved = challenges.get(nonce);
     challenges.delete(nonce); // A challenge is consumed on the first verification attempt.
-    if (!saved || saved.clientId !== clientId || saved.expiresAt !== expiresAt || saved.expiresAt < now()) return null;
+    if (!saved || saved.clientId !== clientId || saved.expiresAt !== expiresAt || saved.expiresAt <= now()) return null;
 
     const expected = Buffer.from(createPairingProof(key, {nonce, expiresAt}, clientId), "hex");
     const supplied = Buffer.from(proof, "hex");
@@ -72,8 +72,9 @@ export function createPairingAuthority({
     const sessionId = randomUUID();
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest();
-    sessions.set(sessionId, {clientId, tokenHash, expiresAt: now() + sessionTtlMs});
-    return Object.freeze({sessionId, token, clientId, expiresAt: now() + sessionTtlMs});
+    const sessionExpiresAt = now() + sessionTtlMs;
+    sessions.set(sessionId, {clientId, tokenHash, expiresAt: sessionExpiresAt});
+    return Object.freeze({sessionId, token, clientId, expiresAt: sessionExpiresAt});
   }
 
   function authenticate(sessionId, token) {
