@@ -289,7 +289,7 @@ document.querySelector('#loadModel').onclick=()=>{if(window.NexusAndroid&&typeof
 document.querySelector('#generateBtn').onclick=()=>{const prompt=document.querySelector('#inferencePrompt').value.trim();if(!prompt)return;if(window.NexusAndroid&&typeof NexusAndroid.generate==='function'){document.querySelector('#inferenceOutput').textContent='Генерация…';NexusAndroid.generate(prompt);}else{document.querySelector('#inferenceOutput').textContent='Локальный движок доступен только в Android-приложении.';}};
 document.querySelector('#benchmarkBtn').onclick=()=>{if(!window.NexusAndroid||typeof NexusAndroid.generate!=='function'){document.querySelector('#inferenceOutput').textContent='Тест доступен только в Android-приложении.';return;}if(!confirm('Тест запустит локальную генерацию и увеличит нагрузку, расход батареи и нагрев. Продолжить?'))return;benchmarkPending=true;benchmarkBefore=null;try{if(typeof NexusAndroid.getDeviceProfile==='function')benchmarkBefore=JSON.parse(NexusAndroid.getDeviceProfile());}catch(e){}document.querySelector('#inferenceOutput').textContent='Выполняется тест скорости локальной модели…';NexusAndroid.generate('Ответь коротко на русском. Напиши функцию Kotlin для проверки числа на простое и объясни алгоритм в 3 пунктах.');logLine('Запущен пользовательский тест генерации.');};
 let currentCameraDataUrl=null;
-window.onNexusCameraResult=function(result){const status=document.querySelector('#cameraStatus'),wrap=document.querySelector('#cameraPreviewWrap'),preview=document.querySelector('#cameraPreview'),info=document.querySelector('#cameraImageInfo'),analyze=document.querySelector('#analyzeCameraImage');if(!result||!result.dataUrl){status.textContent=(result&&result.error)||'Снимок не получен.';currentCameraDataUrl=null;if(analyze)analyze.disabled=true;return;}currentCameraDataUrl=result.dataUrl;preview.src=result.dataUrl;wrap.style.display='block';const size=Math.round(result.dataUrl.length*0.75/1024);info.textContent='Изображение получено · около '+size+' КБ · доступно в текущем сеансе';status.textContent='Изображение готово. Для анализа нужна загруженная совместимая vision-модель.';if(analyze)analyze.disabled=false;logLine('Получено изображение ('+size+' КБ)');};
+window.onNexusCameraResult=function(result){const status=document.querySelector('#cameraStatus'),wrap=document.querySelector('#cameraPreviewWrap'),preview=document.querySelector('#cameraPreview'),info=document.querySelector('#cameraImageInfo'),analyze=document.querySelector('#analyzeCameraImage');if(!result||!result.dataUrl){status.textContent=(result&&result.error)||'Снимок не получен.';currentCameraDataUrl=null;if(preview)preview.removeAttribute('src');if(wrap)wrap.style.display='none';if(info)info.textContent='Снимок не получен';if(analyze)analyze.disabled=true;return;}currentCameraDataUrl=result.dataUrl;preview.src=result.dataUrl;wrap.style.display='block';const size=Math.round(result.dataUrl.length*0.75/1024);info.textContent='Изображение получено · около '+size+' КБ · доступно в текущем сеансе';status.textContent='Изображение готово. Для анализа нужна загруженная совместимая vision-модель.';if(analyze)analyze.disabled=false;logLine('Получено изображение ('+size+' КБ)');};
 window.onNexusVisionResult=function(result){const out=document.querySelector('#cameraVisionOutput'),button=document.querySelector('#analyzeCameraImage');if(button)button.disabled=false;if(result&&result.ok){out.textContent=result.text||'Модель не вернула текстовый ответ.';logLine('Vision-анализ завершён · токенов: '+(result.generated_tokens||0));}else{out.textContent='Не удалось проанализировать изображение: '+((result&&result.message)||'неизвестная ошибка');logLine(out.textContent);}};
 document.querySelector('#analyzeCameraImage').onclick=()=>{const out=document.querySelector('#cameraVisionOutput'),button=document.querySelector('#analyzeCameraImage');if(!currentCameraDataUrl){out.textContent='Сначала сделай снимок или выбери изображение.';return;}if(!window.NexusAndroid||typeof NexusAndroid.analyzeImage!=='function'){out.textContent='Vision-анализ доступен только в Android-приложении.';return;}button.disabled=true;out.textContent='Vision-модель анализирует изображение. На телефоне это может занять некоторое время…';NexusAndroid.analyzeImage(currentCameraDataUrl,document.querySelector('#cameraPrompt').value);};
 document.querySelector('#openCamera').onclick=()=>{const status=document.querySelector('#cameraStatus');if(window.NexusAndroid&&typeof NexusAndroid.openCamera==='function'){status.textContent='Открываю нативную камеру…';NexusAndroid.openCamera();}else{status.textContent='Нативная камера доступна только в Android APK. Можно выбрать изображение через кнопку «Выбрать фото».';}};
@@ -325,14 +325,24 @@ async function compressCameraFile(file){
   if(objectUrl)URL.revokeObjectURL(objectUrl);
  }
 }
+function clearCameraImage(message){
+ currentCameraDataUrl=null;
+ const preview=document.querySelector('#cameraPreview'),wrap=document.querySelector('#cameraPreviewWrap'),info=document.querySelector('#cameraImageInfo'),button=document.querySelector('#analyzeCameraImage');
+ if(preview)preview.removeAttribute('src');
+ if(wrap)wrap.style.display='none';
+ if(info)info.textContent='Снимок не готов';
+ if(button)button.disabled=true;
+ if(message)document.querySelector('#cameraStatus').textContent=message;
+}
 document.querySelector('#cameraFileInput').addEventListener('change',async event=>{
  const file=event.target.files&&event.target.files[0];if(!file)return;
  const status=document.querySelector('#cameraStatus');
- if(!file.type.startsWith('image/')){status.textContent='Выбранный файл не является изображением.';return;}
- if(file.size>5*1024*1024){status.textContent='Изображение больше 5 МБ. Выбери файл меньшего размера.';return;}
+ clearCameraImage('Проверяю выбранное изображение…');
+ if(!file.type.startsWith('image/')){clearCameraImage('Выбранный файл не является изображением.');event.target.value='';return;}
+ if(file.size>5*1024*1024){clearCameraImage('Изображение больше 5 МБ. Выбери файл меньшего размера.');event.target.value='';return;}
  status.textContent='Подготавливаю фото: уменьшаю разрешение и сжимаю JPEG…';
  try{const dataUrl=await compressCameraFile(file);window.onNexusCameraResult({dataUrl,error:null});}
- catch(error){status.textContent='Не удалось подготовить фото: '+(error&&error.message||'ошибка сжатия');}
+ catch(error){clearCameraImage('Не удалось подготовить фото: '+(error&&error.message||'ошибка сжатия'));}
  event.target.value='';
 });
 refreshModelStatus();refreshMmprojStatus();refreshWorkspaceStatus();
