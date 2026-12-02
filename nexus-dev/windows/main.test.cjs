@@ -64,11 +64,13 @@ test("Windows shared renderer loads the native workspace editor", () => {
 
 test("toolchain diagnostics inspect installed files without executing project code", () => {
   assert.match(main, /nexus:toolchain-check/);
-  assert.match(main, /process\\.env\\.JAVA_HOME/);
-  assert.match(main, /ANDROID_SDK_ROOT/);
-  assert.match(main, /gradlew\\.bat/);
+  assert.ok(main.includes("process.env.JAVA_HOME"));
+  assert.ok(main.includes("ANDROID_SDK_ROOT"));
+  assert.ok(main.includes("gradlew.bat"));
   assert.match(main, /executionStarted: false/);
-  assert.doesNotMatch(main, /child_process|execFile|spawn\\(/);
+  assert.ok(!main.includes("child_process"));
+  assert.ok(!main.includes("execFile"));
+  assert.ok(!main.includes("spawn("));
 });
 
 test("preload exposes only the explicit desktop bridge", () => {
