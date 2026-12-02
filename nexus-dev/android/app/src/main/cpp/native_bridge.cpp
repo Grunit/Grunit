@@ -244,6 +244,7 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
     llama_pos position = static_cast<llama_pos>(tokens.size());
     int generated_tokens = 0;
+    bool decode_failed = false;
     const auto generation_start = std::chrono::steady_clock::now();
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
@@ -256,7 +257,10 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
         const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
         if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
                 || !llama_batch_ext_set_output_logits(batch, idx, true)
-                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
+                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            decode_failed = true;
+            break;
+        }
         ++position;
         ++generated_tokens;
     }
@@ -390,6 +394,10 @@ Java_dev_nexus_agent_MainActivity_nativeGenerateImage(
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
     llama_memory_clear(llama_get_memory(g_context), true);
+    if (decode_failed) {
+        return json_string(env, std::string("{\"ok\":false,\"message\":\"Ошибка декодирования ответа vision-модели\",\"generated_tokens\":")
+                + std::to_string(generated_tokens) + "}");
+    }
     return json_string(env, std::string("{\"ok\":true,\"text\":\"") + json_escape(output)
             + "\",\"generated_tokens\":" + std::to_string(generated_tokens)
             + ",\"generation_ms\":" + std::to_string(generation_ms) + "}");
