@@ -33,3 +33,10 @@ test("camera ignores repeated capture taps while a photo is being saved", () => 
   assert.match(cameraActivity, /captureInProgress = true;\s*imageCapture\.takePicture/);
   assert.match(cameraActivity, /captureInProgress = false;\s*statusView\.setText\("Ошибка съёмки:/);
 });
+
+test("camera ignores stale async startup and capture callbacks after activity teardown", () => {
+  assert.match(cameraActivity, /final int generation = \+\+cameraStartGeneration/);
+  assert.match(cameraActivity, /generation != cameraStartGeneration/);
+  assert.match(cameraActivity, /activityDestroyed \|\| isFinishing\(\) \|\| isDestroyed\(\)/);
+  assert.match(cameraActivity, /activityDestroyed = true;\s*cameraStartGeneration\+\+/);
+});
