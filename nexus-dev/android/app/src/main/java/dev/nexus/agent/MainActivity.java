@@ -1406,6 +1406,46 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private byte[] compressCameraPhoto(File photo) throws java.io.IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new java.io.IOException("Не удалось определить размер снимка");
+        }
+
+        int sampleSize = 1;
+        while (Math.max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 1600) {
+            sampleSize *= 2;
+        }
+        final int maxBytes = 1800 * 1024;
+        final int[] qualities = {82, 72, 62, 52};
+
+        for (int attempt = 0; attempt < 6; attempt++) {
+            BitmapFactory.Options decode = new BitmapFactory.Options();
+            decode.inSampleSize = sampleSize;
+            decode.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap bitmap = BitmapFactory.decodeFile(photo.getAbsolutePath(), decode);
+            if (bitmap == null) {
+                throw new java.io.IOException("Не удалось декодировать снимок");
+            }
+            try {
+                for (int quality : qualities) {
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                        throw new java.io.IOException("Не удалось сжать снимок в JPEG");
+                    }
+                    byte[] bytes = output.toByteArray();
+                    if (bytes.length > 0 && bytes.length <= maxBytes) return bytes;
+                }
+            } finally {
+                bitmap.recycle();
+            }
+            sampleSize *= 2;
+        }
+        throw new java.io.IOException("Не удалось уменьшить снимок до безопасного размера");
+    }
+
     private void publishCameraResult(String imageData, String error) {
         if (webView == null) return;
         try {
@@ -1429,39 +1469,8 @@ public final class MainActivity extends Activity {
                     if (!photo.isFile() || length <= 0 || length > 20L * 1024L * 1024L) {
                         throw new java.io.IOException("Снимок пустой или превышает лимит 20 МБ");
                     }
-                    BitmapFactory.Options bounds = new BitmapFactory.Options();
-                    bounds.inJustDecodeBounds = true;
-                    BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                        throw new java.io.IOException("Не удалось определить размер снимка");
-                    }
-                    int sampleSize = 1;
-                    while (Math.max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 1600) {
-                        sampleSize *= 2;
-                    }
-                    BitmapFactory.Options decode = new BitmapFactory.Options();
-                    decode.inSampleSize = sampleSize;
-                    decode.inPreferredConfig = Bitmap.Config.RGB_565;
-                    Bitmap bitmap = BitmapFactory.decodeFile(photo.getAbsolutePath(), decode);
-                    if (bitmap == null) throw new java.io.IOException("Не удалось декодировать снимок");
-                    ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    try {
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output);
-                    } finally {
-                        bitmap.recycle();
-                    }
-                    if (output.size() > 1800 * 1024) {
-                        Bitmap retry = BitmapFactory.decodeFile(photo.getAbsolutePath(), decode);
-                        if (retry != null) {
-                            output.reset();
-                            try { retry.compress(Bitmap.CompressFormat.JPEG, 62, output); }
-                            finally { retry.recycle(); }
-                        }
-                    }
-                    if (output.size() <= 0 || output.size() > 1800 * 1024) {
-                        throw new java.io.IOException("Не удалось уменьшить снимок до безопасного размера");
-                    }
-                    String encoded = android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP);
+                    byte[] jpeg = compressCameraPhoto(photo);
+                    String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
                     publishCameraResult("data:image/jpeg;base64," + encoded, null);
                 } catch (Exception error) {
                     publishCameraResult(null, "Не удалось прочитать снимок: " + error.getMessage());
