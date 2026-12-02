@@ -592,7 +592,6 @@ public final class MainActivity extends Activity {
     }
 
     private void publishModelDownloadStatus(String state, int percent, long received, long total, String message) {
-        if (webView == null) return;
         JSONObject status = new JSONObject();
         try {
             status.put("state", state);
@@ -601,8 +600,7 @@ public final class MainActivity extends Activity {
             status.put("total", total);
             status.put("message", message);
         } catch (JSONException ignored) { }
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")", null));
+        postWebViewJavascript("window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")");
     }
 
     private JSONObject workspaceStatus(String state, String message) {
