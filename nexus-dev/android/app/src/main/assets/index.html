@@ -197,10 +197,10 @@ function renderProposalReview(raw){
    pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#080d14;padding:10px;border-radius:8px';
    details.append(summary,pre);panel.append(details);
   });
-  const supported=review.operations.length<=3&&review.operations.every(op=>(op.type==='update'&&workspaceSnapshot.files.some(f=>f.path===op.path&&typeof f.sha256==='string'))||(op.type==='create'&&!workspaceSnapshot.files.some(f=>f.path===op.path)));
+  const supported=review.operations.length<=20&&review.operations.every(op=>(op.type==='update'&&workspaceSnapshot.files.some(f=>f.path===op.path&&typeof f.sha256==='string'))||(op.type==='create'&&!workspaceSnapshot.files.some(f=>f.path===op.path)));
   const apply=document.createElement('button');apply.type='button';apply.className='btn';apply.textContent='Подтвердить и применить изменения';
   apply.disabled=!supported||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function';
-  apply.title=supported?'Запись только после отдельного подтверждения':'До 3 изменений; новые файлы — только в существующих папках';
+  apply.title=supported?'Запись только после отдельного подтверждения':'До 20 изменений; недостающие папки будут созданы после подтверждения';
   apply.onclick=()=>{
    if(!supported||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function')return;
    const names=review.operations.map(op=>op.path).join('\n');
@@ -213,7 +213,7 @@ function renderProposalReview(raw){
   };
   panel.append(apply);
   const note=document.createElement('div');note.className='notice';
-  note.textContent=supported?'Существующие файлы сверяются по SHA-256; новые создаются без перезаписи. При ошибке приложение попытается откатить операцию. Удаление отключено.':'До 3 изменений; новые файлы можно создавать только в уже существующих папках.';
+  note.textContent=supported?'Существующие файлы сверяются по SHA-256; новые файлы и недостающие папки создаются без перезаписи. При ошибке приложение откатывает файлы и только пустые созданные папки. Удаление отключено.':'До 20 изменений; недостающие папки создаются автоматически после подтверждения. При ошибке откатываются созданные файлы и пустые папки.';
   panel.append(note);
   logLine('Модель подготовила предложение для '+review.operations.length+' файлов; ожидается явное подтверждение');
  }catch(error){const message=document.createElement('div');message.className='notice';message.textContent='Предложение отклонено проверкой: '+error.message;panel.append(message);logLine('Предложение отклонено: '+error.message);}
