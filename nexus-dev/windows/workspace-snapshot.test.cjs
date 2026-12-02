@@ -58,3 +58,17 @@ test("snapshot enforces entry and file-size limits", async (t) => {
   await assert.rejects(createWorkspaceSnapshot(f.source, f.destination, {maxFileBytes: 4}), /file size limit/);
   await assert.rejects(fs.access(f.destination));
 });
+
+test("snapshot digest includes empty files, relative paths and empty directories", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(path.join(f.source, "empty-dir"));
+  await fs.writeFile(path.join(f.source, "empty.txt"), "");
+  const first = await createWorkspaceSnapshot(f.source, f.destination);
+  assert.equal(first.files, 1);
+  assert.match(first.sha256, /^[a-f0-9]{64}$/);
+
+  await fs.rm(f.destination, {recursive: true, force: true});
+  await fs.rename(path.join(f.source, "empty.txt"), path.join(f.source, "renamed-empty.txt"));
+  const second = await createWorkspaceSnapshot(f.source, f.destination);
+  assert.notEqual(second.sha256, first.sha256, "renaming an empty file must change the snapshot digest");
+});
