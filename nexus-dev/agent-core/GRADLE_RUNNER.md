@@ -24,7 +24,13 @@ The `--approve` flag is mandatory. Review the selected project before using it: 
 
 The runner invokes only `./gradlew --no-daemon --stacktrace :app:assembleDebug` with shell spawning disabled. It caps execution at 20 minutes and captured output at 100 KB. It requires the wrapper files to resolve inside the selected workspace. Success is reported only when the expected debug APK exists inside the workspace, is a ZIP archive, and has a consistent central directory containing `AndroidManifest.xml`.
 
-This does not yet connect the Android WebView button to a remote host. A secure pairing/transport protocol, host identity, user consent UI, cancellation channel, and artifact transfer are still required before the mobile app can start builds on another computer.
+## Command host approval boundary
+
+`node-command-host.js` now denies execution by default and requires a trusted host-supplied `authorizeCommand` callback to approve the exact executable, argument list, working directory, and timeout immediately before process spawn. The request and its argument array are frozen before approval. The composed agent host routes direct command-host calls and predefined verification commands through this same gate.
+
+This approval gate is **not an operating-system sandbox**. An approved `node -e`, Python script, package lifecycle script, or Gradle build can still access resources available to the host account. Keep the host private and use a disposable VM/container with least-privilege credentials, filesystem restrictions, and controlled network access for untrusted generated projects. A command approval is not proof that the command is safe.
+
+This does not yet connect the Android WebView button to a remote host. A secure pairing/transport protocol, host identity, phone-side consent UI, cancellation channel, and artifact transfer are still required before the mobile app can start builds on another computer.
 
 ## Pairing security core (not yet a transport)
 
@@ -37,4 +43,3 @@ This does not yet connect the Android WebView button to a remote host. A secure 
 - Supports immediate session revocation and bounded in-memory challenge/session registries.
 
 The authority is currently a library, not a running network service. It does not provision or exchange the shared secret, persist sessions across host restarts, authenticate a real phone connection, encrypt transport, or connect to the Android UI. Do not expose it on a network or treat it as production pairing until those pieces are implemented and reviewed. The next integration milestone is a loopback-only host service with explicit phone-side approval, authenticated encrypted transport, replay protection, cancellation, and APK transfer; LAN exposure should remain disabled until that milestone is security-tested.
-
