@@ -13,17 +13,21 @@
 #if NEXUS_HAS_LLAMA
 #include "llama.h"
 #include "ggml-backend.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 #endif
 
 namespace {
 std::mutex g_mutex;
 #if NEXUS_HAS_LLAMA
 llama_model * g_model = nullptr;
+mtmd_context * g_mtmd = nullptr;
 llama_context * g_context = nullptr;
 FILE * g_model_file = nullptr;
 bool g_backend_ready = false;
 
 void release_model_locked() {
+    if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     if (g_model_file) { std::fclose(g_model_file); g_model_file = nullptr; }
@@ -92,7 +96,7 @@ Java_dev_nexus_agent_MainActivity_nativeInspectModel(JNIEnv* env, jclass, jint f
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_nexus_agent_MainActivity_nativeLoadModel(
-        JNIEnv *env, jclass, jint fd, jstring native_lib_dir, jint requested_context) {
+        JNIEnv *env, jclass, jint fd, jstring native_lib_dir, jint requested_context, jstring mmproj_path) {
 #if NEXUS_HAS_LLAMA
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model_locked();
@@ -137,13 +141,32 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     g_model = model;
     g_context = context;
     g_model_file = file;
+    bool vision_ready = false;
+    std::string vision_message = "Vision-модуль не выбран";
+    const char * projector_path = mmproj_path ? env->GetStringUTFChars(mmproj_path, nullptr) : nullptr;
+    if (projector_path && projector_path[0] != '\0') {
+        auto mtmd_params = mtmd_context_params_default();
+        mtmd_params.use_gpu = false;
+        mtmd_params.n_threads = 4;
+        mtmd_params.warmup = false;
+        g_mtmd = mtmd_init_from_file(projector_path, g_model, mtmd_params);
+        if (g_mtmd && mtmd_support_vision(g_mtmd)) {
+            vision_ready = true;
+            vision_message = "Vision-проектор загружен и совместим с текстовой моделью";
+        } else {
+            if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; }
+            vision_message = "mmproj не удалось загрузить для этой модели. Проверь совместимость пары GGUF";
+        }
+    }
+    if (projector_path) env->ReleaseStringUTFChars(mmproj_path, projector_path);
     char desc[128] = {};
     llama_model_desc(g_model, desc, sizeof(desc));
-    char output[320];
-    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\"}", json_escape(desc).c_str(), context_size);
+    char output[640];
+    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\",\"visionReady\":%s,\"visionMessage\":\"%s\"}",
+            json_escape(desc).c_str(), context_size, vision_ready ? "true" : "false", json_escape(vision_message).c_str());
     return env->NewStringUTF(output);
 #else
-    (void) fd; (void) native_lib_dir; (void) requested_context;
+    (void) fd; (void) native_lib_dir; (void) requested_context; (void) mmproj_path;
     return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
 #endif
 }
