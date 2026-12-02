@@ -256,7 +256,10 @@ public final class MainActivity extends Activity {
             }
             modelDownloadInProgress = true;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
-            inferenceExecutor.execute(() -> downloadDefaultModelFile(modelId));
+            if (!enqueueInference(() -> downloadDefaultModelFile(modelId))) {
+                modelDownloadInProgress = false;
+                publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
+            }
         }
 
         @JavascriptInterface
