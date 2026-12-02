@@ -1,0 +1,44 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = __dirname;
+const main = fs.readFileSync(path.join(root, "main.cjs"), "utf8");
+const preload = fs.readFileSync(path.join(root, "preload.cjs"), "utf8");
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+
+test("Electron renderer uses an isolated and sandboxed configuration", () => {
+  assert.match(main, /contextIsolation:\s*true/);
+  assert.match(main, /nodeIntegration:\s*false/);
+  assert.match(main, /sandbox:\s*true/);
+  assert.match(main, /webSecurity:\s*true/);
+});
+
+test("all desktop IPC handlers validate their sender", () => {
+  const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
+  const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
+  assert.equal(handlers.length, 3);
+  assert.equal(checks.length, 3);
+  assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
+});
+
+test("external navigation and browser permissions are denied", () => {
+  assert.match(main, /setPermissionRequestHandler\([^\n]*callback\(false\)/);
+  assert.match(main, /setWindowOpenHandler\(\(\)\s*=>\s*\(\{action:\s*"deny"\}\)\)/);
+  assert.match(main, /if \(url !== allowedUiUrl\) event\.preventDefault\(\)/);
+});
+
+test("Windows package produces a configurable x64 NSIS installer from shared UI", () => {
+  assert.equal(pkg.main, "main.cjs");
+  assert.equal(pkg.build.appId, "dev.nexus.desktop");
+  assert.ok(pkg.build.win.target.some(target => target === "nsis" || target.target === "nsis"));
+  assert.ok(pkg.build.extraResources.some(item => item.from.includes("android/app/src/main/assets")));
+  assert.equal(pkg.build.nsis.allowToChangeInstallationDirectory, true);
+});
+
+test("preload exposes only the explicit desktop bridge", () => {
+  assert.match(preload, /contextBridge\.exposeInMainWorld\("NexusDesktop"/);
+  assert.match(preload, /ipcRenderer\.invoke\("nexus:select-workspace"\)/);
+  assert.doesNotMatch(preload, /require\(["']node:fs|child_process|shell/);
+});
