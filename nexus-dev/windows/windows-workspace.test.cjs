@@ -80,3 +80,13 @@ test("snapshot creation and cleanup are serialized to prevent duplicate or orpha
   assert.match(cleanupHandler, /snapshotCleanupInProgress = true/);
   assert.match(cleanupHandler, /finally \{\s*snapshotCleanupInProgress = false/);
 });
+
+test("workspace picker rechecks snapshot state after the native dialog returns", () => {
+  const start = main.indexOf('ipcMain.handle("nexus:select-workspace"');
+  const end = main.indexOf('function resolveWorkspacePath', start);
+  const handler = main.slice(start, end);
+  const dialogResult = handler.indexOf("dialog.showOpenDialog");
+  const postDialogGuard = handler.indexOf("Временная копия проекта появилась во время выбора папки");
+  const assignment = handler.indexOf("selectedWorkspace = selected");
+  assert.ok(dialogResult >= 0 && postDialogGuard > dialogResult && assignment > postDialogGuard);
+});
