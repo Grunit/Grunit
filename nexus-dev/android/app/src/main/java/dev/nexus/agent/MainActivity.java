@@ -345,13 +345,17 @@ public final class MainActivity extends Activity {
                 publishVisionResult(inferenceError("Размер изображения после декодирования превышает 1,8 МБ"));
                 return;
             }
-            inferenceExecutor.execute(() -> {
-                try {
-                    publishVisionResult(nativeGenerateImage(imageBytes, prompt.trim(), 256));
-                } catch (Exception error) {
-                    publishVisionResult(inferenceError("Ошибка анализа изображения: " + error.getClass().getSimpleName()));
-                }
-            });
+            try {
+                inferenceExecutor.execute(() -> {
+                    try {
+                        publishVisionResult(nativeGenerateImage(imageBytes, prompt.trim(), 256));
+                    } catch (Exception error) {
+                        publishVisionResult(inferenceError("Ошибка анализа изображения: " + error.getClass().getSimpleName()));
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException error) {
+                publishVisionResult(inferenceError("Обработчик анализа изображения уже остановлен"));
+            }
         }
 
         @JavascriptInterface
