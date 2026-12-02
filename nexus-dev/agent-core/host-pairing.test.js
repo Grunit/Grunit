@@ -83,3 +83,29 @@ test("pairing challenge is discarded after five invalid proofs", () => {
   const goodProof = createPairingProof(secret, challenge, "trusted-phone");
   assert.equal(authority.verifyAndCreateSession({...challenge, clientId: "trusted-phone", proof: goodProof}), null);
 });
+
+test("challenge and session registries remain within configured bounds", () => {
+  const authority = createPairingAuthority({secret, maxChallenges: 2, maxSessions: 1});
+  const first = authority.issueChallenge("phone-one");
+  const second = authority.issueChallenge("phone-two");
+  const third = authority.issueChallenge("phone-three");
+  const proofFor = (challenge, clientId) => createPairingProof(secret, challenge, clientId);
+
+  assert.equal(authority.verifyAndCreateSession({
+    ...first, clientId: "phone-one", proof: proofFor(first, "phone-one")
+  }), null);
+
+  const sessionA = authority.verifyAndCreateSession({
+    ...second, clientId: "phone-two", proof: proofFor(second, "phone-two")
+  });
+  assert.ok(sessionA);
+  assert.equal(authority.authenticate(sessionA.sessionId, sessionA.token), true);
+
+  const sessionB = authority.verifyAndCreateSession({
+    ...third, clientId: "phone-three", proof: proofFor(third, "phone-three")
+  });
+  assert.ok(sessionB);
+  assert.equal(authority.authenticate(sessionA.sessionId, sessionA.token), false);
+  assert.equal(authority.authenticate(sessionB.sessionId, sessionB.token), true);
+});
+
