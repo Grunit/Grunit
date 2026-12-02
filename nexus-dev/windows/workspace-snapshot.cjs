@@ -68,6 +68,9 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
       const before = await fs.lstat(src, {bigint: true});
       if (before.isSymbolicLink()) throw new Error("Snapshot rejected a symbolic link or junction: " + rel);
       if (before.isDirectory()) {
+        digest.update("directory\\0");
+        digest.update(rel.replace(/\\\\/g, "/"));
+        digest.update("\\0");
         await fs.mkdir(dst, {recursive: false});
         await walk(src, dst, rel, depth + 1);
         const afterDir = await fs.lstat(src, {bigint: true});
@@ -86,6 +89,13 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
         const opened = await input.stat({bigint: true});
         if (!sameFile(before, opened)) throw new Error("Workspace file changed before snapshot: " + rel);
         output = await fs.open(dst, "wx");
+        const normalizedRelativePath = rel.replace(/\\\\/g, "/");
+        // Frame every file record so empty files and file boundaries affect the digest.
+        digest.update("file\\0");
+        digest.update(normalizedRelativePath);
+        digest.update("\\0");
+        digest.update(String(before.size));
+        digest.update("\\0");
         const buffer = Buffer.allocUnsafe(64 * 1024);
         let position = 0;
         while (true) {
@@ -106,6 +116,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
         if (!sameFile(before, after) || position !== Number(before.size)) {
           throw new Error("Workspace file changed during snapshot: " + rel);
         }
+        digest.update("\\0end-file\\0");
         await output.sync();
       } finally {
         if (output) await output.close();
