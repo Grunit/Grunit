@@ -510,8 +510,12 @@ public final class MainActivity extends Activity {
         final String path;
         final byte[] before;
         final byte[] after;
+        final boolean created;
         WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after) {
-            this.uri = uri; this.path = path; this.before = before; this.after = after;
+            this(uri, path, before, after, false);
+        }
+        WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after, boolean created) {
+            this.uri = uri; this.path = path; this.before = before; this.after = after; this.created = created;
         }
     }
 
@@ -542,8 +546,9 @@ public final class MainActivity extends Activity {
         Set<String> paths = new HashSet<>();
         for (int i = 0; i < operations.length(); i++) {
             JSONObject op = operations.getJSONObject(i);
-            if (!"update".equals(op.optString("type")))
-                throw new SecurityException("Пока разрешено изменять только существующие файлы");
+            String type = op.optString("type", "");
+            if (!"update".equals(type) && !"create".equals(type))
+                throw new SecurityException("Удаление файлов пока запрещено");
             String path = op.optString("path", "");
             String content = op.optString("content", null);
             String expectedHash = op.optString("expectedSha256", "");
@@ -551,6 +556,19 @@ public final class MainActivity extends Activity {
                 throw new SecurityException("Недопустимый или повторяющийся путь: " + path);
             if (content == null || content.length() > 20000 || content.indexOf(0) >= 0)
                 throw new IllegalArgumentException("Содержимое файла превышает лимит или содержит NUL");
+            if ("create".equals(type)) {
+                if (!expectedHash.isEmpty()) throw new SecurityException("Для нового файла контрольная сумма не допускается");
+                if (findWorkspaceFileUri(treeUri, path) != null)
+                    throw new IllegalStateException("Файл уже существует, перезапись запрещена: " + path);
+                int slash = path.lastIndexOf('/');
+                String parentPath = slash < 0 ? "" : path.substring(0, slash);
+                String name = slash < 0 ? path : path.substring(slash + 1);
+                Uri parentUri = findWorkspaceDirectoryUri(treeUri, parentPath);
+                if (parentUri == null) throw new IllegalStateException("Папка назначения не найдена: " + parentPath);
+                prepared.add(new WorkspaceUpdate(parentUri, path, new byte[0],
+                        content.getBytes(StandardCharsets.UTF_8), true));
+                continue;
+            }
             if (!expectedHash.matches("(?i)[0-9a-f]{64}"))
                 throw new SecurityException("Отсутствует контрольная сумма исходного файла");
             Uri fileUri = findWorkspaceFileUri(treeUri, path);
@@ -571,27 +589,46 @@ public final class MainActivity extends Activity {
         ArrayList<WorkspaceUpdate> applied = new ArrayList<>();
         try {
             for (WorkspaceUpdate update : prepared) {
-                byte[] current;
-                try (InputStream input = getContentResolver().openInputStream(update.uri)) {
-                    if (input == null) throw new IllegalStateException("Не удалось повторно проверить: " + update.path);
-                    current = readBounded(input, WORKSPACE_MAX_FILE_BYTES);
-                }
-                if (!sha256(current).equals(sha256(update.before)))
-                    throw new IllegalStateException("Файл был изменён параллельно: " + update.path);
-                applied.add(update);
-                try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
-                    if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
-                    output.write(update.after);
-                    output.flush();
+                if (update.created) {
+                    String name = update.path.substring(update.path.lastIndexOf('/') + 1);
+                    Uri createdUri = DocumentsContract.createDocument(getContentResolver(), update.uri,
+                            mimeTypeForWorkspaceFile(name), name);
+                    if (createdUri == null) throw new IllegalStateException("Не удалось создать файл: " + update.path);
+                    WorkspaceUpdate created = new WorkspaceUpdate(createdUri, update.path, update.before, update.after, true);
+                    applied.add(created);
+                    try (java.io.OutputStream output = getContentResolver().openOutputStream(createdUri, "w")) {
+                        if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
+                        output.write(update.after); output.flush();
+                    }
+                } else {
+                    byte[] current;
+                    try (InputStream input = getContentResolver().openInputStream(update.uri)) {
+                        if (input == null) throw new IllegalStateException("Не удалось повторно проверить: " + update.path);
+                        current = readBounded(input, WORKSPACE_MAX_FILE_BYTES);
+                    }
+                    if (!sha256(current).equals(sha256(update.before)))
+                        throw new IllegalStateException("Файл был изменён параллельно: " + update.path);
+                    applied.add(update);
+                    try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
+                        if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
+                        output.write(update.after); output.flush();
+                    }
                 }
             }
         } catch (Exception failure) {
             boolean rollbackComplete = true;
             for (int i = applied.size() - 1; i >= 0; i--) {
                 WorkspaceUpdate update = applied.get(i);
-                try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
-                    if (output == null) throw new IllegalStateException("rollback stream unavailable");
-                    output.write(update.before); output.flush();
+                try {
+                    if (update.created) {
+                        if (!DocumentsContract.deleteDocument(getContentResolver(), update.uri))
+                            throw new IllegalStateException("created file could not be removed");
+                    } else {
+                        try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
+                            if (output == null) throw new IllegalStateException("rollback stream unavailable");
+                            output.write(update.before); output.flush();
+                        }
+                    }
                 } catch (Exception rollbackError) { rollbackComplete = false; }
             }
             throw new IllegalStateException(failure.getMessage()
@@ -614,6 +651,44 @@ public final class MainActivity extends Activity {
             if (i < parts.length - 1 && isIgnoredDirectory(part.toLowerCase(Locale.ROOT))) return false;
         }
         return isAllowedWorkspaceFile(parts[parts.length - 1]);
+    }
+
+    private String mimeTypeForWorkspaceFile(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".xml")) return "application/xml";
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".js") || lower.endsWith(".ts") || lower.endsWith(".txt")
+                || lower.endsWith(".md") || lower.endsWith(".java") || lower.endsWith(".kt")
+                || lower.endsWith(".py") || lower.endsWith(".yml") || lower.endsWith(".yaml"))
+            return "text/plain";
+        return "application/octet-stream";
+    }
+
+    private Uri findWorkspaceDirectoryUri(Uri treeUri, String relativePath) throws Exception {
+        String parentId = DocumentsContract.getTreeDocumentId(treeUri);
+        if (relativePath == null || relativePath.isEmpty())
+            return DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+        for (String part : relativePath.split("/")) {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+            String found = null;
+            try (Cursor cursor = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+                if (cursor == null) return null;
+                while (cursor.moveToNext()) {
+                    if (part.equals(cursor.getString(1))
+                            && DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                        found = cursor.getString(0); break;
+                    }
+                }
+            }
+            if (found == null) return null;
+            parentId = found;
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
     }
 
     private Uri findWorkspaceFileUri(Uri treeUri, String relativePath) throws Exception {
