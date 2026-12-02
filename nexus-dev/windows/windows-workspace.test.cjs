@@ -40,3 +40,12 @@ test("policy UI explains that a positive decision is not an executed build", () 
   assert.match(ui, /исполнитель Gradle ещё не подключён/);
   assert.match(ui, /Исполнение Gradle не запускалось/);
 });
+
+test("workspace cannot be switched while a detached snapshot is active", () => {
+  const start = main.indexOf('ipcMain.handle("nexus:select-workspace"');
+  const end = main.indexOf('function resolveWorkspacePath', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = main.slice(start, end);
+  assert.match(handler, /if \(activeSnapshot\) throw new Error/);
+  assert.match(handler, /перед сменой рабочей папки/);
+});
