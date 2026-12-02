@@ -47,7 +47,7 @@ test("workspace cannot be switched while a detached snapshot is active", () => {
   const end = main.indexOf('function resolveWorkspacePath', start);
   assert.ok(start >= 0 && end > start);
   const handler = main.slice(start, end);
-  assert.match(handler, /if \(activeSnapshot\) throw new Error/);
+  assert.match(handler, /activeSnapshot \|\| snapshotCreationInProgress \|\| snapshotCleanupInProgress/);
   assert.match(handler, /перед сменой рабочей папки/);
 });
 
