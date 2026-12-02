@@ -134,3 +134,15 @@ test("Windows UI labels Sandbox detection as diagnostics and never starts a buil
   assert.match(workspaceUi, /checkSandboxCapability\(\)/);
   assert.match(workspaceUi, /Автоматическая сборка остаётся заблокированной/);
 });
+
+
+test("build policy is packaged but remains a pure decision module", () => {
+  const policy = fs.readFileSync(path.join(root, "build-policy.cjs"), "utf8");
+  assert.ok(pkg.build.files.includes("build-policy.cjs"));
+  assert.match(policy, /ALLOWED_TASKS = new Set\(\["assembleDebug"\]\)/);
+  assert.match(policy, /snapshotSha256 === snapshot.sha256/);
+  assert.match(policy, /consent.expiresAt > nowMs/);
+  assert.match(policy, /isolationVerified === true/);
+  assert.match(policy, /executionStarted: false/);
+  assert.doesNotMatch(policy, /child_process|spawn\(|execFile\(/);
+});
