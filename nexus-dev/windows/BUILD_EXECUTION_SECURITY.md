@@ -42,7 +42,7 @@ Gradle build files, plugins, annotation processors, compiler plugins, wrapper di
 1. Add a sandbox capability probe and a clear unavailable state. **Diagnostic-only probe is implemented**: it checks whether `WindowsSandbox.exe` exists, but deliberately reports `available: false` and `isolationVerified: false`. File presence alone does not prove the Windows feature, hypervisor or isolation policy is enabled. No worker can start from this result.
 2. Implement immutable workspace staging and path/link validation with unit tests. The current snapshot is a detached temporary copy with link, hard-link, special-file, size and race checks; it is **not immutable** and is not yet safe to treat as a build sandbox.
 3. Add a worker adapter for one explicitly supported isolation backend.
-4. Add one-shot consent and strict task/profile validation. **Pure fail-closed policy module implemented and unit-tested**: permits only `assembleDebug`, requires explicit consent, a detached SHA-256 snapshot, network disabled, and positively verified sandbox isolation. It only evaluates a decision and never starts execution.
+4. Add one-shot consent and strict task/profile validation. **Pure fail-closed policy module implemented and unit-tested**: permits only `assembleDebug`, requires a time-limited confirmation bound to the exact task, workspace path and snapshot SHA-256, a detached snapshot, network disabled, and positively verified sandbox isolation. It only evaluates a decision and never starts execution; one-time consumption still belongs to the future worker coordinator.
 5. Add bounded process supervision, cancellation and redacted logs.
 6. Add APK validation and artifact handoff tests.
 7. Only then expose a “Build APK” action in the Windows UI.
