@@ -27,6 +27,7 @@ ipcMain.handle("nexus:platform-info", (event) => {
 
 ipcMain.handle("nexus:select-workspace", async (event) => {
   assertTrustedSender(event);
+  if (activeSnapshot) throw new Error("Сначала удали временную копию проекта перед сменой рабочей папки");
   const result = await dialog.showOpenDialog(mainWindow, {
     title: "Выбери папку проекта",
     properties: ["openDirectory", "createDirectory"]
