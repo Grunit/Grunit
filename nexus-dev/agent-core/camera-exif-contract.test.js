@@ -45,3 +45,12 @@ test("camera deletes partial photos after capture failure and photos returned af
   assert.match(cameraActivity, /if \(activityDestroyed \|\| isFinishing\(\) \|\| isDestroyed\(\)\) \{\s*photo\.delete\(\);\s*return;/);
   assert.match(cameraActivity, /onError\(ImageCaptureException error\)[\s\S]*?photo\.delete\(\);/);
 });
+
+test("camera permission denial offers retry and a route to Android app settings", () => {
+  assert.match(cameraActivity, /permissionButton = makeButton\("Повторить запрос доступа к камере"\)/);
+  assert.match(cameraActivity, /requestCameraPermissionOrOpenSettings\(\)/);
+  assert.match(cameraActivity, /shouldShowRequestPermissionRationale\(Manifest\.permission\.CAMERA\)/);
+  assert.match(cameraActivity, /Settings\.ACTION_APPLICATION_DETAILS_SETTINGS/);
+  assert.match(cameraActivity, /permissionButton\.setVisibility\(View\.VISIBLE\)/);
+  assert.match(cameraActivity, /Повторить запрос доступа|Открыть настройки приложения/);
+});
