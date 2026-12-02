@@ -88,7 +88,7 @@ test("workspace picker rechecks snapshot state after the native dialog returns",
   const handler = main.slice(start, end);
   const dialogResult = handler.indexOf("dialog.showOpenDialog");
   const postDialogGuard = handler.indexOf("Временная копия проекта появилась во время выбора папки");
-  const assignment = handler.indexOf("selectedWorkspace = selected");
+  const assignment = handler.indexOf("selectedWorkspace = canonicalSelected");
   assert.ok(dialogResult >= 0 && postDialogGuard > dialogResult && assignment > postDialogGuard);
 });
 
