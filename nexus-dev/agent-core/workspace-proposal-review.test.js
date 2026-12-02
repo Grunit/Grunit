@@ -38,4 +38,25 @@ assert.throws(()=>review.validateProposalReview({operations:[
  {type:"create",path:"src/New.java",content:"1"},
  {type:"create",path:"src/New.java",content:"2"}
 ]},snapshot),/Повторный путь/);
+
+assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"update",path:"src/Missing.java",content:"class Missing {}"}
+]},snapshot),/Файл отсутствует в проверенном снимке/);
+assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"create",path:"src/TooLarge.java",content:"x".repeat(20001)}
+]},snapshot),/Некорректное содержимое нового файла/);
+assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"create",path:"src/A.java",content:"a".repeat(20000)},
+ {type:"create",path:"src/B.java",content:"b".repeat(20000)},
+ {type:"create",path:"src/C.java",content:"c".repeat(20001)}
+]},snapshot),/Некорректное содержимое нового файла/);
+assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"create",path:"src/A.java",content:"a".repeat(20000)},
+ {type:"create",path:"src/B.java",content:"b".repeat(20000)},
+ {type:"create",path:"src/C.java",content:"c".repeat(20000)}
+]},snapshot),/Суммарный размер/);
+assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"create",path:"src/.private.java",content:"x"}
+]},snapshot),/безопасным путём/);
+
 console.log("workspace proposal review tests passed");
