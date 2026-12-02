@@ -58,8 +58,7 @@ async function assertInsideWorkspace(target) {
 
 ipcMain.handle("nexus:workspace-list", async (event, relativePath = ".") => {
   assertTrustedSender(event);
-  const target = resolveWorkspacePath(relativePath === "." ? ".__workspace_root__" : relativePath);
-  const directory = relativePath === "." ? selectedWorkspace : target;
+  const directory = relativePath === "." ? selectedWorkspace : resolveWorkspacePath(relativePath);
   const safeDirectory = await assertInsideWorkspace(directory);
   const entries = await fs.readdir(safeDirectory, {withFileTypes: true});
   const result = [];
