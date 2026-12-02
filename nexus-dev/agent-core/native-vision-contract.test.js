@@ -32,4 +32,9 @@ test("image inference is bounded, uses mtmd and shares the serialized inference 
   assert.match(cmake, /tools\/mtmd/);
   assert.match(html, /NexusAndroid\.analyzeImage\(currentCameraDataUrl/);
   assert.match(html, /window\.onNexusVisionResult/);
+  assert.match(html, /async function compressCameraFile\(file\)/);
+  assert.match(html, /canvas\.toBlob\(resolve, 'image\/jpeg', quality\)/);
+  assert.match(html, /scale\*=0\.82/);
+  assert.match(html, /blob\.size<=limit/);
+  assert.match(html, /window\.onNexusCameraResult\(\{dataUrl,error:null\}\)/);
 });
