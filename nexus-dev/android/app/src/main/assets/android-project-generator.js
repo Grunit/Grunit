@@ -65,7 +65,7 @@ android {
     </application>
 </manifest>
 `,
-      "app/src/main/java/" + javaFile: `package ${packageName};
+      ["app/src/main/java/" + javaFile]: `package ${packageName};
 
 import android.app.Activity;
 import android.os.Bundle;
