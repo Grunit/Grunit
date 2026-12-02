@@ -26,6 +26,8 @@ function sameFile(before, after) {
 
 async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = {}) {
   const limits = {...DEFAULT_LIMITS, ...overrides};
+  const sourceInputStat = await fs.lstat(sourcePath, {bigint: true});
+  if (!sourceInputStat.isDirectory() || sourceInputStat.isSymbolicLink()) throw new Error("Workspace root must be a real directory");
   const source = await fs.realpath(sourcePath);
   const sourceStat = await fs.lstat(source, {bigint: true});
   if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error("Workspace root must be a real directory");
@@ -83,7 +85,12 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
           const {bytesRead} = await input.read(buffer, 0, buffer.length, position);
           if (!bytesRead) break;
           const chunk = buffer.subarray(0, bytesRead);
-          await output.write(chunk);
+          let written = 0;
+          while (written < bytesRead) {
+            const result = await output.write(chunk, written, bytesRead - written);
+            if (!result.bytesWritten) throw new Error("Snapshot destination write made no progress: " + rel);
+            written += result.bytesWritten;
+          }
           digest.update(rel.replace(/\\/g, "/") + "\0");
           digest.update(chunk);
           position += bytesRead;
