@@ -137,7 +137,7 @@ function renderProposalReview(raw){
    const operations=review.operations.map(op=>({type:op.type,path:op.path,content:op.after,expectedSha256:workspaceSnapshot.files.find(f=>f.path===op.path).sha256}));
    apply.disabled=true;apply.textContent='Применение…';
    document.querySelector('#workspaceScanStatus').textContent='Проверка исходников и запись подтверждённых изменений…';
-   NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}));
+   NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}),true);
    logLine('Пользователь подтвердил применение '+operations.length+' изменений');
   };
   panel.append(apply);
