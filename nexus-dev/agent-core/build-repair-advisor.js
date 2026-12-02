@@ -21,7 +21,7 @@ const RULES = [
   },
   {
     id: "compile-symbol",
-    pattern: /cannot find symbol|Unresolved reference:|symbol:s+(?:class|method|variable)/i,
+    pattern: /cannot find symbol|Unresolved reference:|symbol:\\s+(?:class|method|variable)/i,
     title: "Ошибка символа или импорта",
     diagnosis: "Исходный код ссылается на неизвестный класс, метод или переменную.",
     action: "Открыть файл и строку из сообщения компилятора, проверить импорт, имя и доступность API; предложить минимальный diff.",
