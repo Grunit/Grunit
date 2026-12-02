@@ -641,6 +641,7 @@ public final class MainActivity extends Activity {
     private boolean isSafeWorkspaceUpdatePath(String path) {
         if (path == null || path.isEmpty() || path.length() > 240 || path.startsWith("/")
                 || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0
+                || path.chars().anyMatch(ch -> ch < 0x20 || ch == 0x7f)
                 || path.matches("(?i).*(^|/)(\\.env(?:\\..*)?|id_rsa|id_ed25519|credentials(?:\\.json)?|secrets?\\.json)(/|$).*"))
             return false;
         String[] parts = path.split("/", -1);
@@ -661,7 +662,14 @@ public final class MainActivity extends Activity {
         if (lower.endsWith(".css")) return "text/css";
         if (lower.endsWith(".js") || lower.endsWith(".ts") || lower.endsWith(".txt")
                 || lower.endsWith(".md") || lower.endsWith(".java") || lower.endsWith(".kt")
-                || lower.endsWith(".py") || lower.endsWith(".yml") || lower.endsWith(".yaml"))
+                || lower.endsWith(".py") || lower.endsWith(".yml") || lower.endsWith(".yaml")
+                || lower.endsWith(".gradle") || lower.endsWith(".kts") || lower.endsWith(".cmake")
+                || lower.endsWith(".properties") || lower.endsWith(".sh") || lower.endsWith(".sql")
+                || lower.endsWith(".toml") || lower.endsWith(".c") || lower.endsWith(".h")
+                || lower.endsWith(".cc") || lower.endsWith(".cpp") || lower.endsWith(".hpp")
+                || lower.endsWith(".swift") || lower.endsWith(".dart") || lower.endsWith(".go")
+                || lower.endsWith(".rs") || lower.endsWith(".scss") || lower.endsWith(".vue")
+                || lower.endsWith(".svelte"))
             return "text/plain";
         return "application/octet-stream";
     }
