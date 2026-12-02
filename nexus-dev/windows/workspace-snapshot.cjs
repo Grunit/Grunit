@@ -68,9 +68,9 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
       const before = await fs.lstat(src, {bigint: true});
       if (before.isSymbolicLink()) throw new Error("Snapshot rejected a symbolic link or junction: " + rel);
       if (before.isDirectory()) {
-        digest.update("directory\\0");
-        digest.update(rel.replace(/\\\\/g, "/"));
-        digest.update("\\0");
+        digest.update("directory\0");
+        digest.update(rel.replace(/\\/g, "/"));
+        digest.update("\0");
         await fs.mkdir(dst, {recursive: false});
         await walk(src, dst, rel, depth + 1);
         const afterDir = await fs.lstat(src, {bigint: true});
@@ -91,7 +91,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
         output = await fs.open(dst, "wx");
         const normalizedRelativePath = rel.replace(/\\\\/g, "/");
         // Frame every file record so empty files and file boundaries affect the digest.
-        digest.update("file\\0");
+        digest.update("file\0");
         digest.update(normalizedRelativePath);
         digest.update("\\0");
         digest.update(String(before.size));
@@ -108,7 +108,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
             if (!result.bytesWritten) throw new Error("Snapshot destination write made no progress: " + rel);
             written += result.bytesWritten;
           }
-          digest.update(rel.replace(/\\/g, "/") + "\0");
+          
           digest.update(chunk);
           position += bytesRead;
         }
@@ -116,7 +116,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
         if (!sameFile(before, after) || position !== Number(before.size)) {
           throw new Error("Workspace file changed during snapshot: " + rel);
         }
-        digest.update("\\0end-file\\0");
+        digest.update("\0end-file\0");
         await output.sync();
       } finally {
         if (output) await output.close();
