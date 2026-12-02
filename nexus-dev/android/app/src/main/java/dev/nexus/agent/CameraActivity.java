@@ -36,6 +36,9 @@ public final class CameraActivity extends ComponentActivity {
     private PreviewView previewView;
     private TextView statusView;
     private Button permissionButton;
+    private Button switchCameraButton;
+    private Button flashButton;
+    private Button captureButton;
     private ImageCapture imageCapture;
     private Camera camera;
     private CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
@@ -106,20 +109,23 @@ public final class CameraActivity extends ComponentActivity {
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
         controls.setOrientation(LinearLayout.HORIZONTAL);
-        Button switchButton = makeButton("↻ Камера");
-        switchButton.setOnClickListener(v -> {
+        switchCameraButton = makeButton("↻ Камера");
+        switchCameraButton.setEnabled(false);
+        switchCameraButton.setOnClickListener(v -> {
             cameraSelector = cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA
                     ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
             startCamera();
         });
-        Button flashButton = makeButton("⚡ Вспышка");
+        flashButton = makeButton("⚡ Вспышка");
+        flashButton.setEnabled(false);
         flashButton.setOnClickListener(v -> toggleTorch());
-        controls.addView(switchButton, weightedButton());
+        controls.addView(switchCameraButton, weightedButton());
         controls.addView(flashButton, weightedButton());
         overlay.addView(controls, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
 
-        Button captureButton = makeButton("●   СДЕЛАТЬ СНИМОК");
+        captureButton = makeButton("●   СДЕЛАТЬ СНИМОК");
+        captureButton.setEnabled(false);
         captureButton.setTextSize(16);
         captureButton.setOnClickListener(v -> capturePhoto());
         LinearLayout.LayoutParams captureParams = new LinearLayout.LayoutParams(
@@ -207,6 +213,11 @@ public final class CameraActivity extends ComponentActivity {
 
         final int generation = ++cameraStartGeneration;
         statusView.setText("Подключение камеры…");
+        camera = null;
+        imageCapture = null;
+        if (captureButton != null) captureButton.setEnabled(false);
+        if (switchCameraButton != null) switchCameraButton.setEnabled(false);
+        if (flashButton != null) flashButton.setEnabled(false);
         com.google.common.util.concurrent.ListenableFuture<ProcessCameraProvider> future =
                 ProcessCameraProvider.getInstance(this);
         future.addListener(() -> {
@@ -225,9 +236,17 @@ public final class CameraActivity extends ComponentActivity {
                 cameraProvider.unbindAll();
                 camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageCapture);
                 torchEnabled = false;
+                captureButton.setEnabled(true);
+                switchCameraButton.setEnabled(true);
+                flashButton.setEnabled(camera.getCameraInfo().hasFlashUnit());
                 statusView.setText(cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA
                         ? "Основная камера готова" : "Фронтальная камера готова");
             } catch (Exception error) {
+                camera = null;
+                imageCapture = null;
+                captureButton.setEnabled(false);
+                switchCameraButton.setEnabled(false);
+                flashButton.setEnabled(false);
                 statusView.setText("Не удалось запустить камеру: " + error.getClass().getSimpleName());
                 Toast.makeText(this, "Проверьте доступ к камере и повторите попытку", Toast.LENGTH_LONG).show();
             }
