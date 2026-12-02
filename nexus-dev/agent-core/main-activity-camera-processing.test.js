@@ -156,3 +156,10 @@ test("downloaded model metadata records the selected variant and checksum", () =
   assert.match(main, /private String sha256File\(File file\)/);
   assert.match(main, /digest\.update\(buffer, 0, count\)/);
 });
+
+test("Android model cancellation and installation are serialized", () => {
+  assert.match(main, /private final Object modelDownloadLock = new Object\(\)/);
+  assert.match(main, /cancelling = modelDownloadInProgress && !modelDownloadCommitted/);
+  assert.match(main, /synchronized \(modelDownloadLock\) \{[\s\S]*?if \(modelDownloadCancelled \|\| Thread\.currentThread\(\)\.isInterrupted\(\)\)[\s\S]*?partial\.renameTo\(target\)[\s\S]*?modelDownloadCommitted = true/);
+  assert.match(main, /if \(activeModelDownloadConnection == connection\) activeModelDownloadConnection = null;[\s\S]*?modelDownloadInProgress = false;[\s\S]*?modelDownloadCommitted = false/);
+});
