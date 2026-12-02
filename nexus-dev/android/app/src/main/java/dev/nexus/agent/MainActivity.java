@@ -598,7 +598,7 @@ public final class MainActivity extends Activity {
 
     private boolean isSafeWorkspaceUpdatePath(String path) {
         if (path == null || path.isEmpty() || path.length() > 240 || path.startsWith("/")
-                || path.indexOf('\\\\') >= 0 || path.indexOf(':') >= 0
+                || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0
                 || path.matches("(?i).*(^|/)(\\.env(?:\\..*)?|id_rsa|id_ed25519|credentials(?:\\.json)?|secrets?\\.json)(/|$).*"))
             return false;
         String[] parts = path.split("/", -1);
