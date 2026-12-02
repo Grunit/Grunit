@@ -24,7 +24,7 @@ test("policy blocks arbitrary tasks and custom command strings", () => {
   }
 });
 
-test("policy rejects missing, expired, mismatched or replayable consent bindings", () => {
+test("policy rejects missing, expired and mismatched consent bindings", () => {
   const base = {task: "assembleDebug", snapshot, consent, sandbox: isolatedSandbox, nowMs};
   assert.equal(evaluateBuildPolicy({...base, consent: null}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, expiresAt: nowMs}}).allowed, false);
@@ -33,6 +33,8 @@ test("policy rejects missing, expired, mismatched or replayable consent bindings
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, snapshotSha256: "b".repeat(64)}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, workspacePath: "C:\\other"}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, authorizationId: "short"}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, nowMs: Number.NaN}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, nowMs: -1}).allowed, false);
 });
 
 test("policy blocks network access and invalid snapshots", () => {
