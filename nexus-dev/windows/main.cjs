@@ -95,8 +95,10 @@ ipcMain.handle("nexus:workspace-list", async (event, relativePath = ".") => {
   for (const entry of entries) {
     if (entry.isSymbolicLink()) continue;
     const fullPath = path.join(safeDirectory, entry.name);
-    const stat = await fs.stat(fullPath);
-    result.push({name: entry.name, type: entry.isDirectory() ? "directory" : "file", size: entry.isFile() ? stat.size : null});
+    // lstat is deliberate: stat would follow a symlink swapped in after readdir.
+    const stat = await fs.lstat(fullPath);
+    if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) continue;
+    result.push({name: entry.name, type: stat.isDirectory() ? "directory" : "file", size: stat.isFile() ? stat.size : null});
   }
   return result;
 });
