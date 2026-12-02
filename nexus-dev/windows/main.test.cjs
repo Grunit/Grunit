@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 6);
+  assert.equal(handlers.length, 7);
   // One occurrence is the helper declaration; the other six guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -60,6 +60,15 @@ test("Windows shared renderer loads the native workspace editor", () => {
   assert.match(workspaceUi, /readWorkspaceFile/);
   assert.match(workspaceUi, /writeWorkspaceFile/);
   assert.match(workspaceUi, /nxDeskSave/);
+});
+
+test("toolchain diagnostics inspect installed files without executing project code", () => {
+  assert.match(main, /nexus:toolchain-check/);
+  assert.match(main, /process\\.env\\.JAVA_HOME/);
+  assert.match(main, /ANDROID_SDK_ROOT/);
+  assert.match(main, /gradlew\\.bat/);
+  assert.match(main, /executionStarted: false/);
+  assert.doesNotMatch(main, /child_process|execFile|spawn\\(/);
 });
 
 test("preload exposes only the explicit desktop bridge", () => {
