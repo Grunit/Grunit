@@ -132,7 +132,11 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void applyWorkspaceUpdates(String payload) {
+        public void applyWorkspaceUpdates(String payload, boolean approved) {
+            if (!approved) {
+                publishWorkspaceApply(workspaceApplyResult(false, "Требуется явное подтверждение пользователя", 0, false));
+                return;
+            }
             if (payload == null || payload.length() > 120000) {
                 publishWorkspaceApply(workspaceApplyResult(false, "Предложение превышает безопасный лимит", 0, false));
                 return;
