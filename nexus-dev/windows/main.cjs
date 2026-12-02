@@ -10,6 +10,7 @@ const { evaluateBuildPolicy } = require("./build-policy.cjs");
 let mainWindow;
 let selectedWorkspace = null;
 let activeSnapshot = null;
+let activeSnapshotMetadata = null;
 let snapshotCleanupInProgress = false;
 let snapshotRoot = null;
 
@@ -245,6 +246,7 @@ ipcMain.handle("nexus:workspace-snapshot", async (event) => {
   const destination = path.join(realRoot, randomUUID());
   const result = await createWorkspaceSnapshot(selectedWorkspace, destination);
   activeSnapshot = result.destination;
+  activeSnapshotMetadata = result;
   return {
     prepared: true,
     files: result.files,
@@ -259,11 +261,11 @@ ipcMain.handle("nexus:workspace-snapshot", async (event) => {
 ipcMain.handle("nexus:build-policy-check", async (event, confirmed = false) => {
   assertTrustedSender(event);
   if (typeof confirmed !== "boolean") throw new Error("Некорректное подтверждение");
-  const snapshot = activeSnapshot ? {
-    source: activeSnapshot.source,
-    sha256: activeSnapshot.sha256,
-    detached: activeSnapshot.detached,
-    executionStarted: activeSnapshot.executionStarted
+  const snapshot = activeSnapshotMetadata ? {
+    source: activeSnapshotMetadata.source,
+    sha256: activeSnapshotMetadata.sha256,
+    detached: activeSnapshotMetadata.detached,
+    executionStarted: activeSnapshotMetadata.executionStarted
   } : null;
   const sandbox = await probeSandboxCapability();
   const consent = confirmed && snapshot && selectedWorkspace ? {
@@ -294,6 +296,7 @@ ipcMain.handle("nexus:workspace-snapshot-cleanup", async (event) => {
   if (path.dirname(target) !== root) throw new Error("Отказ очистки: временная папка не прошла проверку пути");
   await fs.rm(target, {recursive: true, force: true});
   activeSnapshot = null;
+  activeSnapshotMetadata = null;
   return {cleaned: true, existed: true};
 });
 
@@ -368,6 +371,7 @@ app.on("before-quit", (event) => {
       // Leave unexpected paths untouched; cleanup must fail closed.
     } finally {
       activeSnapshot = null;
+      activeSnapshotMetadata = null;
       app.quit();
     }
   })();
