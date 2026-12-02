@@ -137,7 +137,7 @@
     $('nxDeskToolchain').textContent = 'Создаю изолированную временную копию проекта…';
     try {
       const result = await api.createWorkspaceSnapshot();
-      $('nxDeskCleanup').disabled = false;
+      $('nxDeskCleanup').disabled = false; $('nxDeskPolicy').disabled = false; $('nxDeskSnapshot').disabled = true;
       $('nxDeskToolchain').textContent = 'Временная копия готова: ' + result.files + ' файлов · ' +
         (result.totalBytes / (1024 * 1024)).toFixed(1) + ' МБ · SHA-256: ' + result.sha256 +
         '. Команды не запускались, сборка не выполнялась.';
@@ -168,6 +168,7 @@
     $('nxDeskCleanup').disabled = true;
     try {
       const result = await api.cleanupWorkspaceSnapshot();
+      $('nxDeskPolicy').disabled = true; $('nxDeskSnapshot').disabled = !workspace;
       $('nxDeskToolchain').textContent = result.existed ? 'Временная копия удалена.' : 'Временной копии уже нет.';
       $('nxDeskSnapshot').disabled = !workspace;
     } catch (error) {
