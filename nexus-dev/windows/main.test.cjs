@@ -66,10 +66,14 @@ test("workspace file IO opens verified file handles and rejects links and hardli
   assert.match(main, /sameWorkspaceFile\(before, opened\)/);
   assert.match(main, /sameWorkspaceFile\(opened, after\)/);
   assert.match(main, /fs\.constants\.O_EXCL/);
-  assert.match(main, /handle\.truncate\(0\)/);
+  assert.match(main, /existingBefore/);
+  assert.match(main, /temporaryPath/);
+  assert.match(main, /fs\.rename\(temporaryPath, safeTarget\)/);
+  assert.match(main, /fs\.link\(temporaryPath, safeTarget\)/);
   assert.match(main, /handle\.sync\(\)/);
   assert.match(main, /Файл изменился во время чтения/);
-  assert.match(main, /Файл изменился перед записью/);
+  assert.match(main, /Файл изменился перед атомарным сохранением/);
+  assert.match(main, /atomic: true/);
 });
 
 test("Windows shared renderer loads the native workspace editor", () => {
