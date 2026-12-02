@@ -42,8 +42,20 @@ test("native workspace bridge confines file operations to the selected folder", 
   assert.match(main, /function resolveWorkspacePath\(relativePath\)/);
   assert.match(main, /path\.relative\(root, target\)/);
   assert.match(main, /assertInsideWorkspace\(safeTarget\)/);
-  assert.match(main, /1024 \\* 1024/);
+  assert.match(main, /1024 \* 1024/);
   assert.match(main, /entry\.isSymbolicLink\(\)\) continue/);
+});
+
+test("Windows shared renderer loads the native workspace editor", () => {
+  const assets = path.join(root, "../android/app/src/main/assets");
+  const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
+  const workspaceUi = fs.readFileSync(path.join(assets, "windows-workspace.js"), "utf8");
+  assert.match(html, /src="windows-workspace\\.js"/);
+  assert.match(workspaceUi, /window\\.NexusDesktop/);
+  assert.match(workspaceUi, /listWorkspace/);
+  assert.match(workspaceUi, /readWorkspaceFile/);
+  assert.match(workspaceUi, /writeWorkspaceFile/);
+  assert.match(workspaceUi, /nxDeskSave/);
 });
 
 test("preload exposes only the explicit desktop bridge", () => {
