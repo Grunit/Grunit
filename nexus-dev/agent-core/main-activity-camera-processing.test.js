@@ -88,3 +88,19 @@ test("WebView callbacks capture a stable instance and ignore activity teardown",
   assert.match(main, /postWebViewJavascript\("window\.onNexusMmprojStatus/);
   assert.match(main, /postWebViewJavascript\("window\.onNexusVisionResult/);
 });
+
+test("Android inference task submissions fail closed after executor shutdown", () => {
+  const helperStart = main.indexOf("private boolean enqueueInference(Runnable task)");
+  const helperEnd = main.indexOf("private void postWebViewJavascript", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = main.slice(helperStart, helperEnd);
+  assert.match(helper, /inferenceExecutor\.execute\(task\)/);
+  assert.match(helper, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
+  assert.match(helper, /return false/);
+  assert.match(main, /if \(!enqueueInference\(\(\) -> downloadDefaultModelFile\(modelId\)\)\)/);
+  assert.match(main, /modelDownloadInProgress = false;[\s\S]*?Загрузчик уже остановлен/);
+  assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?nativeGenerate\(prompt, 256\)/);
+  assert.match(main, /Обработчик задач уже остановлен/);
+  assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?scanWorkspaceFiles\(\)/);
+  assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?applyWorkspaceUpdatesInternal\(payload\)/);
+});
