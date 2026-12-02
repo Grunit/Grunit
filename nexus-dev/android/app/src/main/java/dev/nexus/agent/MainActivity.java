@@ -72,7 +72,8 @@ public final class MainActivity extends Activity {
         }
     }
     private static native String nativeInspectModel(int fileDescriptor);
-    private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize);
+    private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize, String mmprojPath);
+    private static native String nativeGenerateImage(byte[] imageBytes, String prompt, int maxTokens);
     private static native String nativeGenerate(String prompt, int maxTokens);
     private static native void nativeReleaseModel();
     private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
@@ -153,6 +154,9 @@ public final class MainActivity extends Activity {
                 status.put("name", prefs.getString("mmproj_name", file.getName()));
                 status.put("size", file.length());
                 status.put("sha256", prefs.getString("mmproj_sha256", ""));
+                status.put("inferenceReady", prefs.getBoolean("vision_ready", false));
+                status.put("message", prefs.getString("vision_message",
+                        "mmproj скопирован; нажми «Загрузить в память» для проверки совместимости"));
             } catch (JSONException ignored) { }
             return status.toString();
         }
@@ -282,7 +286,13 @@ public final class MainActivity extends Activity {
                 }
                 try (ParcelFileDescriptor descriptor = openStoredModelDescriptor(path, uriText)) {
                     if (descriptor == null) throw new IllegalStateException("Файл модели недоступен");
-                    String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
+                    String mmprojPath = prefs.getString("mmproj_path", "");
+                    File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
+                    if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
+                    String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
+                    JSONObject loadStatus = new JSONObject(result);
+                    prefs.edit().putBoolean("vision_ready", loadStatus.optBoolean("visionReady", false))
+                            .putString("vision_message", loadStatus.optString("visionMessage", "Vision-модуль не активирован")).apply();
                     publishInferenceStatus(result);
                 } catch (Exception error) {
                     publishInferenceStatus(inferenceError("Ошибка загрузки: " + error.getClass().getSimpleName()));
@@ -298,6 +308,46 @@ public final class MainActivity extends Activity {
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void analyzeImage(String dataUrl, String prompt) {
+            if (!nativeLoaded) {
+                publishVisionResult(inferenceError("Нативный движок недоступен"));
+                return;
+            }
+            if (dataUrl == null || dataUrl.length() > 2500000 || !dataUrl.startsWith("data:image/")) {
+                publishVisionResult(inferenceError("Изображение отсутствует или превышает лимит передачи"));
+                return;
+            }
+            if (prompt == null || prompt.trim().isEmpty()
+                    || prompt.getBytes(StandardCharsets.UTF_8).length > 10000) {
+                publishVisionResult(inferenceError("Введи вопрос к изображению (до 10 КБ)"));
+                return;
+            }
+            int comma = dataUrl.indexOf(',');
+            if (comma < 0) {
+                publishVisionResult(inferenceError("Некорректный формат изображения"));
+                return;
+            }
+            final byte[] imageBytes;
+            try {
+                imageBytes = android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT);
+            } catch (IllegalArgumentException error) {
+                publishVisionResult(inferenceError("Не удалось декодировать JPEG"));
+                return;
+            }
+            if (imageBytes.length == 0 || imageBytes.length > 1800 * 1024) {
+                publishVisionResult(inferenceError("Размер изображения после декодирования превышает 1,8 МБ"));
+                return;
+            }
+            inferenceExecutor.execute(() -> {
+                try {
+                    publishVisionResult(nativeGenerateImage(imageBytes, prompt.trim(), 256));
+                } catch (Exception error) {
+                    publishVisionResult(inferenceError("Ошибка анализа изображения: " + error.getClass().getSimpleName()));
                 }
             });
         }
@@ -1092,6 +1142,12 @@ public final class MainActivity extends Activity {
         if (webView == null) return;
         webView.post(() -> webView.evaluateJavascript(
                 "window.onNexusGenerated && window.onNexusGenerated(" + JSONObject.quote(result) + ")", null));
+    }
+
+    private void publishVisionResult(String result) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusVisionResult && window.onNexusVisionResult(" + result + ")", null));
     }
 
     private JSONObject inspectNativeModel(Uri uri) {
