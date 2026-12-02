@@ -89,13 +89,13 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
         const opened = await input.stat({bigint: true});
         if (!sameFile(before, opened)) throw new Error("Workspace file changed before snapshot: " + rel);
         output = await fs.open(dst, "wx");
-        const normalizedRelativePath = rel.replace(/\\\\/g, "/");
+        const normalizedRelativePath = rel.replace(/\\/g, "/");
         // Frame every file record so empty files and file boundaries affect the digest.
         digest.update("file\0");
         digest.update(normalizedRelativePath);
-        digest.update("\\0");
+        digest.update("\0");
         digest.update(String(before.size));
-        digest.update("\\0");
+        digest.update("\0");
         const buffer = Buffer.allocUnsafe(64 * 1024);
         let position = 0;
         while (true) {
