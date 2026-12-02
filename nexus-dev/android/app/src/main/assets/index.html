@@ -116,7 +116,9 @@ function renderProposalReview(raw){
  const panel=document.querySelector('#workspaceProposal');panel.replaceChildren();
  try{
   const review=window.NexusProposalReview.validateProposalReview(raw,workspaceSnapshot.files);
-  const heading=document.createElement('div');heading.className='notice';heading.textContent='Предложение: '+review.summary+' · файлов: '+review.operations.length+' · изменений: '+review.totalCharacters+' символов. Это только предварительный просмотр: запись в проект отключена.';panel.append(heading);
+  const heading=document.createElement('div');heading.className='notice';
+  heading.textContent='Предложение: '+review.summary+' · файлов: '+review.operations.length+' · изменений: '+review.totalCharacters+' символов. Ни один файл ещё не изменён.';
+  panel.append(heading);
   review.operations.forEach(op=>{
    const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
    summary.textContent=(op.type==='create'?'Создать':op.type==='update'?'Изменить':'Удалить')+' · '+op.path;
@@ -124,9 +126,43 @@ function renderProposalReview(raw){
    pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#080d14;padding:10px;border-radius:8px';
    details.append(summary,pre);panel.append(details);
   });
-  logLine('Модель подготовила предложение для '+review.operations.length+' файлов; запись запрещена');
+  const supported=review.operations.length<=3&&review.operations.every(op=>op.type==='update'&&workspaceSnapshot.files.some(f=>f.path===op.path&&typeof f.sha256==='string'));
+  const apply=document.createElement('button');apply.type='button';apply.className='btn';apply.textContent='Подтвердить и применить изменения';
+  apply.disabled=!supported||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function';
+  apply.title=supported?'Запись только после отдельного подтверждения':'Пока поддерживаются только до 3 обновлений существующих файлов';
+  apply.onclick=()=>{
+   if(!supported||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function')return;
+   const names=review.operations.map(op=>op.path).join('\n');
+   if(!window.confirm('Разрешить NEXUS DEV записать изменения в эти файлы?\n\n'+names+'\n\nПеред записью приложение проверит контрольные суммы исходников.'))return;
+   const operations=review.operations.map(op=>({type:op.type,path:op.path,content:op.after,expectedSha256:workspaceSnapshot.files.find(f=>f.path===op.path).sha256}));
+   apply.disabled=true;apply.textContent='Применение…';
+   document.querySelector('#workspaceScanStatus').textContent='Проверка исходников и запись подтверждённых изменений…';
+   NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}));
+   logLine('Пользователь подтвердил применение '+operations.length+' изменений');
+  };
+  panel.append(apply);
+  const note=document.createElement('div');note.className='notice';
+  note.textContent=supported?'Запись защищена повторной проверкой SHA-256. При ошибке приложение попытается восстановить уже изменённые файлы.':'Для этой версии доступны только обновления существующих файлов (до 3 за раз); создание и удаление пока отключены.';
+  panel.append(note);
+  logLine('Модель подготовила предложение для '+review.operations.length+' файлов; ожидается явное подтверждение');
  }catch(error){const message=document.createElement('div');message.className='notice';message.textContent='Предложение отклонено проверкой: '+error.message;panel.append(message);logLine('Предложение отклонено: '+error.message);}
 }
+window.onNexusWorkspaceApply=function(s){
+ const status=document.querySelector('#workspaceScanStatus');
+ status.textContent=s&&s.message?s.message:'Неизвестный результат применения';
+ if(s&&s.ok){
+  logLine('Применено файлов: '+s.applied);
+  workspaceSnapshot=null;
+  if(window.NexusAndroid&&typeof NexusAndroid.scanWorkspace==='function'){
+   status.textContent+=' Повторное сканирование…';
+   NexusAndroid.scanWorkspace();
+  }
+ }else{
+  logLine('Применение отклонено или завершилось ошибкой: '+status.textContent);
+  const button=document.querySelector('#workspaceProposal button');
+  if(button){button.disabled=false;button.textContent='Повторить подтверждение';}
+ }
+};
 window.onNexusGenerated=function(raw){let s;try{s=JSON.parse(raw);}catch(_){s={ok:false,message:'Некорректный ответ нативного движка'};}const out=document.querySelector('#inferenceOutput');if(taskPlanPendingId){const id=taskPlanPendingId;taskPlanPendingId=null;const panel=document.querySelector('#taskPlanOutput');panel.style.display='block';if(s.ok){panel.textContent='План задачи: '+id+'\n\n'+s.text;try{localStorage.setItem('nexus.task.plan.'+id,s.text);}catch(_){}logLine('Локальная модель составила план задачи '+id);}else{panel.textContent='Не удалось составить план: '+(s.message||'ошибка модели');logLine(panel.textContent);}return;}if(proposalPending){proposalPending=false;if(!s.ok){out.textContent=s.message||'Ошибка генерации';logLine('Подготовка предложения: '+out.textContent);return;}try{const parsed=JSON.parse(s.text);renderProposalReview(parsed);out.textContent='Предложение получено и проверено. Проверь предварительный просмотр ниже. Файлы не изменялись.';}catch(error){out.textContent='Модель вернула некорректный JSON: '+error.message;logLine(out.textContent);}return;}const ms=Math.max(0,Number(s.generation_ms)||0),tok=Math.max(0,Number(s.generated_tokens)||0),rate=ms>0?tok/(ms/1000):0;let metrics=s.ok&&tok>0?'\n\n[Замер] '+tok+' токенов · '+(ms/1000).toFixed(2)+' с · '+rate.toFixed(2)+' ток/с':'';if(benchmarkPending&&benchmarkBefore&&window.NexusAndroid&&typeof NexusAndroid.getDeviceProfile==='function'){try{const after=JSON.parse(NexusAndroid.getDeviceProfile()),before=benchmarkBefore,delta=(Number(before.availableRamBytes||0)-Number(after.availableRamBytes||0))/1073741824,th=Number(after.thermalStatus);metrics+='\nRAM свободно: '+(Number(before.availableRamBytes||0)/1073741824).toFixed(2)+' → '+(Number(after.availableRamBytes||0)/1073741824).toFixed(2)+' ГБ (дельта '+delta.toFixed(2)+' ГБ)';metrics+='\nТепловой статус после теста: '+(th>=0?th:'недоступен');benchmarkBefore=null;}catch(e){metrics+='\nRAM/температура после теста недоступны';}}out.textContent=s.ok?s.text+metrics:(s.message||'Ошибка генерации');if(benchmarkPending){benchmarkPending=false;logLine('Тест генерации: '+tok+' токенов за '+ms+' мс · '+rate.toFixed(2)+' ток/с');}else logLine(s.ok?'Локальная генерация завершена':'Ошибка генерации: '+out.textContent);};
 window.onNexusModelStatus=renderModelStatus;
 let workspaceSnapshot=null;
