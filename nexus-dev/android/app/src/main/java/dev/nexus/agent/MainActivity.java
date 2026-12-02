@@ -558,8 +558,9 @@ public final class MainActivity extends Activity {
                 throw new IllegalArgumentException("Содержимое файла превышает лимит или содержит NUL");
             if ("create".equals(type)) {
                 if (!expectedHash.isEmpty()) throw new SecurityException("Для нового файла контрольная сумма не допускается");
-                if (findWorkspaceFileUri(treeUri, path) != null)
-                    throw new IllegalStateException("Файл уже существует, перезапись запрещена: " + path);
+                if (findWorkspaceFileUri(treeUri, path) != null
+                        || findWorkspaceDirectoryUri(treeUri, path) != null)
+                    throw new IllegalStateException("Файл или папка уже существуют, перезапись запрещена: " + path);
                 int slash = path.lastIndexOf('/');
                 String parentPath = slash < 0 ? "" : path.substring(0, slash);
                 String name = slash < 0 ? path : path.substring(slash + 1);
@@ -594,6 +595,13 @@ public final class MainActivity extends Activity {
                     Uri createdUri = DocumentsContract.createDocument(getContentResolver(), update.uri,
                             mimeTypeForWorkspaceFile(name), name);
                     if (createdUri == null) throw new IllegalStateException("Не удалось создать файл: " + update.path);
+                    String actualName = readWorkspaceDocumentName(createdUri);
+                    if (!name.equals(actualName)) {
+                        try { DocumentsContract.deleteDocument(getContentResolver(), createdUri); }
+                        catch (Exception ignored) { }
+                        throw new IllegalStateException("Хранилище изменило имя нового файла: ожидалось "
+                                + name + ", получено " + actualName);
+                    }
                     WorkspaceUpdate created = new WorkspaceUpdate(createdUri, update.path, update.before, update.after, true);
                     applied.add(created);
                     try (java.io.OutputStream output = getContentResolver().openOutputStream(createdUri, "w")) {
@@ -680,6 +688,15 @@ public final class MainActivity extends Activity {
                 || lower.endsWith(".svelte"))
             return "text/plain";
         return "application/octet-stream";
+    }
+
+    private String readWorkspaceDocumentName(Uri documentUri) throws Exception {
+        try (Cursor cursor = getContentResolver().query(documentUri,
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            int column = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            return column >= 0 ? cursor.getString(column) : null;
+        }
     }
 
     private Uri findWorkspaceDirectoryUri(Uri treeUri, String relativePath) throws Exception {
