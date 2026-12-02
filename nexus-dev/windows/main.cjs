@@ -3,7 +3,7 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
-const { createWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
+const { createWorkspaceSnapshot, hashWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
 const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 const { evaluateBuildPolicy } = require("./build-policy.cjs");
 
@@ -262,12 +262,21 @@ ipcMain.handle("nexus:workspace-snapshot", async (event) => {
 ipcMain.handle("nexus:build-policy-check", async (event, confirmed = false) => {
   assertTrustedSender(event);
   if (typeof confirmed !== "boolean") throw new Error("Некорректное подтверждение");
-  const snapshot = activeSnapshotMetadata ? {
+  let snapshot = activeSnapshotMetadata ? {
     source: activeSnapshotMetadata.source,
     sha256: activeSnapshotMetadata.sha256,
     detached: activeSnapshotMetadata.detached,
-    executionStarted: activeSnapshotMetadata.executionStarted
+    executionStarted: activeSnapshotMetadata.executionStarted,
+    integrityVerified: false
   } : null;
+  if (snapshot && activeSnapshot) {
+    try {
+      const actual = await hashWorkspaceSnapshot(activeSnapshot);
+      snapshot.integrityVerified = actual.sha256 === snapshot.sha256;
+    } catch (_) {
+      snapshot.integrityVerified = false;
+    }
+  }
   const sandbox = await probeSandboxCapability();
   const consent = confirmed && snapshot && selectedWorkspace ? {
     confirmed: true,
