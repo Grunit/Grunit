@@ -47,8 +47,18 @@ jobs:
       - name: Build NEXUS DEV APK
         working-directory: nexus-dev/android
         run: gradle --no-daemon -PllamaCppSource="$GITHUB_WORKSPACE/llama.cpp" assembleDebug
-      - name: Verify NEXUS DEV APK
-        run: test -s nexus-dev/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify NEXUS DEV APK and native vision bridge
+        shell: bash
+        run: |
+          APK="nexus-dev/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -tq "$APK"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libnexus_native.so'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libllama.so'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmtmd.so'
+          unzip -p "$APK" lib/arm64-v8a/libnexus_native.so | strings | grep -q 'Java_dev_nexus_agent_MainActivity_nativeGenerateImage'
+          unzip -p "$APK" lib/arm64-v8a/libnexus_native.so | strings | grep -q 'Java_dev_nexus_agent_MainActivity_nativeLoadModel'
+          echo "APK archive, arm64 native libraries and JNI vision entry point verified."
       - uses: actions/upload-artifact@v4
         with:
           name: NEXUS-DEV-debug-apk
