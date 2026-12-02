@@ -20,14 +20,17 @@ test("snapshot copies ordinary project files and returns a digest without execut
   await fs.mkdir(path.join(f.source, "app"));
   await fs.writeFile(path.join(f.source, "settings.gradle"), "rootProject.name='demo'");
   await fs.writeFile(path.join(f.source, "app", "build.gradle"), "plugins {}");
+  await fs.mkdir(path.join(f.source, "app", "node_modules"));
+  await fs.writeFile(path.join(f.source, "app", "node_modules", "cache.bin"), "skip nested cache");
   await fs.mkdir(path.join(f.source, ".gradle"));
   await fs.writeFile(path.join(f.source, ".gradle", "cache.bin"), "skip");
   const result = await createWorkspaceSnapshot(f.source, f.destination);
   assert.equal(result.files, 2);
-  assert.equal(result.immutable, true);
+  assert.equal(result.detached, true);
   assert.equal(result.executionStarted, false);
   assert.equal(await fs.readFile(path.join(f.destination, "settings.gradle"), "utf8"), "rootProject.name='demo'");
   await assert.rejects(fs.access(path.join(f.destination, ".gradle")));
+  await assert.rejects(fs.access(path.join(f.destination, "app", "node_modules")));
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
 });
 
