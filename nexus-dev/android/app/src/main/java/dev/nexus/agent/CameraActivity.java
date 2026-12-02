@@ -220,7 +220,10 @@ public final class CameraActivity extends ComponentActivity {
             @Override
             public void onImageSaved(ImageCapture.OutputFileResults result) {
                 runOnUiThread(() -> {
-                    if (activityDestroyed || isFinishing() || isDestroyed()) return;
+                    if (activityDestroyed || isFinishing() || isDestroyed()) {
+                        photo.delete();
+                        return;
+                    }
                     android.content.Intent data = new android.content.Intent();
                     data.putExtra(EXTRA_IMAGE_PATH, photo.getAbsolutePath());
                     setResult(RESULT_OK, data);
@@ -231,6 +234,7 @@ public final class CameraActivity extends ComponentActivity {
             @Override
             public void onError(ImageCaptureException error) {
                 runOnUiThread(() -> {
+                    photo.delete();
                     if (activityDestroyed || isFinishing() || isDestroyed()) return;
                     captureInProgress = false;
                     statusView.setText("Ошибка съёмки: " + error.getMessage());
