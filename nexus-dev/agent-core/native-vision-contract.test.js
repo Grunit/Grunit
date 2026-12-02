@@ -36,6 +36,8 @@ test("image inference is bounded, uses mtmd and shares the serialized inference 
   assert.match(cmake, /LLAMA_BUILD_MTMD ON/);
   assert.match(cmake, /tools\/mtmd/);
   assert.match(html, /NexusAndroid\.analyzeImage\(currentCameraDataUrl/);
+  assert.match(html, /textarea id="cameraPrompt" class="input" rows="2" maxlength="10000"/);
+  assert.match(html, /new Blob\(\[prompt\]\)\.size>10000/);
   assert.match(html, /window\.onNexusVisionResult/);
   assert.match(html, /function clearCameraImage\(message\)/);
   assert.match(html, /currentCameraDataUrl=null/);
