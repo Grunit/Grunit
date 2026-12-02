@@ -13,6 +13,7 @@ let activeSnapshot = null;
 let activeSnapshotMetadata = null;
 let snapshotCleanupInProgress = false;
 let snapshotCreationInProgress = false;
+let quitAfterSnapshotOperation = false;
 let snapshotRoot = null;
 
 function assertTrustedSender(event) {
@@ -272,6 +273,10 @@ ipcMain.handle("nexus:workspace-snapshot", async (event) => {
     };
   } finally {
     snapshotCreationInProgress = false;
+    if (quitAfterSnapshotOperation) {
+      quitAfterSnapshotOperation = false;
+      app.quit();
+    }
   }
 });
 
@@ -330,6 +335,10 @@ ipcMain.handle("nexus:workspace-snapshot-cleanup", async (event) => {
     return {cleaned: true, existed: true};
   } finally {
     snapshotCleanupInProgress = false;
+    if (quitAfterSnapshotOperation) {
+      quitAfterSnapshotOperation = false;
+      app.quit();
+    }
   }
 });
 
@@ -390,7 +399,12 @@ app.whenReady().then(() => {
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("before-quit", (event) => {
-  if (!activeSnapshot || snapshotCleanupInProgress) return;
+  if (snapshotCreationInProgress || snapshotCleanupInProgress) {
+    event.preventDefault();
+    quitAfterSnapshotOperation = true;
+    return;
+  }
+  if (!activeSnapshot) return;
   event.preventDefault();
   const target = activeSnapshot;
   snapshotCleanupInProgress = true;
