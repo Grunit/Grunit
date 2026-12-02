@@ -168,6 +168,15 @@ test("Android model replacement preserves the previous valid file until the new 
   assert.match(download, /if \(hadPreviousModel\) backup\.delete\(\)/);
 });
 
+test("Android model startup recovers a backup after an interrupted atomic replacement", () => {
+  const start = main.indexOf("private void downloadDefaultModelFile");
+  const end = main.indexOf("private String formatBytes", start);
+  const download = main.slice(start, end);
+  assert.match(download, /File backup = new File\(modelDirectory, modelFileName \+ "\.bak"\)/);
+  assert.match(download, /if \(!target\.exists\(\) && backup\.isFile\(\)\) \{[\s\S]*?backup\.renameTo\(target\)/);
+  assert.match(download, /else if \(target\.isFile\(\) && backup\.exists\(\)\)[\s\S]*?backup\.delete\(\)/);
+});
+
 test("Android model cancellation and installation are serialized", () => {
   assert.match(main, /private final Object modelDownloadLock = new Object\(\)/);
   assert.match(main, /cancelling = modelDownloadInProgress && !modelDownloadCommitted/);
