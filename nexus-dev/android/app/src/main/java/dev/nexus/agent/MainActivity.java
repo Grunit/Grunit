@@ -1303,14 +1303,25 @@ public final class MainActivity extends Activity {
                 output.flush();
                 output.getFD().sync();
             }
+            long formatVersion = ((long) header[4] & 0xff)
+                    | (((long) header[5] & 0xff) << 8)
+                    | (((long) header[6] & 0xff) << 16)
+                    | (((long) header[7] & 0xff) << 24);
             if (total < 8 || headerCount != 8 || header[0] != 'G' || header[1] != 'G'
-                    || header[2] != 'U' || header[3] != 'F')
-                throw new IllegalArgumentException("Файл не прошёл проверку заголовка GGUF");
+                    || header[2] != 'U' || header[3] != 'F' || formatVersion < 2 || formatVersion > 3)
+                throw new IllegalArgumentException("Файл не прошёл проверку сигнатуры/версии GGUF");
             File target = new File(directory, "vision-mmproj.gguf");
-            if (target.exists() && !target.delete())
-                throw new IllegalStateException("Не удалось заменить предыдущий mmproj");
-            if (!temporary.renameTo(target))
+            File backup = new File(directory, "vision-mmproj.gguf.bak");
+            if (backup.exists() && !backup.delete())
+                throw new IllegalStateException("Не удалось очистить резервную копию mmproj");
+            boolean backedUp = target.exists();
+            if (backedUp && !target.renameTo(backup))
+                throw new IllegalStateException("Не удалось сохранить предыдущий mmproj");
+            if (!temporary.renameTo(target)) {
+                if (backedUp) backup.renameTo(target);
                 throw new IllegalStateException("Не удалось сохранить mmproj в памяти приложения");
+            }
+            if (backedUp) backup.delete();
             StringBuilder hash = new StringBuilder(64);
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
