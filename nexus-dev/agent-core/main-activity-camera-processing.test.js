@@ -104,3 +104,10 @@ test("Android inference task submissions fail closed after executor shutdown", (
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?scanWorkspaceFiles\(\)/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?applyWorkspaceUpdatesInternal\(payload\)/);
 });
+
+test("Android background queues have fixed capacity and reject overflow", () => {
+  assert.match(main, /new ThreadPoolExecutor\(\s*1, 1, 0L, TimeUnit\.MILLISECONDS, new ArrayBlockingQueue<>\(8\)/);
+  assert.match(main, /new ThreadPoolExecutor\(\s*1, 1, 0L, TimeUnit\.MILLISECONDS, new ArrayBlockingQueue<>\(1\)/);
+  assert.match(main, /new ThreadPoolExecutor\.AbortPolicy\(\)/);
+  assert.match(main, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
+});
