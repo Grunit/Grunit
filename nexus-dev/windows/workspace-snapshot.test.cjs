@@ -72,3 +72,19 @@ test("snapshot digest includes empty files, relative paths and empty directories
   const second = await createWorkspaceSnapshot(f.source, f.destination);
   assert.notEqual(second.sha256, first.sha256, "renaming an empty file must change the snapshot digest");
 });
+
+
+test("snapshot digest is deterministic and excludes ignored cache directories", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(path.join(f.source, "z-folder"));
+  await fs.mkdir(path.join(f.source, "a-folder"));
+  await fs.writeFile(path.join(f.source, "z-folder", "z.txt"), "last");
+  await fs.writeFile(path.join(f.source, "a-folder", "a.txt"), "first");
+  const first = await createWorkspaceSnapshot(f.source, f.destination);
+
+  await fs.rm(f.destination, {recursive: true, force: true});
+  await fs.mkdir(path.join(f.source, ".gradle"));
+  await fs.writeFile(path.join(f.source, ".gradle", "generated-cache.bin"), "ignored cache content");
+  const second = await createWorkspaceSnapshot(f.source, f.destination);
+  assert.equal(second.sha256, first.sha256, "ignored build caches must not affect the source snapshot digest");
+});
