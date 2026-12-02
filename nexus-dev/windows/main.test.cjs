@@ -41,6 +41,10 @@ test("Windows package produces a configurable x64 NSIS installer from shared UI"
 
 test("native workspace bridge confines file operations to the selected folder", () => {
   assert.match(main, /function resolveWorkspacePath\(relativePath\)/);
+  assert.match(main, /path\.win32\.isAbsolute\(relativePath\)/);
+  assert.match(main, /relativePath\.includes\("\\0"\)/);
+  assert.match(main, /segment\.includes\(":"\)/);
+  assert.match(main, /con\|prn\|aux\|nul\|com\[1-9\]\|lpt\[1-9\]/);
   assert.match(main, /selectedBefore\.isSymbolicLink\(\)/);
   assert.match(main, /Рабочая папка изменилась во время выбора/);
   assert.match(main, /path\.relative\(root, target\)/);
