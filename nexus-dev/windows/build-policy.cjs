@@ -18,6 +18,7 @@ function samePath(left, right) {
 
 function evaluateBuildPolicy({task, snapshot, consent, sandbox, networkAccess = false, nowMs = Date.now()} = {}) {
   const reasons = [];
+  if (!Number.isSafeInteger(nowMs) || nowMs < 0) reasons.push("Некорректное системное время для проверки срока подтверждения.");
   const validTask = ALLOWED_TASKS.has(task);
   if (!validTask) reasons.push("Задача сборки не входит в разрешённый список.");
   if (networkAccess !== false) reasons.push("Сеть должна быть отключена по умолчанию.");
