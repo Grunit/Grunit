@@ -49,3 +49,9 @@ test("workspace cannot be switched while a detached snapshot is active", () => {
   assert.match(handler, /if \(activeSnapshot\) throw new Error/);
   assert.match(handler, /перед сменой рабочей папки/);
 });
+
+test("build policy recomputes the staged snapshot hash before allowing a decision", () => {
+  assert.match(main, /hashWorkspaceSnapshot\(activeSnapshot\)/);
+  assert.match(main, /snapshot\.integrityVerified = actual\.sha256 === snapshot\.sha256/);
+  assert.match(main, /integrityVerified: false/);
+});
