@@ -25,9 +25,11 @@ The installer is written to `dist/NEXUS-DEV-Setup-0.1.0-x64.exe`.
 - Renderer runs with context isolation, sandbox enabled and Node integration disabled.
 - The preload exposes only a small, explicit IPC API.
 - New windows and navigation away from the local app are blocked.
-- Selecting a workspace currently records its path in the desktop main process; broad filesystem access and command execution are not exposed to the renderer.
+- The renderer can list folders and read/write UTF-8 text files only inside the selected workspace; symbolic links are skipped in listings and resolved paths are checked against the workspace root.
+- File reads and writes are limited to 1 MiB per file. The renderer receives no direct filesystem or process API.
+- The Windows-only workspace panel supports folder selection, browsing, opening, creating and saving text files. It does not execute project code or shell commands.
 - Do not execute generated or imported project code on the host until a separately reviewed OS/container sandbox is available.
 
 ## Current limitations
 
-This is an initial desktop shell and installer pipeline, not feature parity with Android. The local GGUF inference backend, native vision/mmproj path, camera integration, full workspace review/apply flow, and desktop build executor still need Windows-specific implementation and tests. Android remains independently built by its existing workflow.
+This is an initial desktop shell and installer pipeline, not feature parity with Android. The local GGUF inference backend, native vision/mmproj path, camera integration, workspace-wide review/apply flow, a safe OS/container command executor, and desktop build executor still need Windows-specific implementation and tests. Android remains independently built by its existing workflow.
