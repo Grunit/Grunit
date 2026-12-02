@@ -119,4 +119,4 @@ test("application defers quit until in-flight snapshot creation or cleanup finis
   assert.match(quitHandler, /snapshotCreationInProgress \|\| snapshotCleanupInProgress/);
   assert.match(quitHandler, /event\.preventDefault\(\)/);
   assert.match(quitHandler, /quitAfterSnapshotOperation = true/);
-});;
+});
