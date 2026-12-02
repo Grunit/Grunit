@@ -10,7 +10,7 @@
   const PACKAGE_PART = /^[a-z][a-z0-9_]{0,39}$/;
 
   function cleanAppName(value) {
-    const name = String(value || "").trim().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ");
+    const name = String(value || "").trim().replace(/[^\p{L}\p{N} _&'".-]/gu, "").replace(/\s+/g, " ");
     if (!name || name.length > MAX_APP_NAME) throw new TypeError("Название приложения должно содержать 1–48 допустимых символов");
     return name;
   }
