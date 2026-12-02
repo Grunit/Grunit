@@ -61,6 +61,7 @@ public final class MainActivity extends Activity {
     private volatile boolean modelDownloadInProgress = false;
     private volatile boolean modelDownloadCancelled = false;
     private volatile HttpURLConnection activeModelDownloadConnection;
+    private final Object modelDownloadLock = new Object();
     private static final int WORKSPACE_MAX_DEPTH = 5;
     private static final int WORKSPACE_MAX_FILES = 200;
     private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
@@ -254,31 +255,45 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void downloadDefaultModel(String modelId) {
-            if (modelDownloadInProgress) {
-                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
-                return;
-            }
             if (!"fast".equals(modelId) && !"balanced".equals(modelId) && !"pro".equals(modelId)) {
                 publishModelDownloadStatus("error", 0, 0, 0, "Неизвестный вариант модели");
                 return;
             }
-            modelDownloadCancelled = false;
-            modelDownloadInProgress = true;
+            boolean alreadyRunning;
+            synchronized (modelDownloadLock) {
+                alreadyRunning = modelDownloadInProgress;
+                if (!alreadyRunning) {
+                    modelDownloadCancelled = false;
+                    modelDownloadInProgress = true;
+                }
+            }
+            if (alreadyRunning) {
+                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
+                return;
+            }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
             if (!enqueueInference(() -> downloadDefaultModelFile(modelId))) {
-                modelDownloadInProgress = false;
+                synchronized (modelDownloadLock) {
+                    modelDownloadInProgress = false;
+                    modelDownloadCancelled = false;
+                }
                 publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
             }
         }
 
         @JavascriptInterface
         public void cancelModelDownload() {
-            if (!modelDownloadInProgress) {
+            boolean cancelling;
+            HttpURLConnection connection;
+            synchronized (modelDownloadLock) {
+                cancelling = modelDownloadInProgress;
+                if (cancelling) modelDownloadCancelled = true;
+                connection = activeModelDownloadConnection;
+            }
+            if (!cancelling) {
                 publishModelDownloadStatus("idle", 0, 0, 0, "Сейчас нет активной загрузки");
                 return;
             }
-            modelDownloadCancelled = true;
-            HttpURLConnection connection = activeModelDownloadConnection;
             if (connection != null) connection.disconnect();
             publishModelDownloadStatus("cancelling", 0, 0, 0, "Останавливаю загрузку и удаляю временный файл…");
         }
@@ -511,8 +526,10 @@ public final class MainActivity extends Activity {
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(modelUrl).openConnection();
-            activeModelDownloadConnection = connection;
-            if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
+            synchronized (modelDownloadLock) {
+                if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
+                activeModelDownloadConnection = connection;
+            }
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
@@ -572,18 +589,22 @@ public final class MainActivity extends Activity {
             }
             StringBuilder hash = new StringBuilder();
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
-            if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
-                throw new java.io.IOException("Загрузка отменена");
+            synchronized (modelDownloadLock) {
+                if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                    throw new java.io.IOException("Загрузка отменена");
+                }
+                if (target.exists() && !target.delete()) throw new IllegalStateException("Не удалось заменить старую модель");
+                if (!partial.renameTo(target)) throw new IllegalStateException("Не удалось сохранить скачанную модель");
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString("path", target.getAbsolutePath())
+                        .putString("uri", "")
+                        .putString("name", modelFileName)
+                        .putLong("size", target.length())
+                        .putString("sha256", hash.toString())
+                        .apply();
+                modelDownloadInProgress = false;
+                activeModelDownloadConnection = null;
             }
-            if (target.exists() && !target.delete()) throw new IllegalStateException("Не удалось заменить старую модель");
-            if (!partial.renameTo(target)) throw new IllegalStateException("Не удалось сохранить скачанную модель");
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("path", target.getAbsolutePath())
-                    .putString("uri", "")
-                    .putString("name", modelFileName)
-                    .putLong("size", target.length())
-                    .putString("sha256", hash.toString())
-                    .apply();
             publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
             JSONObject status = modelStatus("selected", "Выбранная модель установлена");
             status.put("name", modelFileName);
@@ -609,9 +630,11 @@ public final class MainActivity extends Activity {
             }
         } finally {
             if (connection != null) connection.disconnect();
-            activeModelDownloadConnection = null;
-            modelDownloadInProgress = false;
-            modelDownloadCancelled = false;
+            synchronized (modelDownloadLock) {
+                if (activeModelDownloadConnection == connection) activeModelDownloadConnection = null;
+                modelDownloadInProgress = false;
+                modelDownloadCancelled = false;
+            }
         }
     }
 
