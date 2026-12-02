@@ -77,7 +77,15 @@ ipcMain.handle("nexus:workspace-read", async (event, relativePath) => {
   const safeTarget = await assertInsideWorkspace(target);
   const stat = await fs.stat(safeTarget);
   if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error("Файл не является обычным или превышает 1 МБ");
-  return {path: relativePath, content: await fs.readFile(safeTarget, "utf8")};
+  const data = await fs.readFile(safeTarget);
+  if (data.includes(0)) throw new Error("Бинарные файлы нельзя открывать в текстовом редакторе");
+  let content;
+  try {
+    content = new TextDecoder("utf-8", {fatal: true}).decode(data);
+  } catch (_) {
+    throw new Error("Файл не является корректным UTF-8 текстом");
+  }
+  return {path: relativePath, content};
 });
 
 ipcMain.handle("nexus:workspace-write", async (event, relativePath, content) => {
