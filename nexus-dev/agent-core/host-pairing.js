@@ -60,7 +60,8 @@ export function createPairingAuthority({
         !CLIENT_ID.test(clientId) || typeof proof !== "string" || !PROOF.test(proof)) return null;
 
     const saved = challenges.get(nonce);
-    if (!saved || saved.clientId !== clientId || saved.expiresAt !== expiresAt || saved.expiresAt <= now()) {
+    if (!saved || saved.clientId !== clientId || saved.expiresAt !== expiresAt) return null;
+    if (saved.expiresAt <= now()) {
       challenges.delete(nonce);
       return null;
     }
