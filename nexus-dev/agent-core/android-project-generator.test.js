@@ -29,3 +29,10 @@ test("escapes XML and Java string values", () => {
   assert.ok(result.files["app/src/main/AndroidManifest.xml"].includes("A&amp;B &quot;Tools&quot;"));
   assert.ok(result.files["app/src/main/java/dev/nexus/demo/MainActivity.java"].includes('A&B \\"Tools\\"'));
 });
+
+test("Android WebView asset stays byte-for-byte in sync with tested generator", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const asset = path.resolve(__dirname, "../android/app/src/main/assets/android-project-generator.js");
+  assert.equal(fs.readFileSync(asset, "utf8"), fs.readFileSync(path.join(__dirname, "android-project-generator.js"), "utf8"));
+});
