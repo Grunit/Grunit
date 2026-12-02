@@ -244,7 +244,6 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
     llama_pos position = static_cast<llama_pos>(tokens.size());
     int generated_tokens = 0;
-    bool decode_failed = false;
     const auto generation_start = std::chrono::steady_clock::now();
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
@@ -257,10 +256,7 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
         const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
         if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
                 || !llama_batch_ext_set_output_logits(batch, idx, true)
-                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
-            decode_failed = true;
-            break;
-        }
+                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
         ++position;
         ++generated_tokens;
     }
@@ -373,6 +369,7 @@ Java_dev_nexus_agent_MainActivity_nativeGenerateImage(
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 384 ? 384 : max_tokens);
     llama_pos position = new_n_past;
     int generated_tokens = 0;
+    bool decode_failed = false;
     const auto generation_start = std::chrono::steady_clock::now();
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
@@ -385,7 +382,10 @@ Java_dev_nexus_agent_MainActivity_nativeGenerateImage(
         const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
         if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
                 || !llama_batch_ext_set_output_logits(batch, idx, true)
-                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
+                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            decode_failed = true;
+            break;
+        }
         ++position;
         ++generated_tokens;
     }
