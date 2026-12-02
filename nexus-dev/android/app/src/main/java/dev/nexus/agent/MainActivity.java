@@ -465,6 +465,25 @@ public final class MainActivity extends Activity {
         return getContentResolver().openFileDescriptor(Uri.parse(uriText), "r");
     }
 
+    private boolean isValidGgufModelFile(File file) {
+        if (file == null || !file.isFile() ||
+                file.length() < MIN_MODEL_BYTES || file.length() > MAX_MODEL_BYTES) {
+            return false;
+        }
+        byte[] header = new byte[8];
+        try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(file))) {
+            input.readFully(header);
+        } catch (java.io.IOException error) {
+            return false;
+        }
+        long version = ((long) header[4] & 0xff)
+                | (((long) header[5] & 0xff) << 8)
+                | (((long) header[6] & 0xff) << 16)
+                | (((long) header[7] & 0xff) << 24);
+        return header[0] == 'G' && header[1] == 'G' && header[2] == 'U' && header[3] == 'F'
+                && version >= 2 && version <= 3;
+    }
+
     private void downloadDefaultModelFile(String modelId) {
         File partial = null;
         HttpURLConnection connection = null;
@@ -493,28 +512,23 @@ public final class MainActivity extends Activity {
             File target = new File(modelDirectory, modelFileName);
             partial = new File(modelDirectory, modelFileName + ".part");
             File backup = new File(modelDirectory, modelFileName + ".bak");
-            // Recover atomically if the app/process stopped between moving the old
-            // model aside and installing the fully downloaded replacement.
-            if (!target.exists() && backup.isFile()) {
-                if (!backup.renameTo(target)) {
-                    throw new IllegalStateException("Не удалось восстановить предыдущую модель после прерванной замены");
+            // Recover only a backup that still passes the same GGUF checks as a download.
+            if (!target.exists() && backup.exists()) {
+                if (isValidGgufModelFile(backup)) {
+                    if (!backup.renameTo(target)) {
+                        throw new IllegalStateException("Не удалось восстановить предыдущую модель после прерванной замены");
+                    }
+                } else if (!backup.delete()) {
+                    throw new IllegalStateException("Не удалось удалить повреждённую резервную копию модели");
                 }
             }
-            if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
-                byte[] existingHeader = new byte[8];
-                try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(target))) {
-                    input.readFully(existingHeader);
-                }
-                long existingVersion = ((long) existingHeader[4] & 0xff)
-                        | (((long) existingHeader[5] & 0xff) << 8)
-                        | (((long) existingHeader[6] & 0xff) << 16)
-                        | (((long) existingHeader[7] & 0xff) << 24);
-                if (existingHeader[0] == 'G' && existingHeader[1] == 'G'
-                        && existingHeader[2] == 'U' && existingHeader[3] == 'F'
-                        && existingVersion >= 2 && existingVersion <= 3) {
+            if (target.exists()) {
+                if (isValidGgufModelFile(target)) {
                     String existingHash = sha256File(target);
-                    // Retain a backup until the replacement target has passed GGUF validation.
-                    if (backup.isFile()) backup.delete();
+                    // A valid installed model wins over any stale backup.
+                    if (backup.exists() && !backup.delete()) {
+                        throw new IllegalStateException("Не удалось очистить устаревшую резервную копию модели");
+                    }
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
                             .putString("name", modelFileName).putLong("size", target.length())
@@ -531,11 +545,18 @@ public final class MainActivity extends Activity {
                     }
                     return;
                 }
-                if (!target.delete()) throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
-                // If a prior replacement was interrupted, restore its backup before
-                // starting another download so the last known model is not discarded.
-                if (backup.isFile() && !backup.renameTo(target)) {
-                    throw new IllegalStateException("Не удалось восстановить резервную копию предыдущей модели");
+                if (!target.delete()) {
+                    throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
+                }
+                // Restore a valid backup before downloading; never promote a truncated backup.
+                if (backup.exists()) {
+                    if (isValidGgufModelFile(backup)) {
+                        if (!backup.renameTo(target)) {
+                            throw new IllegalStateException("Не удалось восстановить резервную копию предыдущей модели");
+                        }
+                    } else if (!backup.delete()) {
+                        throw new IllegalStateException("Не удалось удалить повреждённую резервную копию модели");
+                    }
                 }
             }
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
