@@ -5,6 +5,12 @@ on:
     branches: [main, nexus-dev, 'nexus-*']
 permissions:
   contents: read
+
+# Keep only the newest validation/build for this branch; rapid commits must not
+# leave a long queue of obsolete APK and installer builds.
+concurrency:
+  group: nexus-dev-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   agent-core-tests:
     name: NEXUS DEV core tests
