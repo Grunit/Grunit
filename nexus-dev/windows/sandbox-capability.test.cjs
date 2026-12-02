@@ -10,7 +10,7 @@ test("sandbox probe never claims isolation from executable presence alone", asyn
   const result = await probeSandboxCapability({
     platform: "win32",
     env: {SystemRoot: "C:\\Windows"},
-    stat: async (target) => { calls.push(target); return {isFile: () => true}; }
+    lstat: async (target) => { calls.push(target); return {isFile: () => true}; }
   });
   assert.deepEqual(calls, [path.join("C:\\Windows", "System32", "WindowsSandbox.exe")]);
   assert.equal(result.executableFound, true);
@@ -24,7 +24,7 @@ test("sandbox probe reports a missing executable and remains fail-closed", async
   const result = await probeSandboxCapability({
     platform: "win32",
     env: {WINDIR: "C:\\Windows"},
-    stat: async () => { throw new Error("ENOENT"); }
+    lstat: async () => { throw new Error("ENOENT"); }
   });
   assert.equal(result.executableFound, false);
   assert.equal(result.available, false);
@@ -46,5 +46,16 @@ test("sandbox probe does not mistake a directory for the Windows Sandbox executa
     stat: async () => ({isFile: () => false})
   });
   assert.equal(result.executableFound, false);
+  assert.equal(result.available, false);
+});
+
+test("sandbox probe rejects a symbolic link masquerading as its executable", async () => {
+  const result = await probeSandboxCapability({
+    platform: "win32",
+    env: {SystemRoot: "C:\\Windows"},
+    lstat: async () => ({isFile: () => false, isSymbolicLink: () => true})
+  });
+  assert.equal(result.executableFound, false);
+  assert.equal(result.isolationVerified, false);
   assert.equal(result.available, false);
 });
