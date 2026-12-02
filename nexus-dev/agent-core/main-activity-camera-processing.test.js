@@ -42,3 +42,13 @@ test("photo is safely removed when the processing executor rejects a queued resu
   assert.match(main, /isDirectChildOf\(photo, pictures\).*isDirectChildOf\(photo, cache\)/);
   assert.match(main, /canonicalOwned && photo\.isFile\(\)/);
 });
+
+test("Vision analysis reports a stopped inference executor instead of leaking rejection", () => {
+  const start = main.indexOf('public void analyzeImage(String dataUrl, String prompt)');
+  const end = main.indexOf('public void generateProposal(', start);
+  assert.ok(start >= 0 && end > start);
+  const method = main.slice(start, end);
+  assert.match(method, /try\s*\{\s*inferenceExecutor\.execute\(\(\) ->/);
+  assert.match(method, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
+  assert.match(method, /Обработчик анализа изображения уже остановлен/);
+});
