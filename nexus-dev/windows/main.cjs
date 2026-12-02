@@ -6,6 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { createWorkspaceSnapshot, hashWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
 const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 const { evaluateBuildPolicy } = require("./build-policy.cjs");
+const { writeWorkspaceFileAtomic } = require("./workspace-atomic-write.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -152,67 +153,8 @@ ipcMain.handle("nexus:workspace-write", async (event, relativePath, content) => 
   const safeTarget = path.join(parent, path.basename(target));
   const parentAfter = await fs.realpath(path.dirname(safeTarget));
   if (parentAfter !== parent) throw new Error("Родительская папка проекта изменилась перед записью");
-
-  let existingBefore = null;
-  try {
-    existingBefore = await fs.lstat(safeTarget);
-    if (!existingBefore.isFile() || existingBefore.isSymbolicLink() || existingBefore.nlink > 1) {
-      throw new Error("Запись разрешена только в безопасные обычные файлы");
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-
-  // Stage complete contents beside the destination so a failed write never truncates
-  // the user's existing file. The exclusive temporary file cannot follow a symlink.
-  const temporaryPath = path.join(parent, `.nexus-write-${randomUUID()}.tmp`);
-  let handle;
-  try {
-    handle = await fs.open(temporaryPath,
-      fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
-    await handle.writeFile(content, {encoding: "utf8"});
-    await handle.sync();
-    const staged = await handle.stat();
-    if (!staged.isFile() || staged.nlink !== 1 ||
-        staged.size !== Buffer.byteLength(content, "utf8")) {
-      throw new Error("Временный файл изменился во время записи");
-    }
-    await handle.close();
-    handle = null;
-
-    const parentFinal = await fs.realpath(path.dirname(temporaryPath));
-    if (parentFinal !== parent) throw new Error("Родительская папка проекта изменилась перед сохранением");
-
-    if (existingBefore) {
-      const current = await fs.lstat(safeTarget);
-      if (!sameWorkspaceFile(existingBefore, current)) {
-        throw new Error("Файл изменился перед атомарным сохранением");
-      }
-      // Rename replaces the directory entry atomically; it never writes through a link.
-      await fs.rename(temporaryPath, safeTarget);
-    } else {
-      // link() is an atomic no-overwrite install for a new file (including on NTFS).
-      try {
-        await fs.link(temporaryPath, safeTarget);
-      } catch (error) {
-        if (error.code === "EEXIST") throw new Error("Файл появился перед сохранением; обновите список файлов");
-        throw error;
-      }
-      await fs.unlink(temporaryPath);
-    }
-  } finally {
-    if (handle) await handle.close().catch(() => {});
-    await fs.unlink(temporaryPath).catch(error => {
-      if (error.code !== "ENOENT") throw error;
-    });
-  }
-  return {
-    saved: true,
-    path: relativePath,
-    bytes: Buffer.byteLength(content, "utf8"),
-    created: !existingBefore,
-    atomic: true
-  };
+  const result = await writeWorkspaceFileAtomic(safeTarget, parent, content);
+  return {...result, path: relativePath};
 });
 
 
