@@ -35,6 +35,7 @@ public final class CameraActivity extends ComponentActivity {
 
     private PreviewView previewView;
     private TextView statusView;
+    private Button permissionButton;
     private ImageCapture imageCapture;
     private Camera camera;
     private CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
@@ -91,6 +92,12 @@ public final class CameraActivity extends ComponentActivity {
         statusView.setGravity(Gravity.CENTER);
         overlay.addView(statusView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+
+        permissionButton = makeButton("Повторить запрос доступа к камере");
+        permissionButton.setVisibility(View.GONE);
+        permissionButton.setOnClickListener(v -> requestCameraPermissionOrOpenSettings());
+        overlay.addView(permissionButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
 
         View spacer = new View(this);
         overlay.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
@@ -153,9 +160,34 @@ public final class CameraActivity extends ComponentActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private void requestCameraPermissionOrOpenSettings() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            permissionButton.setVisibility(View.GONE);
+            startCamera();
+            return;
+        }
+        if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+            return;
+        }
+        android.content.Intent settings = new android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", getPackageName(), null));
+        try {
+            startActivity(settings);
+        } catch (Exception error) {
+            statusView.setText("Открой настройки приложения и разреши доступ к камере.");
+        }
+    }
+
     private void startCamera() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                != PackageManager.PERMISSION_GRANTED) return;
+                != PackageManager.PERMISSION_GRANTED) {
+            permissionButton.setVisibility(View.VISIBLE);
+            return;
+        }
+        permissionButton.setVisibility(View.GONE);
 
         final int generation = ++cameraStartGeneration;
         statusView.setText("Подключение камеры…");
@@ -250,7 +282,10 @@ public final class CameraActivity extends ComponentActivity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 startCamera();
             } else {
-                statusView.setText("Нет разрешения на камеру. Разрешите доступ в настройках Android.");
+                statusView.setText("Нет разрешения на камеру. Повтори запрос или открой настройки приложения.");
+                permissionButton.setText(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+                        ? "Повторить запрос доступа" : "Открыть настройки приложения");
+                permissionButton.setVisibility(View.VISIBLE);
             }
         }
     }
