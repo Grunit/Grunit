@@ -66,16 +66,16 @@ test("workspace file IO opens verified file handles and rejects links and hardli
   assert.match(main, /sameWorkspaceFile\(before, opened\)/);
   assert.match(main, /sameWorkspaceFile\(opened, after\)/);
   const atomicWrite = fs.readFileSync(path.join(root, "workspace-atomic-write.cjs"), "utf8");
-  assert.match(main, /writeWorkspaceFileAtomic\\(safeTarget, parent, content\\)/);
-  assert.match(atomicWrite, /fsConstants\\.O_EXCL/);
+  assert.match(main, /writeWorkspaceFileAtomic\(safeTarget, parent, content\)/);
+  assert.match(atomicWrite, /fsConstants\.O_EXCL/);
   assert.match(atomicWrite, /existingBefore/);
   assert.match(atomicWrite, /temporaryPath/);
-  assert.match(atomicWrite, /fs\\.rename\\(temporaryPath, target\\)/);
-  assert.match(atomicWrite, /fs\\.link\\(temporaryPath, target\\)/);
-  assert.match(atomicWrite, /handle\\.sync\\(\\)/);
+  assert.match(atomicWrite, /fs\.rename\(temporaryPath, target\)/);
+  assert.match(atomicWrite, /fs\.link\(temporaryPath, target\)/);
+  assert.match(atomicWrite, /handle\.sync\(\)/);
+  assert.match(atomicWrite, /Файл изменился перед атомарным сохранением/);
+  assert.match(atomicWrite, /atomic: true/);
   assert.match(main, /Файл изменился во время чтения/);
-  assert.match(main, /Файл изменился перед атомарным сохранением/);
-  assert.match(main, /atomic: true/);
 });
 
 test("Windows shared renderer loads the native workspace editor", () => {
