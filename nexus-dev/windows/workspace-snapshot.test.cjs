@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const {createWorkspaceSnapshot} = require("./workspace-snapshot.cjs");
+const {createWorkspaceSnapshot, hashWorkspaceSnapshot} = require("./workspace-snapshot.cjs");
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "nexus-snapshot-test-"));
@@ -87,4 +87,30 @@ test("snapshot digest is deterministic and excludes ignored cache directories", 
   await fs.writeFile(path.join(f.source, ".gradle", "generated-cache.bin"), "ignored cache content");
   const second = await createWorkspaceSnapshot(f.source, f.destination);
   assert.equal(second.sha256, first.sha256, "ignored build caches must not affect the source snapshot digest");
+});
+
+test("snapshot digest matches an independent verification pass", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(path.join(f.source, "app"));
+  await fs.writeFile(path.join(f.source, "app", "build.gradle"), "plugins {}\\n");
+  await fs.writeFile(path.join(f.source, "empty.txt"), "");
+  await fs.mkdir(path.join(f.source, "empty-dir"));
+  const created = await createWorkspaceSnapshot(f.source, f.destination);
+  const verified = await hashWorkspaceSnapshot(created.destination);
+  assert.equal(verified.sha256, created.sha256);
+  assert.equal(verified.totalBytes, created.totalBytes);
+  assert.equal(verified.entriesSeen, created.entriesSeen);
+});
+
+test("snapshot verification detects changed contents, paths and directories", async (t) => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.source, "file.txt"), "original");
+  const created = await createWorkspaceSnapshot(f.source, f.destination);
+  assert.equal((await hashWorkspaceSnapshot(created.destination)).sha256, created.sha256);
+  await fs.writeFile(path.join(f.destination, "file.txt"), "modified");
+  assert.notEqual((await hashWorkspaceSnapshot(created.destination)).sha256, created.sha256);
+  await fs.rename(path.join(f.destination, "file.txt"), path.join(f.destination, "renamed.txt"));
+  assert.notEqual((await hashWorkspaceSnapshot(created.destination)).sha256, created.sha256);
+  await fs.mkdir(path.join(f.destination, "added-empty-directory"));
+  assert.notEqual((await hashWorkspaceSnapshot(created.destination)).sha256, created.sha256);
 });
