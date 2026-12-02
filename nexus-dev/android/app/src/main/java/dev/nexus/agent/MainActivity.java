@@ -19,7 +19,7 @@ import android.webkit.WebViewClient;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.InputStream;
+import java.io.InputStream;\nimport java.io.OutputStream;\nimport java.util.ArrayList;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
@@ -127,6 +127,22 @@ public final class MainActivity extends Activity {
             inferenceExecutor.execute(() -> {
                 try { publishWorkspaceScan(scanWorkspaceFiles()); }
                 catch (Exception error) { publishWorkspaceScan(workspaceScanError("Не удалось прочитать проект: " + error.getClass().getSimpleName())); }
+            });
+        }
+
+        @JavascriptInterface
+        public void applyWorkspaceUpdates(String payload) {
+            if (payload == null || payload.length() > 120000) {
+                publishWorkspaceApply(workspaceApplyResult(false, "Предложение превышает безопасный лимит", 0, false));
+                return;
+            }
+            inferenceExecutor.execute(() -> {
+                try {
+                    publishWorkspaceApply(applyWorkspaceUpdatesInternal(payload));
+                } catch (Exception error) {
+                    publishWorkspaceApply(workspaceApplyResult(false,
+                            "Изменения не применены: " + error.getMessage(), 0, false));
+                }
             });
         }
 
@@ -483,6 +499,148 @@ public final class MainActivity extends Activity {
                 "window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")", null));
     }
 
+
+    private static final class WorkspaceUpdate {
+        final Uri uri;
+        final String path;
+        final byte[] before;
+        final byte[] after;
+        WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after) {
+            this.uri = uri; this.path = path; this.before = before; this.after = after;
+        }
+    }
+
+    private JSONObject workspaceApplyResult(boolean ok, String message, int applied, boolean rollbackComplete) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("ok", ok); result.put("message", message);
+            result.put("applied", applied); result.put("rollbackComplete", rollbackComplete);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishWorkspaceApply(JSONObject result) {
+        if (webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+                "window.onNexusWorkspaceApply && window.onNexusWorkspaceApply(" + result.toString() + ")", null));
+    }
+
+    private JSONObject applyWorkspaceUpdatesInternal(String payload) throws Exception {
+        String stored = getSharedPreferences(WORKSPACE_PREFS, MODE_PRIVATE).getString("uri", "");
+        if (stored.isEmpty()) throw new SecurityException("Сначала выбери рабочую папку");
+        JSONObject request = new JSONObject(payload);
+        org.json.JSONArray operations = request.optJSONArray("operations");
+        if (operations == null || operations.length() < 1 || operations.length() > 3)
+            throw new IllegalArgumentException("Разрешено от 1 до 3 изменений за один раз");
+        Uri treeUri = Uri.parse(stored);
+        ArrayList<WorkspaceUpdate> prepared = new ArrayList<>();
+        Set<String> paths = new HashSet<>();
+        for (int i = 0; i < operations.length(); i++) {
+            JSONObject op = operations.getJSONObject(i);
+            if (!"update".equals(op.optString("type")))
+                throw new SecurityException("Пока разрешено изменять только существующие файлы");
+            String path = op.optString("path", "");
+            String content = op.optString("content", null);
+            String expectedHash = op.optString("expectedSha256", "");
+            if (!isSafeWorkspaceUpdatePath(path) || !paths.add(path))
+                throw new SecurityException("Недопустимый или повторяющийся путь: " + path);
+            if (content == null || content.length() > 20000 || content.indexOf(0) >= 0)
+                throw new IllegalArgumentException("Содержимое файла превышает лимит или содержит NUL");
+            if (!expectedHash.matches("(?i)[0-9a-f]{64}"))
+                throw new SecurityException("Отсутствует контрольная сумма исходного файла");
+            Uri fileUri = findWorkspaceFileUri(treeUri, path);
+            if (fileUri == null) throw new IllegalStateException("Файл не найден: " + path);
+            byte[] before;
+            try (InputStream input = getContentResolver().openInputStream(fileUri)) {
+                if (input == null) throw new IllegalStateException("Не удалось открыть: " + path);
+                before = readBounded(input, WORKSPACE_MAX_FILE_BYTES);
+            }
+            if (before.length > WORKSPACE_MAX_FILE_BYTES)
+                throw new IllegalArgumentException("Файл слишком большой: " + path);
+            if (!sha256(before).equalsIgnoreCase(expectedHash))
+                throw new IllegalStateException("Файл изменился после просмотра diff. Просканируй проект заново: " + path);
+            byte[] after = content.getBytes(StandardCharsets.UTF_8);
+            prepared.add(new WorkspaceUpdate(fileUri, path, before, after));
+        }
+
+        ArrayList<WorkspaceUpdate> applied = new ArrayList<>();
+        try {
+            for (WorkspaceUpdate update : prepared) {
+                byte[] current;
+                try (InputStream input = getContentResolver().openInputStream(update.uri)) {
+                    if (input == null) throw new IllegalStateException("Не удалось повторно проверить: " + update.path);
+                    current = readBounded(input, WORKSPACE_MAX_FILE_BYTES);
+                }
+                if (!sha256(current).equals(sha256(update.before)))
+                    throw new IllegalStateException("Файл был изменён параллельно: " + update.path);
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
+                    if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
+                    output.write(update.after);
+                    output.flush();
+                }
+                applied.add(update);
+            }
+        } catch (Exception failure) {
+            boolean rollbackComplete = true;
+            for (int i = applied.size() - 1; i >= 0; i--) {
+                WorkspaceUpdate update = applied.get(i);
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
+                    if (output == null) throw new IllegalStateException("rollback stream unavailable");
+                    output.write(update.before); output.flush();
+                } catch (Exception rollbackError) { rollbackComplete = false; }
+            }
+            throw new IllegalStateException(failure.getMessage()
+                    + (rollbackComplete ? " (предыдущие изменения восстановлены)" : " (ОШИБКА ОТКАТА: проверь файлы вручную)"));
+        }
+        return workspaceApplyResult(true, "Изменения записаны. Просканируй проект повторно перед тестированием.",
+                applied.size(), true);
+    }
+
+    private boolean isSafeWorkspaceUpdatePath(String path) {
+        if (path == null || path.isEmpty() || path.length() > 240 || path.startsWith("/")
+                || path.indexOf('\\\\') >= 0 || path.indexOf(':') >= 0
+                || path.matches("(?i).*(^|/)(\\.env(?:\\..*)?|id_rsa|id_ed25519|credentials(?:\\.json)?|secrets?\\.json)(/|$).*"))
+            return false;
+        String[] parts = path.split("/", -1);
+        if (parts.length > 32) return false;
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            if (part.isEmpty() || part.equals(".") || part.equals("..") || part.startsWith(".")) return false;
+            if (i < parts.length - 1 && isIgnoredDirectory(part.toLowerCase(Locale.ROOT))) return false;
+        }
+        return isAllowedWorkspaceFile(parts[parts.length - 1]);
+    }
+
+    private Uri findWorkspaceFileUri(Uri treeUri, String relativePath) throws Exception {
+        String[] parts = relativePath.split("/");
+        String parentId = DocumentsContract.getTreeDocumentId(treeUri);
+        for (int i = 0; i < parts.length; i++) {
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+            String foundId = null, foundMime = null;
+            String[] projection = new String[] {
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            try (Cursor cursor = getContentResolver().query(childrenUri, projection, null, null, null)) {
+                if (cursor == null) return null;
+                int idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+                int nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                int mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+                while (cursor.moveToNext()) {
+                    if (parts[i].equals(cursor.getString(nameColumn))) {
+                        foundId = cursor.getString(idColumn); foundMime = cursor.getString(mimeColumn); break;
+                    }
+                }
+            }
+            if (foundId == null) return null;
+            boolean directory = DocumentsContract.Document.MIME_TYPE_DIR.equals(foundMime);
+            if (i < parts.length - 1 && !directory) return null;
+            if (i == parts.length - 1 && directory) return null;
+            parentId = foundId;
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+    }
 
     private JSONObject workspaceScanError(String message) {
         JSONObject result = new JSONObject();
