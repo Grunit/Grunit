@@ -1,6 +1,6 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { buildSessionView } from "./build-session-ui.mjs";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { buildSessionView } = require("../android/app/src/main/assets/build-session-ui.js");
 
 test("idle view clearly states that the real Gradle executor is not connected", () => {
   const view = buildSessionView({ state:"idle", progress:0, phase:"queued" });
