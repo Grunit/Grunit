@@ -61,6 +61,8 @@ public final class MainActivity extends Activity {
     private static final long MAX_MODEL_BYTES = 10L * 1024L * 1024L * 1024L;
     private static final long MIN_FREE_BYTES = 1350L * 1024L * 1024L;
     private volatile boolean modelDownloadInProgress = false;
+    private volatile boolean modelDownloadCancelled = false;
+    private volatile HttpURLConnection activeModelDownloadConnection;
     private static final int WORKSPACE_MAX_DEPTH = 5;
     private static final int WORKSPACE_MAX_FILES = 200;
     private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
@@ -262,12 +264,25 @@ public final class MainActivity extends Activity {
                 publishModelDownloadStatus("error", 0, 0, 0, "Неизвестный вариант модели");
                 return;
             }
+            modelDownloadCancelled = false;
             modelDownloadInProgress = true;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
             if (!enqueueInference(() -> downloadDefaultModelFile(modelId))) {
                 modelDownloadInProgress = false;
                 publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
             }
+        }
+
+        @JavascriptInterface
+        public void cancelModelDownload() {
+            if (!modelDownloadInProgress) {
+                publishModelDownloadStatus("idle", 0, 0, 0, "Сейчас нет активной загрузки");
+                return;
+            }
+            modelDownloadCancelled = true;
+            HttpURLConnection connection = activeModelDownloadConnection;
+            if (connection != null) connection.disconnect();
+            publishModelDownloadStatus("cancelling", 0, 0, 0, "Останавливаю загрузку и удаляю временный файл…");
         }
 
         @JavascriptInterface
@@ -496,6 +511,8 @@ public final class MainActivity extends Activity {
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(modelUrl).openConnection();
+            activeModelDownloadConnection = connection;
+            if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
@@ -522,6 +539,9 @@ public final class MainActivity extends Activity {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
+                    if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                        throw new java.io.IOException("Загрузка отменена");
+                    }
                     output.write(buffer, 0, count);
                     digest.update(buffer, 0, count);
                     received += count;
@@ -552,6 +572,9 @@ public final class MainActivity extends Activity {
             }
             StringBuilder hash = new StringBuilder();
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                throw new java.io.IOException("Загрузка отменена");
+            }
             if (target.exists() && !target.delete()) throw new IllegalStateException("Не удалось заменить старую модель");
             if (!partial.renameTo(target)) throw new IllegalStateException("Не удалось сохранить скачанную модель");
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -578,11 +601,17 @@ public final class MainActivity extends Activity {
             }
         } catch (Exception error) {
             if (partial != null && partial.exists()) partial.delete();
-            publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
-            publishModelStatus(modelStatus("error", "Установка модели не завершена"));
+            if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                publishModelDownloadStatus("cancelled", 0, 0, 0, "Загрузка отменена. Временный файл удалён.");
+            } else {
+                publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
+                publishModelStatus(modelStatus("error", "Установка модели не завершена"));
+            }
         } finally {
             if (connection != null) connection.disconnect();
+            activeModelDownloadConnection = null;
             modelDownloadInProgress = false;
+            modelDownloadCancelled = false;
         }
     }
 
