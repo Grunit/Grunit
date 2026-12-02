@@ -6,8 +6,10 @@ import {createProjectVerifier} from "./project-verifier.js";
 export function createNodeAgentHost(workspaceRoot,{approval,commandLimits={}}={}){
  if(typeof approval!=="function")throw new TypeError("approval callback required");
  const workspace=createNodeAgentWorkspace(workspaceRoot,{approval});
- const commandHost=createNodeCommandHost(workspaceRoot,commandLimits);
- const runCommand=createCommandRunner({hostRun:commandHost.run,approval,limits:commandLimits});
+ // The command host owns the final execution gate so direct host access cannot bypass approval.
+ const commandHost=createNodeCommandHost(workspaceRoot,{...commandLimits,authorizeCommand:approval});
+ // Approval is performed exactly once, immediately before spawn, by commandHost.
+ const runCommand=createCommandRunner({hostRun:commandHost.run,approval:async()=>true,limits:commandLimits});
  const verifyProject=createProjectVerifier(runCommand);
  return Object.freeze({workspace,commandHost,runCommand,verifyProject});
 }
