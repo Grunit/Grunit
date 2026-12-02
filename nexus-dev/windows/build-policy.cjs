@@ -1,7 +1,7 @@
 "use strict";
 
 const path = require("node:path");
-const ALLOWED_TASKS = new Set(["assembleDebug"]);\n\nfunction isAbsolutePath(value) {\n  return path.isAbsolute(value) || path.win32.isAbsolute(value);\n}\n\nfunction samePath(left, right) {\n  const windowsPaths = path.win32.isAbsolute(left) && path.win32.isAbsolute(right);\n  const api = windowsPaths ? path.win32 : path;\n  const a = api.resolve(left);\n  const b = api.resolve(right);\n  return windowsPaths ? a.toLowerCase() === b.toLowerCase() : a === b;\n}
+const ALLOWED_TASKS = new Set(["assembleDebug"]);\nconst MAX_AUTHORIZATION_LIFETIME_MS = 5 * 60 * 1000;\n\nfunction isAbsolutePath(value) {\n  return path.isAbsolute(value) || path.win32.isAbsolute(value);\n}\n\nfunction samePath(left, right) {\n  const windowsPaths = path.win32.isAbsolute(left) && path.win32.isAbsolute(right);\n  const api = windowsPaths ? path.win32 : path;\n  const a = api.resolve(left);\n  const b = api.resolve(right);\n  return windowsPaths ? a.toLowerCase() === b.toLowerCase() : a === b;\n}
 
 function evaluateBuildPolicy({
   task, snapshot, consent, sandbox, networkAccess = false, nowMs = Date.now()
@@ -23,7 +23,7 @@ function evaluateBuildPolicy({
     typeof consent.workspacePath === "string" && path.isAbsolute(consent.workspacePath) &&
     path.resolve(consent.workspacePath) === path.resolve(snapshot.source) &&
     typeof consent.authorizationId === "string" && consent.authorizationId.length >= 16 &&
-    Number.isSafeInteger(consent.expiresAt) && consent.expiresAt > nowMs;
+    Number.isSafeInteger(consent.expiresAt) && consent.expiresAt > nowMs &&\n    consent.expiresAt <= nowMs + MAX_AUTHORIZATION_LIFETIME_MS;
   if (!validConsent) reasons.push("Нет действующего подтверждения, привязанного к этой задаче, проекту и контрольной сумме копии.");
 
   const validSandbox = !!sandbox && sandbox.available === true &&
@@ -39,4 +39,4 @@ function evaluateBuildPolicy({
   });
 }
 
-module.exports = {evaluateBuildPolicy, ALLOWED_TASKS};
+module.exports = {evaluateBuildPolicy, ALLOWED_TASKS, MAX_AUTHORIZATION_LIFETIME_MS};
