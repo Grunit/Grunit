@@ -139,7 +139,7 @@ test("Android model download cancel control is connected to native bridge", () =
   assert.match(html, /id="cancelModelDownload"/);
   assert.match(main, /public void cancelModelDownload\(\)/);
   assert.match(html, /s\.state==='cancelled'/);
-  assert.match(html, /cancel\.disabled=!\['checking','connecting','downloading','cancelling'\]\.includes\(s\.state\)/);
+  assert.match(html, /cancel\.disabled=!\['checking','connecting','downloading'\]\.includes\(s\.state\)/);
 });
 
 test("downloaded model metadata records the selected variant and checksum", () => {
@@ -155,6 +155,17 @@ test("downloaded model metadata records the selected variant and checksum", () =
   assert.match(download, /\.putString\("sha256", hash\.toString\(\)\)/);
   assert.match(main, /private String sha256File\(File file\)/);
   assert.match(main, /digest\.update\(buffer, 0, count\)/);
+});
+
+test("Android model replacement preserves the previous valid file until the new file is installed", () => {
+  const start = main.indexOf("private void downloadDefaultModelFile");
+  const end = main.indexOf("private String formatBytes", start);
+  assert.ok(start >= 0 && end > start);
+  const download = main.slice(start, end);
+  assert.match(download, /File backup = new File\(modelDirectory, modelFileName \+ "\\.bak"\)/);
+  assert.match(download, /target\.renameTo\(backup\)/);
+  assert.match(download, /if \(!partial\.renameTo\(target\)\) \{[\s\S]*?backup\.renameTo\(target\)/);
+  assert.match(download, /if \(hadPreviousModel\) backup\.delete\(\)/);
 });
 
 test("Android model cancellation and installation are serialized", () => {
