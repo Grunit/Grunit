@@ -1,12 +1,17 @@
 (function(root){
 "use strict";
-const MAX_OPERATIONS=3,MAX_PATH=240,MAX_FILE_CHARS=20000,MAX_TOTAL_CHARS=60000;\nconst ALLOWED_EXTENSIONS=new Set([".java",".kt",".kts",".js",".mjs",".cjs",".ts",".tsx",".jsx",".html",".css",".scss",".json",".xml",".gradle",".md",".txt",".py",".c",".h",".cc",".cpp",".hpp",".cmake",".yml",".yaml",".toml",".properties",".sh",".sql",".swift",".dart",".go",".rs",".vue",".svelte"]);\nconst IGNORED_DIRECTORIES=new Set([".git","node_modules","build",".gradle",".idea",".expo","dist","vendor","target",".next","pods"]);
+const MAX_OPERATIONS=3,MAX_PATH=240,MAX_FILE_CHARS=20000,MAX_TOTAL_CHARS=60000;
+const ALLOWED_EXTENSIONS=new Set([".java",".kt",".kts",".js",".mjs",".cjs",".ts",".tsx",".jsx",".html",".css",".scss",".json",".xml",".gradle",".md",".txt",".py",".c",".h",".cc",".cpp",".hpp",".cmake",".yml",".yaml",".toml",".properties",".sh",".sql",".swift",".dart",".go",".rs",".vue",".svelte"]);
+const IGNORED_DIRECTORIES=new Set([".git","node_modules","build",".gradle",".idea",".expo","dist","vendor","target",".next","pods"]);
 function safePath(path){
  if(typeof path!=="string"||!path||path.length>MAX_PATH||path.startsWith("/")||path.includes("\\")||/^[A-Za-z]:/.test(path)||/[\u0000-\u001f\u007f]/.test(path))return false;
  const parts=path.split("/");
  if(parts.length>32||parts.some(p=>!p||p==="."||p===".."||p.startsWith(".")))return false;
  if(/(^|\/)(?:\.env(?:\..*)?|id_rsa|id_ed25519|credentials(?:\.json)?|secrets?\.json)$/i.test(path))return false;
- return true;
+ if(parts.slice(0,-1).some(p=>IGNORED_DIRECTORIES.has(p.toLowerCase())))return false;
+ const name=parts[parts.length-1].toLowerCase(),dot=name.lastIndexOf(".");
+ if(dot<0)return ["readme","makefile","dockerfile","license"].includes(name);
+ return ALLOWED_EXTENSIONS.has(name.slice(dot));
 }
 function previewDiff(before,after){
  const a=String(before??"").split(/\r?\n/),b=String(after??"").split(/\r?\n/);
