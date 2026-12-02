@@ -126,15 +126,15 @@ function renderProposalReview(raw){
    pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#080d14;padding:10px;border-radius:8px';
    details.append(summary,pre);panel.append(details);
   });
-  const supported=review.operations.length<=3&&review.operations.every(op=>op.type==='update'&&workspaceSnapshot.files.some(f=>f.path===op.path&&typeof f.sha256==='string'));
+  const supported=review.operations.length<=3&&review.operations.every(op=>(op.type==='update'&&workspaceSnapshot.files.some(f=>f.path===op.path&&typeof f.sha256==='string'))||(op.type==='create'&&!workspaceSnapshot.files.some(f=>f.path===op.path)));
   const apply=document.createElement('button');apply.type='button';apply.className='btn';apply.textContent='Подтвердить и применить изменения';
   apply.disabled=!supported||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function';
-  apply.title=supported?'Запись только после отдельного подтверждения':'Пока поддерживаются только до 3 обновлений существующих файлов';
+  apply.title=supported?'Запись только после отдельного подтверждения':'До 3 изменений; новые файлы — только в существующих папках';
   apply.onclick=()=>{
    if(!supported||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function')return;
    const names=review.operations.map(op=>op.path).join('\n');
-   if(!window.confirm('Разрешить NEXUS DEV записать изменения в эти файлы?\n\n'+names+'\n\nПеред записью приложение проверит контрольные суммы исходников.'))return;
-   const operations=review.operations.map(op=>({type:op.type,path:op.path,content:op.after,expectedSha256:workspaceSnapshot.files.find(f=>f.path===op.path).sha256}));
+   if(!window.confirm('Разрешить NEXUS DEV записать изменения в эти файлы?\n\n'+names+'\n\nСуществующие файлы будут сверены по SHA-256. Новые файлы будут созданы только если их ещё нет.'))return;
+   const operations=review.operations.map(op=>({type:op.type,path:op.path,content:op.after,expectedSha256:op.type==='update'?workspaceSnapshot.files.find(f=>f.path===op.path).sha256:''}));
    apply.disabled=true;apply.textContent='Применение…';
    document.querySelector('#workspaceScanStatus').textContent='Проверка исходников и запись подтверждённых изменений…';
    NexusAndroid.applyWorkspaceUpdates(JSON.stringify({operations}),true);
@@ -142,7 +142,7 @@ function renderProposalReview(raw){
   };
   panel.append(apply);
   const note=document.createElement('div');note.className='notice';
-  note.textContent=supported?'Запись защищена повторной проверкой SHA-256. При ошибке приложение попытается восстановить уже изменённые файлы.':'Для этой версии доступны только обновления существующих файлов (до 3 за раз); создание и удаление пока отключены.';
+  note.textContent=supported?'Существующие файлы сверяются по SHA-256; новые создаются без перезаписи. При ошибке приложение попытается откатить операцию. Удаление отключено.':'До 3 изменений; новые файлы можно создавать только в уже существующих папках.';
   panel.append(note);
   logLine('Модель подготовила предложение для '+review.operations.length+' файлов; ожидается явное подтверждение');
  }catch(error){const message=document.createElement('div');message.className='notice';message.textContent='Предложение отклонено проверкой: '+error.message;panel.append(message);logLine('Предложение отклонено: '+error.message);}
