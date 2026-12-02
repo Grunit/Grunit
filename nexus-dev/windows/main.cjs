@@ -131,11 +131,11 @@ ipcMain.handle("nexus:toolchain-check", async (event) => {
   const platformEntries = platformsPath && await exists(platformsPath) ? await fs.readdir(platformsPath) : [];
   const buildToolEntries = buildToolsPath && await exists(buildToolsPath) ? await fs.readdir(buildToolsPath) : [];
   const javaReady = !!(javaHome && javaVersion);
-  const sdkReady = !!(sdkRoot && platformEntries.some(x => /^android-\\d+$/.test(x)) && buildToolEntries.length);
+  const sdkReady = !!(sdkRoot && platformEntries.some(x => /^android-[0-9]+$/.test(x)) && buildToolEntries.length);
   return {
     checked: true,
     java: {ready: javaReady, version: javaVersion, configured: !!javaHome},
-    androidSdk: {ready: sdkReady, configured: !!sdkRoot, platforms: platformEntries.filter(x => /^android-\\d+$/.test(x)).sort(), buildTools: buildToolEntries.sort()},
+    androidSdk: {ready: sdkReady, configured: !!sdkRoot, platforms: platformEntries.filter(x => /^android-[0-9]+$/.test(x)).sort(), buildTools: buildToolEntries.sort()},
     gradleWrapper: {ready: hasWrapper, workspaceSelected: !!selectedWorkspace},
     ready: javaReady && sdkReady && hasWrapper,
     executionStarted: false
