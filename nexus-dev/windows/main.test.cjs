@@ -19,7 +19,8 @@ test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
   assert.equal(handlers.length, 3);
-  assert.equal(checks.length, 3);
+  // One occurrence is the helper declaration; the other three guard IPC handlers.
+  assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
 });
 
