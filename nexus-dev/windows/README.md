@@ -29,6 +29,7 @@ The installer is written to `dist/NEXUS-DEV-Setup-0.1.0-x64.exe`.
 - File reads and writes are limited to 1 MiB per file. The renderer receives no direct filesystem or process API.
 - The Windows-only workspace panel supports folder selection, browsing, opening, creating and saving text files.
 - Build-environment diagnostics inspect `JAVA_HOME`, Android SDK platforms/build-tools folders, and Gradle wrapper presence. They do not execute Gradle or project scripts.
+- The build execution threat model and mandatory sandbox requirements are documented in [BUILD_EXECUTION_SECURITY.md](./BUILD_EXECUTION_SECURITY.md).
 - Do not execute generated or imported project code on the host until a separately reviewed OS/container sandbox is available.
 
 ## Current limitations
