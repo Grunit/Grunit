@@ -167,7 +167,7 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     std::string formatted_prompt = prompt;
     bool template_applied = false;
     const char * chat_template = llama_model_chat_template(g_model, nullptr);
-    if (chat_template && chat_template[0] != '\\0') {
+    if (chat_template && chat_template[0] != '\0') {
         const llama_chat_message messages[] = {
             {"system", "You are NEXUS DEV, an offline software development assistant. Reply in Russian unless asked otherwise. Be precise. Never claim to have edited files, run commands, or tested code unless the host explicitly reports that result."},
             {"user", prompt.c_str()}
