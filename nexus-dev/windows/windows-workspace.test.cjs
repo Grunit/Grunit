@@ -90,3 +90,19 @@ test("workspace picker rechecks snapshot state after the native dialog returns",
   const assignment = handler.indexOf("selectedWorkspace = selected");
   assert.ok(dialogResult >= 0 && postDialogGuard > dialogResult && assignment > postDialogGuard);
 });
+
+test("application defers quit until in-flight snapshot creation or cleanup finishes", () => {
+  assert.match(main, /let quitAfterSnapshotOperation = false/);
+  const quitStart = main.indexOf('app.on("before-quit"');
+  const quitHandler = main.slice(quitStart);
+  assert.match(quitHandler, /snapshotCreationInProgress \|\| snapshotCleanupInProgress/);
+  assert.match(quitHandler, /event\.preventDefault\(\)/);
+  assert.match(quitHandler, /quitAfterSnapshotOperation = true/);
+  assert.match(main, /if \(quitAfterSnapshotOperation\) \{\s*quitAfterSnapshotOperation = false;\s*app\.quit\(\);\s*\}/);
+  const createFinally = main.indexOf("snapshotCreationInProgress = false;");
+  assert.ok(createFinally >= 0);
+  assert.ok(main.indexOf("app.quit();", createFinally) > createFinally);
+  const cleanupFinally = main.indexOf("snapshotCleanupInProgress = false;", main.indexOf('ipcMain.handle("nexus:workspace-snapshot-cleanup"'));
+  assert.ok(cleanupFinally >= 0);
+  assert.ok(main.indexOf("app.quit();", cleanupFinally) > cleanupFinally);
+});
