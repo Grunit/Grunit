@@ -5,6 +5,7 @@ const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const { createWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
 const { probeSandboxCapability } = require("./sandbox-capability.cjs");
+const { evaluateBuildPolicy } = require("./build-policy.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -252,6 +253,36 @@ ipcMain.handle("nexus:workspace-snapshot", async (event) => {
     sha256: result.sha256,
     executionStarted: false,
     note: "Создана отдельная временная копия. Команды и сборка не запускались."
+  };
+});
+
+ipcMain.handle("nexus:build-policy-check", async (event, confirmed = false) => {
+  assertTrustedSender(event);
+  if (typeof confirmed !== "boolean") throw new Error("Некорректное подтверждение");
+  const snapshot = activeSnapshot ? {
+    source: activeSnapshot.source,
+    sha256: activeSnapshot.sha256,
+    detached: activeSnapshot.detached,
+    executionStarted: activeSnapshot.executionStarted
+  } : null;
+  const sandbox = await probeSandboxCapability();
+  const consent = confirmed && snapshot && selectedWorkspace ? {
+    confirmed: true,
+    task: "assembleDebug",
+    workspacePath: selectedWorkspace,
+    snapshotSha256: snapshot.sha256,
+    authorizationId: randomUUID(),
+    expiresAt: Date.now() + 5 * 60 * 1000
+  } : null;
+  const decision = evaluateBuildPolicy({
+    task: "assembleDebug", snapshot, consent, sandbox, networkAccess: false
+  });
+  return {
+    ...decision,
+    sandboxAvailable: sandbox.available === true,
+    isolationVerified: sandbox.isolationVerified === true,
+    authorizationCreated: !!consent,
+    note: "Это только проверка допуска. Исполнение Gradle и запуск команд не выполняются."
   };
 });
 
