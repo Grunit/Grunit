@@ -142,6 +142,80 @@ ipcMain.handle("nexus:toolchain-check", async (event) => {
   };
 });
 
+
+const PREFLIGHT_LIMITS = Object.freeze({maxEntries: 15000, maxTotalBytes: 300 * 1024 * 1024, maxFileBytes: 50 * 1024 * 1024});
+const PREFLIGHT_IGNORED_DIRS = new Set([".git", ".gradle", ".idea", "build", "node_modules"]);
+
+ipcMain.handle("nexus:workspace-preflight", async (event) => {
+  assertTrustedSender(event);
+  if (!selectedWorkspace) throw new Error("Сначала выбери папку проекта");
+  const root = await fs.realpath(selectedWorkspace);
+  const blockers = [];
+  let entriesSeen = 0;
+  let files = 0;
+  let totalBytes = 0;
+  const found = new Set();
+
+  async function inspectDirectory(directory, relativeDirectory = ".") {
+    const entries = await fs.readdir(directory, {withFileTypes: true});
+    for (const entry of entries) {
+      entriesSeen += 1;
+      if (entriesSeen > PREFLIGHT_LIMITS.maxEntries) {
+        blockers.push("Превышен лимит количества элементов проекта");
+        return;
+      }
+      const fullPath = path.join(directory, entry.name);
+      const relativePath = relativeDirectory === "." ? entry.name : path.join(relativeDirectory, entry.name);
+      const stat = await fs.lstat(fullPath);
+      if (stat.isSymbolicLink()) {
+        blockers.push("Обнаружена символическая ссылка или junction: " + relativePath);
+        continue;
+      }
+      if (stat.isDirectory()) {
+        if (PREFLIGHT_IGNORED_DIRS.has(entry.name)) continue;
+        const actual = await fs.realpath(fullPath);
+        const rel = path.relative(root, actual);
+        if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) {
+          blockers.push("Путь каталога выходит за пределы проекта: " + relativePath);
+          continue;
+        }
+        await inspectDirectory(actual, relativePath);
+        if (entriesSeen > PREFLIGHT_LIMITS.maxEntries) return;
+        continue;
+      }
+      if (!stat.isFile()) {
+        blockers.push("Обнаружен неподдерживаемый тип элемента: " + relativePath);
+        continue;
+      }
+      files += 1;
+      totalBytes += stat.size;
+      found.add(relativePath.replace(/\\/g, "/"));
+      if (stat.size > PREFLIGHT_LIMITS.maxFileBytes) blockers.push("Файл превышает 50 МБ: " + relativePath);
+      if (totalBytes > PREFLIGHT_LIMITS.maxTotalBytes) blockers.push("Общий размер проекта превышает 300 МБ");
+    }
+  }
+
+  await inspectDirectory(root);
+  const hasSettings = found.has("settings.gradle") || found.has("settings.gradle.kts");
+  const hasRootBuild = found.has("build.gradle") || found.has("build.gradle.kts");
+  const hasAppBuild = found.has("app/build.gradle") || found.has("app/build.gradle.kts");
+  const hasWrapper = found.has("gradlew.bat") || found.has("gradlew");
+  const hasWrapperJar = found.has("gradle/wrapper/gradle-wrapper.jar");
+  const hasWrapperProperties = found.has("gradle/wrapper/gradle-wrapper.properties");
+  if (!hasSettings) blockers.push("Не найден settings.gradle или settings.gradle.kts");
+  if (!hasRootBuild && !hasAppBuild) blockers.push("Не найден build.gradle в корне или модуле app");
+  if (!hasWrapper) blockers.push("Не найден Gradle Wrapper (gradlew.bat/gradlew)");
+  if (!hasWrapperJar) blockers.push("Не найден gradle/wrapper/gradle-wrapper.jar");
+  if (!hasWrapperProperties) blockers.push("Не найден gradle/wrapper/gradle-wrapper.properties");
+
+  return {
+    checked: true, files, entriesSeen, totalBytes, limits: PREFLIGHT_LIMITS,
+    checks: {hasSettings, hasRootBuild, hasAppBuild, hasWrapper, hasWrapperJar, hasWrapperProperties},
+    blockers: [...new Set(blockers)], structurallyReady: blockers.length === 0,
+    executionStarted: false, stagingStarted: false
+  };
+});
+
 ipcMain.handle("nexus:workspace-status", (event) => {
   assertTrustedSender(event);
   return selectedWorkspace
