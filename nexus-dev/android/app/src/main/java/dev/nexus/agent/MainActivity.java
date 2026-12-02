@@ -182,10 +182,10 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void scanWorkspace() {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try { publishWorkspaceScan(scanWorkspaceFiles()); }
                 catch (Exception error) { publishWorkspaceScan(workspaceScanError("Не удалось прочитать проект: " + error.getClass().getSimpleName())); }
-            });
+            })) publishWorkspaceScan(workspaceScanError("Обработчик задач уже остановлен"));
         }
 
         @JavascriptInterface
@@ -198,14 +198,14 @@ public final class MainActivity extends Activity {
                 publishWorkspaceApply(workspaceApplyResult(false, "Предложение превышает безопасный лимит", 0, false));
                 return;
             }
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try {
                     publishWorkspaceApply(applyWorkspaceUpdatesInternal(payload));
                 } catch (Exception error) {
                     publishWorkspaceApply(workspaceApplyResult(false,
                             "Изменения не применены: " + error.getMessage(), 0, false));
                 }
-            });
+            })) publishWorkspaceApply(workspaceApplyResult(false, "Обработчик задач уже остановлен", 0, false));
         }
 
         @JavascriptInterface
@@ -276,7 +276,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void loadModel() {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
                 String path = prefs.getString("path", "");
                 String uriText = prefs.getString("uri", "");
@@ -295,19 +295,19 @@ public final class MainActivity extends Activity {
                 } catch (Exception error) {
                     publishInferenceStatus(inferenceError("Ошибка загрузки: " + error.getClass().getSimpleName()));
                 }
-            });
+            })) publishInferenceStatus(inferenceError("Обработчик задач уже остановлен"));
         }
 
         @JavascriptInterface
         public void generate(String prompt) {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try {
                     String result = nativeGenerate(prompt, 256);
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
                 }
-            });
+            })) publishGenerated(inferenceError("Обработчик задач уже остановлен"));
         }
 
         @JavascriptInterface
@@ -360,7 +360,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void generateProposal(String prompt) {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try {
                     if (prompt == null || prompt.getBytes(StandardCharsets.UTF_8).length > 10000) {
                         publishGenerated(inferenceError("Запрос предложения превышает 10 КБ"));
@@ -371,7 +371,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
                 }
-            });
+            })) publishGenerated(inferenceError("Обработчик задач уже остановлен"));
         }
 
         @JavascriptInterface
@@ -1144,6 +1144,15 @@ public final class MainActivity extends Activity {
         prefs.edit().putBoolean("vision_ready", visionReadyInMemory)
                 .putString("vision_message", loadStatus.optString("visionMessage", "Vision-модуль не активирован")).apply();
         return result;
+    }
+
+    private boolean enqueueInference(Runnable task) {
+        try {
+            inferenceExecutor.execute(task);
+            return true;
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            return false;
+        }
     }
 
     private void postWebViewJavascript(String javascript) {
