@@ -1574,10 +1574,22 @@ public final class MainActivity extends Activity {
         inferenceExecutor.shutdownNow();
         imageProcessingExecutor.shutdownNow();
         visionReadyInMemory = false;
-        if (nativeLoaded) nativeReleaseModel();
         if (webView != null) {
             webView.destroy();
             webView = null;
+        }
+        // Native inference may still be unwinding after shutdownNow(). Never wait for
+        // the JNI mutex on Android's main thread while releasing the model.
+        if (nativeLoaded) {
+            Thread releaseThread = new Thread(() -> {
+                try {
+                    nativeReleaseModel();
+                } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+                    // Activity teardown must not crash if the native runtime is unavailable.
+                }
+            }, "NexusNativeRelease");
+            releaseThread.setDaemon(true);
+            releaseThread.start();
         }
         super.onDestroy();
     }
