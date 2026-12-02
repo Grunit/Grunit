@@ -36,6 +36,7 @@ test("Windows package produces a configurable x64 NSIS installer from shared UI"
   assert.equal(pkg.build.appId, "dev.nexus.desktop");
   assert.ok(pkg.build.win.target.some(target => target === "nsis" || target.target === "nsis"));
   assert.ok(pkg.build.extraResources.some(item => item.from.includes("android/app/src/main/assets")));
+  assert.ok(pkg.build.files.includes("workspace-atomic-write.cjs"), "atomic workspace writer must be packaged with main.cjs");
   assert.equal(pkg.build.nsis.allowToChangeInstallationDirectory, true);
 });
 
