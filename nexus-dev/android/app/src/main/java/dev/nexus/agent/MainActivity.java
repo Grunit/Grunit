@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private volatile boolean modelDownloadCancelled = false;
     private volatile HttpURLConnection activeModelDownloadConnection;
     private final Object modelDownloadLock = new Object();
+    private volatile boolean modelDownloadCommitted = false;
     private static final int WORKSPACE_MAX_DEPTH = 5;
     private static final int WORKSPACE_MAX_FILES = 200;
     private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
@@ -264,6 +265,7 @@ public final class MainActivity extends Activity {
                 alreadyRunning = modelDownloadInProgress;
                 if (!alreadyRunning) {
                     modelDownloadCancelled = false;
+                    modelDownloadCommitted = false;
                     modelDownloadInProgress = true;
                 }
             }
@@ -276,6 +278,7 @@ public final class MainActivity extends Activity {
                 synchronized (modelDownloadLock) {
                     modelDownloadInProgress = false;
                     modelDownloadCancelled = false;
+                    modelDownloadCommitted = false;
                 }
                 publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
             }
@@ -286,12 +289,12 @@ public final class MainActivity extends Activity {
             boolean cancelling;
             HttpURLConnection connection;
             synchronized (modelDownloadLock) {
-                cancelling = modelDownloadInProgress;
+                cancelling = modelDownloadInProgress && !modelDownloadCommitted;
                 if (cancelling) modelDownloadCancelled = true;
                 connection = activeModelDownloadConnection;
             }
             if (!cancelling) {
-                publishModelDownloadStatus("idle", 0, 0, 0, "Сейчас нет активной загрузки");
+                publishModelDownloadStatus("idle", 0, 0, 0, modelDownloadCommitted ? "Модель уже установлена" : "Сейчас нет активной загрузки");
                 return;
             }
             if (connection != null) connection.disconnect();
@@ -602,7 +605,7 @@ public final class MainActivity extends Activity {
                         .putLong("size", target.length())
                         .putString("sha256", hash.toString())
                         .apply();
-                modelDownloadInProgress = false;
+                modelDownloadCommitted = true;
                 activeModelDownloadConnection = null;
             }
             publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
@@ -634,6 +637,7 @@ public final class MainActivity extends Activity {
                 if (activeModelDownloadConnection == connection) activeModelDownloadConnection = null;
                 modelDownloadInProgress = false;
                 modelDownloadCancelled = false;
+                modelDownloadCommitted = false;
             }
         }
     }
