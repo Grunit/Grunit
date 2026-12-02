@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, "..");
 const ui = fs.readFileSync(path.join(root, "android/app/src/main/assets/windows-workspace.js"), "utf8");
 const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
 const preload = fs.readFileSync(path.join(__dirname, "preload.cjs"), "utf8");
+const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf8"));
 
 test("Windows UI exposes build policy only after a detached snapshot is prepared", () => {
   assert.match(ui, /id="nxDeskPolicy"[^>]*disabled/);
@@ -54,4 +55,11 @@ test("build policy recomputes the staged snapshot hash before allowing a decisio
   assert.match(main, /hashWorkspaceSnapshot\(activeSnapshot\)/);
   assert.match(main, /snapshot\.integrityVerified = actual\.sha256 === snapshot\.sha256/);
   assert.match(main, /integrityVerified: false/);
+});
+
+test("Windows installer packages every local module required by the main process", () => {
+  const packaged = new Set(packageJson.build.files);
+  for (const required of ["main.cjs", "preload.cjs", "build-policy.cjs", "workspace-snapshot.cjs", "sandbox-capability.cjs"]) {
+    assert.equal(packaged.has(required), true, required + " must be included in the installer");
+  }
 });
