@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
     private static final int WORKSPACE_MAX_FILES = 200;
     private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
     private static final int WORKSPACE_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
-    private WebView webView;
+    private volatile WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static boolean nativeLoaded;
     private volatile boolean visionReadyInMemory = false;
@@ -604,9 +604,7 @@ public final class MainActivity extends Activity {
     }
 
     private void publishWorkspaceStatus(JSONObject status) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")", null));
+        postWebViewJavascript("window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")");
     }
 
 
@@ -645,9 +643,7 @@ public final class MainActivity extends Activity {
     }
 
     private void publishWorkspaceApply(JSONObject result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusWorkspaceApply && window.onNexusWorkspaceApply(" + result.toString() + ")", null));
+        postWebViewJavascript("window.onNexusWorkspaceApply && window.onNexusWorkspaceApply(" + result.toString() + ")");
     }
 
     private JSONObject applyWorkspaceUpdatesInternal(String payload) throws Exception {
@@ -944,9 +940,7 @@ public final class MainActivity extends Activity {
     }
 
     private void publishWorkspaceScan(JSONObject result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusWorkspaceScan && window.onNexusWorkspaceScan(" + result.toString() + ")", null));
+        postWebViewJavascript("window.onNexusWorkspaceScan && window.onNexusWorkspaceScan(" + result.toString() + ")");
     }
 
     private JSONObject scanWorkspaceFiles() throws Exception {
@@ -1152,22 +1146,29 @@ public final class MainActivity extends Activity {
         return result;
     }
 
+    private void postWebViewJavascript(String javascript) {
+        WebView target = webView;
+        if (target == null) return;
+        target.post(() -> {
+            if (webView != target) return;
+            try {
+                target.evaluateJavascript(javascript, null);
+            } catch (IllegalStateException ignored) {
+                // The WebView may be tearing down while a background task completes.
+            }
+        });
+    }
+
     private void publishInferenceStatus(String result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")", null));
+        postWebViewJavascript("window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")");
     }
 
     private void publishGenerated(String result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusGenerated && window.onNexusGenerated(" + JSONObject.quote(result) + ")", null));
+        postWebViewJavascript("window.onNexusGenerated && window.onNexusGenerated(" + JSONObject.quote(result) + ")");
     }
 
     private void publishVisionResult(String result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusVisionResult && window.onNexusVisionResult(" + result + ")", null));
+        postWebViewJavascript("window.onNexusVisionResult && window.onNexusVisionResult(" + result + ")");
     }
 
     private JSONObject inspectNativeModel(Uri uri) {
@@ -1311,9 +1312,7 @@ public final class MainActivity extends Activity {
     }
 
     private void publishModelStatus(JSONObject status) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")", null));
+        postWebViewJavascript("window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")");
     }
 
     private JSONObject mmprojStatus(String state, String message) {
@@ -1327,9 +1326,7 @@ public final class MainActivity extends Activity {
     }
 
     private void publishMmprojStatus(JSONObject status) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusMmprojStatus && window.onNexusMmprojStatus(" + status.toString() + ")", null));
+        postWebViewJavascript("window.onNexusMmprojStatus && window.onNexusMmprojStatus(" + status.toString() + ")");
     }
 
     private void handleMmprojResult(int resultCode, Intent data) {
