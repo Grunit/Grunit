@@ -2,7 +2,7 @@ import {stat,readFile,realpath} from "node:fs/promises";
 import path from "node:path";
 import {createBuildSession,transitionBuildSession,appendBuildLog} from "./build-session.js";
 
-const TASKS=Object.freeze({debug:":app:assembleDebug",test:":app:testDebugUnitTest",lint:":app:lint"});
+const TASKS=Object.freeze({debug:":app:assembleDebug"});
 const MAX_BUILD_MS=20*60*1000;
 const MAX_ARTIFACT_BYTES=1024*1024*1024;
 
