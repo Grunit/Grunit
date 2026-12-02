@@ -81,6 +81,76 @@ footer{opacity:.72}
 .nx-wizard{width:min(620px,100%);max-height:92vh;overflow:auto;background:linear-gradient(145deg,#15233a,#0b1424);border:1px solid #20c9f544;border-radius:22px;padding:clamp(18px,4vw,30px);box-shadow:0 30px 100px #0008}
 .nx-wizard h2{font-size:clamp(21px,5vw,28px);letter-spacing:-.04em;margin:8px 0}.nx-wizard p{color:var(--muted);line-height:1.65}.nx-wizard-steps{display:flex;gap:6px;margin:16px 0}.nx-wizard-steps i{height:4px;flex:1;border-radius:8px;background:#27364b}.nx-wizard-steps i.active{background:linear-gradient(90deg,var(--accent),var(--violet));box-shadow:0 0 10px #20c9f533}
 .nx-wizard-stage{min-height:210px;border:1px solid #ffffff10;border-radius:16px;padding:16px;background:#0b1525}.nx-scan-orb{width:76px;height:76px;border:2px solid #20c9f5aa;border-radius:50%;margin:12px auto;position:relative;box-shadow:0 0 28px #20c9f522;animation:nexusPulse 2.3s infinite}.nx-scan-orb:after{content:"";position:absolute;inset:6px;border-radius:50%;border:1px dashed #a36aff88;animation:nexusSpin 5s linear infinite}.nx-scan-orb:before{content:"";position:absolute;left:8px;right:8px;top:50%;height:2px;background:var(--accent);box-shadow:0 0 12px var(--accent);animation:nexusPulse 1s infinite}.nx-wizard-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.nx-wizard-actions button{flex:1;min-width:130px}.nx-choice{border:1px solid #ffffff18;background:#111e31;padding:12px;border-radius:12px;margin:8px 0}.nx-choice.active{border-color:var(--accent);box-shadow:0 0 14px #20c9f522}.nx-wizard small{color:var(--muted)}
+
+/* Mobile navigation refresh: horizontally scrollable, no cramped labels */
+@media(max-width:640px){
+ .side{
+  height:78px;
+  padding:7px 10px calc(7px + env(safe-area-inset-bottom));
+  justify-content:flex-start;
+  gap:7px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  scroll-snap-type:x mandatory;
+ }
+ .side::-webkit-scrollbar{display:none}
+ .nav{
+  flex:0 0 76px;
+  min-width:76px;
+  height:60px;
+  padding:7px 4px;
+  margin:0;
+  gap:5px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  border:1px solid transparent;
+  border-radius:13px;
+  font-size:18px;
+  line-height:1;
+  white-space:normal;
+  scroll-snap-align:center;
+  overflow:visible;
+ }
+ .nav span{
+  display:block;
+  width:100%;
+  min-width:0;
+  font-size:10px;
+  font-weight:650;
+  line-height:1.15;
+  text-align:center;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+ }
+ .nav.active{
+  background:linear-gradient(145deg,#173a55,#29264f);
+  border-color:#20c9f544;
+  box-shadow:inset 0 0 0 1px #20c9f51a,0 5px 18px #0005,0 0 16px #20c9f51a;
+ }
+ .nav.active:before{
+  content:"";
+  position:absolute;
+  top:4px;
+  width:18px;
+  height:2px;
+  border-radius:4px;
+  background:linear-gradient(90deg,var(--accent),var(--violet));
+  box-shadow:0 0 9px #20c9f5aa;
+ }
+ .main{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){
+ .side{gap:5px;padding-left:8px;padding-right:8px}
+ .nav{flex-basis:72px;min-width:72px}
+ .nav span{font-size:9.5px}
+}
+
 </style></head>
 <body><div class="wrap"><aside class="side"><div class="brand"><svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M18 30 8 50l10 20" fill="none" stroke="#20c9f5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 30 92 50 82 70" fill="none" stroke="#a35cff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M31 73V28q0-8 8-3l30 34V27q0-7 8-7v52q0 8-8 3L39 41v32z" fill="#27baf2"/></svg><div>NEXUS <span>DEV</span></div></div>
 <div class="nav active">◈ <span>Панель</span></div><div class="nav">▣ <span>Проекты</span></div><div class="nav">⌘ <span>AI-программист</span></div><div class="nav">▤ <span>Задачи</span></div><div class="nav">▷ <span>Тестирование</span></div><div class="nav">⬡ <span>Сборки</span></div><div class="nav">⌁ <span>GitHub</span></div><div class="nav">⚙ <span>Настройки</span></div></aside>
