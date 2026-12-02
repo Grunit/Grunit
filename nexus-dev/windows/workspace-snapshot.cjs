@@ -162,6 +162,11 @@ async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
   const rootStat = await fs.lstat(snapshotPath, {bigint: true});
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error("Snapshot root must be a real directory");
   const root = await fs.realpath(snapshotPath);
+  const resolvedRootStat = await fs.lstat(root, {bigint: true});
+  if (!resolvedRootStat.isDirectory() || resolvedRootStat.isSymbolicLink() ||
+      !sameFile(rootStat, resolvedRootStat)) {
+    throw new Error("Snapshot root changed during verification initialization");
+  }
   const digest = crypto.createHash("sha256");
   let entriesSeen = 0;
   let totalBytes = 0;
