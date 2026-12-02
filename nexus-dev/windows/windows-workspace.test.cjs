@@ -93,16 +93,30 @@ test("workspace picker rechecks snapshot state after the native dialog returns",
 
 test("application defers quit until in-flight snapshot creation or cleanup finishes", () => {
   assert.match(main, /let quitAfterSnapshotOperation = false/);
+
+  const createStart = main.indexOf('ipcMain.handle("nexus:workspace-snapshot"');
+  const policyStart = main.indexOf('ipcMain.handle("nexus:build-policy-check"', createStart);
+  const createHandler = main.slice(createStart, policyStart);
+  const createFinally = createHandler.match(/finally\s*\{([\s\S]*?)\n  \}\);/);
+  assert.ok(createFinally, "snapshot creation must have a finally block");
+  assert.match(createFinally[1], /snapshotCreationInProgress = false/);
+  assert.match(createFinally[1], /if \(quitAfterSnapshotOperation\)/);
+  assert.match(createFinally[1], /quitAfterSnapshotOperation = false/);
+  assert.match(createFinally[1], /app\.quit\(\)/);
+
+  const cleanupStart = main.indexOf('ipcMain.handle("nexus:workspace-snapshot-cleanup"');
+  const statusStart = main.indexOf('ipcMain.handle("nexus:workspace-status"', cleanupStart);
+  const cleanupHandler = main.slice(cleanupStart, statusStart);
+  const cleanupFinally = cleanupHandler.match(/finally\s*\{([\s\S]*?)\n  \}\);/);
+  assert.ok(cleanupFinally, "snapshot cleanup must have a finally block");
+  assert.match(cleanupFinally[1], /snapshotCleanupInProgress = false/);
+  assert.match(cleanupFinally[1], /if \(quitAfterSnapshotOperation\)/);
+  assert.match(cleanupFinally[1], /quitAfterSnapshotOperation = false/);
+  assert.match(cleanupFinally[1], /app\.quit\(\)/);
+
   const quitStart = main.indexOf('app.on("before-quit"');
   const quitHandler = main.slice(quitStart);
   assert.match(quitHandler, /snapshotCreationInProgress \|\| snapshotCleanupInProgress/);
   assert.match(quitHandler, /event\.preventDefault\(\)/);
   assert.match(quitHandler, /quitAfterSnapshotOperation = true/);
-  assert.match(main, /if \(quitAfterSnapshotOperation\) \{\s*quitAfterSnapshotOperation = false;\s*app\.quit\(\);\s*\}/);
-  const createFinally = main.indexOf("snapshotCreationInProgress = false;");
-  assert.ok(createFinally >= 0);
-  assert.ok(main.indexOf("app.quit();", createFinally) > createFinally);
-  const cleanupFinally = main.indexOf("snapshotCleanupInProgress = false;", main.indexOf('ipcMain.handle("nexus:workspace-snapshot-cleanup"'));
-  assert.ok(cleanupFinally >= 0);
-  assert.ok(main.indexOf("app.quit();", cleanupFinally) > cleanupFinally);
-});
+});;
