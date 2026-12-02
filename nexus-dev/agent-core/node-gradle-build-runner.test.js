@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,mkdir,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,writeFile,rm,symlink} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {runGradleBuild,GRADLE_RUNNER_LIMITS} from "./node-gradle-build-runner.js";
@@ -56,6 +56,23 @@ test("never reports success when Gradle fails or APK verification fails",async t
  assert.equal(failed.ok,false);assert.equal(failed.session.state,"failed");assert.equal(failed.artifact,null);
  const missing=await runGradleBuild({root,run:async()=>({exitCode:0,stdout:"BUILD SUCCESSFUL",stderr:"",timedOut:false})},root,{approved:true,sessionId:"s5"});
  assert.equal(missing.ok,false);assert.equal(missing.session.state,"failed");assert.equal(missing.artifact,null);
+});
+
+test("rejects a Gradle wrapper symlink that escapes the workspace",async t=>{
+ const root=await workspace(t),outside=await mkdtemp(path.join(os.tmpdir(),"nexus-wrapper-outside-"));
+ t.after(()=>rm(outside,{recursive:true,force:true}));
+ await rm(path.join(root,"gradlew"));
+ await writeFile(path.join(outside,"gradlew"),"outside");
+ await symlink(path.join(outside,"gradlew"),path.join(root,"gradlew"));
+ await assert.rejects(runGradleBuild({root,run:async()=>({exitCode:0})},root,{approved:true,sessionId:"s6"}),/resolves outside/);
+});
+
+test("rejects a successful Gradle exit when the artifact is not a valid APK ZIP",async t=>{
+ const root=await workspace(t);
+ const host={root,run:async()=>{await writeFile(path.join(root,"app/build/outputs/apk/debug/app-debug.apk"),"not an apk");return {exitCode:0,stdout:"BUILD SUCCESSFUL",stderr:"",timedOut:false};}};
+ const result=await runGradleBuild(host,root,{approved:true,sessionId:"s7"});
+ assert.equal(result.ok,false);assert.equal(result.session.state,"failed");assert.equal(result.artifact,null);
+ assert.match(result.error,/ZIP\/APK/);
 });
 
 test("keeps build timeout and modes bounded",()=>{
