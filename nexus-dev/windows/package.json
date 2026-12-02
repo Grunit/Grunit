@@ -23,17 +23,24 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "package.json"
+      "package.json",
+      "build-policy.cjs"
     ],
     "extraResources": [
       {
         "from": "../android/app/src/main/assets",
         "to": "app-ui",
-        "filter": ["index.html", "*.js", "*.css"]
+        "filter": [
+          "index.html",
+          "*.js",
+          "*.css"
+        ]
       }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "NEXUS-DEV-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
