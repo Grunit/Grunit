@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const root = __dirname;
 const main = fs.readFileSync(path.join(root, "main.cjs"), "utf8");
@@ -52,6 +53,7 @@ test("Windows shared renderer loads the native workspace editor", () => {
   const assets = path.join(root, "../android/app/src/main/assets");
   const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
   const workspaceUi = fs.readFileSync(path.join(assets, "windows-workspace.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(workspaceUi));
   assert.match(html, /src="windows-workspace\.js"/);
   assert.match(workspaceUi, /window\.NexusDesktop/);
   assert.match(workspaceUi, /listWorkspace/);
