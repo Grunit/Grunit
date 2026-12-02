@@ -55,8 +55,16 @@ ipcMain.handle("nexus:select-workspace", async (event) => {
 
 function resolveWorkspacePath(relativePath) {
   if (!selectedWorkspace) throw new Error("Сначала выбери папку проекта");
-  if (typeof relativePath !== "string" || !relativePath.trim() || path.isAbsolute(relativePath)) {
+  if (typeof relativePath !== "string" || !relativePath.trim() ||
+      path.isAbsolute(relativePath) || path.win32.isAbsolute(relativePath) ||
+      relativePath.includes("\\0") || /[\\x00-\\x1f\\x7f]/.test(relativePath)) {
     throw new Error("Некорректный относительный путь");
+  }
+  const segments = relativePath.split(/[\\\\/]/);
+  if (segments.some(segment => !segment || segment === "." || segment === ".." ||
+      segment.includes(":") || /[. ]$/.test(segment) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$)/i.test(segment))) {
+    throw new Error("Путь содержит недопустимый компонент");
   }
   const root = path.resolve(selectedWorkspace);
   const target = path.resolve(root, relativePath);
