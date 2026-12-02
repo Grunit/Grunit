@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const root = new URL("../android/app/", import.meta.url);
+const gradle = readFileSync(new URL("build.gradle", root), "utf8");
+const activity = readFileSync(new URL("src/main/java/dev/nexus/agent/MainActivity.java", root), "utf8");
+
+test("camera processing reads EXIF rotation before decoding output JPEG", () => {
+  assert.match(gradle, /androidx\.exifinterface:exifinterface:1\.3\.7/);
+  assert.match(activity, /new ExifInterface\(photo\.getAbsolutePath\(\)\)\.getRotationDegrees\(\)/);
+  assert.match(activity, /rotation\.postRotate\(rotationDegrees\)/);
+});
+
+test("rotated bitmap is compressed and all bitmap allocations are released", () => {
+  assert.match(activity, /orientedBitmap\.compress\(Bitmap\.CompressFormat\.JPEG/);
+  assert.match(activity, /if \(orientedBitmap != bitmap\) orientedBitmap\.recycle\(\)/);
+  assert.match(activity, /bitmap\.recycle\(\)/);
+});
+
+test("camera JPEG size remains bounded for native image inference", () => {
+  assert.match(activity, /final int maxBytes = 1800 \* 1024/);
+  assert.match(activity, /for \(int attempt = 0; attempt < 6; attempt\+\+\)/);
+});
