@@ -6,7 +6,7 @@ const path = require("node:path");
 async function probeSandboxCapability(options = {}) {
   const platform = options.platform || process.platform;
   const env = options.env || process.env;
-  const stat = options.stat || fs.stat;
+  const lstat = options.lstat || fs.lstat;
   if (platform !== "win32") {
     return {
       checked: true,
@@ -37,8 +37,8 @@ async function probeSandboxCapability(options = {}) {
   const executable = path.join(systemRoot, "System32", "WindowsSandbox.exe");
   let executableFound = false;
   try {
-    const info = await stat(executable);
-    executableFound = info.isFile();
+    const info = await lstat(executable);
+    executableFound = info.isFile() && !info.isSymbolicLink();
   } catch (_) {
     // Absence is a normal diagnostic result; never fall back to host execution.
   }
