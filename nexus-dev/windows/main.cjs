@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const { createWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
+const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -150,6 +151,11 @@ ipcMain.handle("nexus:toolchain-check", async (event) => {
 
 const PREFLIGHT_LIMITS = Object.freeze({maxEntries: 15000, maxDepth: 64, maxTotalBytes: 300 * 1024 * 1024, maxFileBytes: 50 * 1024 * 1024});
 const PREFLIGHT_IGNORED_DIRS = new Set([".git", ".gradle", ".idea", "build", "node_modules"]);
+
+ipcMain.handle("nexus:sandbox-capability", async (event) => {
+  assertTrustedSender(event);
+  return probeSandboxCapability();
+});
 
 ipcMain.handle("nexus:workspace-preflight", async (event) => {
   assertTrustedSender(event);
