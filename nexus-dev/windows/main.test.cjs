@@ -19,8 +19,8 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 7);
-  // One occurrence is the helper declaration; the other six guard IPC handlers.
+  assert.equal(handlers.length, 8)
+  // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
 });
@@ -70,6 +70,18 @@ test("toolchain diagnostics inspect installed files without executing project co
   assert.match(main, /executionStarted: false/);
   assert.ok(!main.includes("child_process"));
   assert.ok(!main.includes("execFile"));
+  assert.ok(!main.includes("spawn("));
+});
+
+
+test("project preflight is bounded, read-only and rejects links", () => {
+  assert.match(main, /nexus:workspace-preflight/);
+  assert.match(main, /PREFLIGHT_LIMITS/);
+  assert.match(main, /stat\\.isSymbolicLink\\(\\)/);
+  assert.match(main, /maxEntries: 15000/);
+  assert.match(main, /maxTotalBytes: 300 \\* 1024 \\* 1024/);
+  assert.match(main, /stagingStarted: false/);
+  assert.ok(!main.includes("child_process"));
   assert.ok(!main.includes("spawn("));
 });
 
