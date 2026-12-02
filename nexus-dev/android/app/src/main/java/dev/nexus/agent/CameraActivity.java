@@ -44,6 +44,7 @@ public final class CameraActivity extends ComponentActivity {
     private boolean torchEnabled = false;
     private boolean captureInProgress = false;
     private boolean activityDestroyed = false;
+    private boolean waitingForPermissionSettings = false;
     private int cameraStartGeneration = 0;
 
     @Override
@@ -175,9 +176,24 @@ public final class CameraActivity extends ComponentActivity {
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 android.net.Uri.fromParts("package", getPackageName(), null));
         try {
+            waitingForPermissionSettings = true;
             startActivity(settings);
         } catch (Exception error) {
+            waitingForPermissionSettings = false;
             statusView.setText("Открой настройки приложения и разреши доступ к камере.");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingForPermissionSettings) {
+            waitingForPermissionSettings = false;
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED) {
+                permissionButton.setVisibility(View.GONE);
+                startCamera();
+            }
         }
     }
 
