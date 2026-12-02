@@ -11,7 +11,7 @@
   panel.id = 'nxDesk';
   panel.innerHTML = [
     '<div class="nx-head"><div><div class="eyebrow">WINDOWS WORKSPACE</div><strong>Редактор файлов проекта</strong><div class="nx-meta" id="nxDeskPath">Рабочая папка не выбрана</div></div>',
-    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button></div></div>',
+    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button><button class="btn secondary" id="nxDeskPreflight" type="button" disabled>Проверить проект</button></div></div>',
     '<div class="nx-workspace"><div class="nx-files"><div class="nx-head"><b>Файлы проекта</b><button class="btn secondary" id="nxDeskUp" type="button" disabled>↑</button></div>',
     '<div class="nx-meta" id="nxDeskFolder">Корень проекта</div><div id="nxDeskList" style="margin-top:8px"><div class="nx-meta">Выбери папку, чтобы увидеть её содержимое.</div></div>',
     '<div style="display:flex;gap:6px;margin-top:12px"><input id="nxDeskNewName" placeholder="имя-файла.txt" aria-label="Имя нового файла"><button class="btn secondary" id="nxDeskNew" type="button" disabled>＋</button></div></div>',
@@ -80,7 +80,7 @@
       workspace = result; currentDir = '.'; selectedFile = null; dirty = false;
       $('nxDeskPath').textContent = result.path || result.name;
       $('nxDeskContent').value = ''; $('nxDeskContent').disabled = true; $('nxDeskSave').disabled = true;
-      $('nxDeskRefresh').disabled = false; status('Рабочая папка выбрана: ' + result.name); await refresh();
+      $('nxDeskRefresh').disabled = false; $('nxDeskPreflight').disabled = false; status('Рабочая папка выбрана: ' + result.name); await refresh();
     } catch (error) { status('Не удалось выбрать папку: ' + error.message); }
   });
   $('nxDeskRefresh').addEventListener('click', refresh);
@@ -95,6 +95,23 @@
         ' · запуск команд не выполнялся.';
     } catch (error) { $('nxDeskToolchain').textContent = 'Ошибка проверки: ' + error.message; }
     finally { $('nxDeskCheck').disabled = false; }
+  });
+
+  $('nxDeskPreflight').addEventListener('click', async () => {
+    $('nxDeskPreflight').disabled = true;
+    $('nxDeskToolchain').textContent = 'Проверяю структуру проекта, Gradle Wrapper, ссылки и ограничения размера…';
+    try {
+      const result = await api.preflightWorkspace();
+      const sizeMb = (result.totalBytes / (1024 * 1024)).toFixed(1);
+      if (result.structurallyReady) {
+        $('nxDeskToolchain').textContent = 'Структура проекта корректна: ' + result.files + ' файлов · ' + sizeMb +
+          ' МБ. Символические ссылки не обнаружены. Это только предварительная проверка — код не запускался, проект не копировался и сборка не выполнялась.';
+      } else {
+        $('nxDeskToolchain').textContent = 'Проверка проекта выявила проблемы: ' + result.blockers.join(' · ') +
+          '. Код не запускался, проект не копировался.';
+      }
+    } catch (error) { $('nxDeskToolchain').textContent = 'Ошибка проверки проекта: ' + error.message; }
+    finally { $('nxDeskPreflight').disabled = false; }
   });
   $('nxDeskUp').addEventListener('click', () => openDirectory(parentDir(currentDir)));
   $('nxDeskContent').addEventListener('input', () => { dirty = true; status('Есть несохранённые изменения.'); });
