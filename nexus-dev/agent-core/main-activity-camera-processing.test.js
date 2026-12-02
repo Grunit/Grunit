@@ -174,7 +174,9 @@ test("Android model startup recovers a backup after an interrupted atomic replac
   const download = main.slice(start, end);
   assert.match(download, /File backup = new File\(modelDirectory, modelFileName \+ "\.bak"\)/);
   assert.match(download, /if \(!target\.exists\(\) && backup\.isFile\(\)\) \{[\s\S]*?backup\.renameTo\(target\)/);
-  assert.match(download, /else if \(target\.isFile\(\) && backup\.exists\(\)\)[\s\S]*?backup\.delete\(\)/);
+  assert.doesNotMatch(download, /else if \(target\.isFile\(\) && backup\.exists\(\)\)[\s\S]*?backup\.delete\(\)/);
+  assert.match(download, /existingHeader\[0\] == 'G'[\s\S]*?if \(backup\.isFile\(\)\) backup\.delete\(\)/);
+  assert.match(download, /Существующий файл модели повреждён[\s\S]*?backup\.renameTo\(target\)/);
 });
 
 test("Android model cancellation and installation are serialized", () => {
