@@ -6,9 +6,10 @@ const TASKS=Object.freeze({debug:":app:assembleDebug"});
 const MAX_BUILD_MS=20*60*1000;
 const MAX_ARTIFACT_BYTES=1024*1024*1024;
 
-async function requireFile(file,label){
+async function requireFile(file,label,root){
  let info;try{info=await stat(file);}catch{throw new Error(label+" is missing");}
  if(!info.isFile()||info.size<=0)throw new Error(label+" is not a non-empty file");
+ if(root){const resolved=await realpath(file),base=await realpath(root);if(!resolved.startsWith(base+(base.endsWith("/")?"":"/")))throw new Error(label+" resolves outside the selected workspace");}
  return info;
 }
 async function verifyApk(file,root){
@@ -35,6 +36,7 @@ async function verifyApk(file,root){
    if(name==="AndroidManifest.xml")manifest=true;
    entries++;offset=end;
   }
+  if(offset!==central.length||entries!==tail.readUInt16LE(eocd+10))throw new Error("APK central directory entry count is inconsistent");
   if(!manifest||entries===0)throw new Error("APK does not contain AndroidManifest.xml");
   return {path:resolved,size:info.size,entries,manifestVerified:true};
  }finally{await handle.close();}
@@ -47,10 +49,10 @@ export async function runGradleBuild(host,workspaceRoot,options={}){
  if(root!==hostRoot)throw new Error("Command host is not bound to the selected workspace");
  const mode=String(options.mode||"debug");
  if(!Object.prototype.hasOwnProperty.call(TASKS,mode))throw new Error("Unsupported build mode");
- await requireFile(path.join(root,"settings.gradle"),"settings.gradle");
- await requireFile(path.join(root,"gradlew"),"Gradle wrapper");
- await requireFile(path.join(root,"gradle/wrapper/gradle-wrapper.jar"),"Gradle wrapper JAR");
- await requireFile(path.join(root,"gradle/wrapper/gradle-wrapper.properties"),"Gradle wrapper properties");
+ await requireFile(path.join(root,"settings.gradle"),"settings.gradle",root);
+ await requireFile(path.join(root,"gradlew"),"Gradle wrapper",root);
+ await requireFile(path.join(root,"gradle/wrapper/gradle-wrapper.jar"),"Gradle wrapper JAR",root);
+ await requireFile(path.join(root,"gradle/wrapper/gradle-wrapper.properties"),"Gradle wrapper properties",root);
  const sessionId=String(options.sessionId||"").trim();if(!sessionId)throw new Error("Build session id is required");
  let session=transitionBuildSession(createBuildSession({id:sessionId}),"preparing");
  session=transitionBuildSession(session,"running");
