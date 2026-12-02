@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   getWorkspaceStatus: () => ipcRenderer.invoke("nexus:workspace-status"),
   checkBuildEnvironment: () => ipcRenderer.invoke("nexus:toolchain-check"),
   preflightWorkspace: () => ipcRenderer.invoke("nexus:workspace-preflight"),
+  createWorkspaceSnapshot: () => ipcRenderer.invoke("nexus:workspace-snapshot"),
+  cleanupWorkspaceSnapshot: () => ipcRenderer.invoke("nexus:workspace-snapshot-cleanup"),
   listWorkspace: (relativePath = ".") => ipcRenderer.invoke("nexus:workspace-list", relativePath),
   readWorkspaceFile: (relativePath) => ipcRenderer.invoke("nexus:workspace-read", relativePath),
   writeWorkspaceFile: (relativePath, content) => ipcRenderer.invoke("nexus:workspace-write", relativePath, content)
