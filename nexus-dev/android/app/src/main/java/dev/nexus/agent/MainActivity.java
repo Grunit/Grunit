@@ -80,6 +80,7 @@ public final class MainActivity extends Activity {
     private static native String nativeGenerate(String prompt, int maxTokens);
     private static native void nativeReleaseModel();
     private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService imageProcessingExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -1480,19 +1481,28 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == CAMERA_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
-                String path = data.getStringExtra(CameraActivity.EXTRA_IMAGE_PATH);
+                String photoPath = data.getStringExtra(CameraActivity.EXTRA_IMAGE_PATH);
                 try {
-                    if (path == null) throw new java.io.IOException("Путь к снимку не получен");
-                    File photo = new File(path);
-                    long length = photo.length();
-                    if (!photo.isFile() || length <= 0 || length > 20L * 1024L * 1024L) {
-                        throw new java.io.IOException("Снимок пустой или превышает лимит 20 МБ");
-                    }
-                    byte[] jpeg = compressCameraPhoto(photo);
-                    String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
-                    publishCameraResult("data:image/jpeg;base64," + encoded, null);
-                } catch (Exception error) {
-                    publishCameraResult(null, "Не удалось прочитать снимок: " + error.getMessage());
+                    imageProcessingExecutor.execute(() -> {
+                        File photo = null;
+                        try {
+                            if (photoPath == null) throw new java.io.IOException("Путь к снимку не получен");
+                            photo = new File(photoPath);
+                            long length = photo.length();
+                            if (!photo.isFile() || length <= 0 || length > 20L * 1024L * 1024L) {
+                                throw new java.io.IOException("Снимок пустой или превышает лимит 20 МБ");
+                            }
+                            byte[] jpeg = compressCameraPhoto(photo);
+                            String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+                            publishCameraResult("data:image/jpeg;base64," + encoded, null);
+                        } catch (Exception error) {
+                            publishCameraResult(null, "Не удалось прочитать снимок: " + error.getMessage());
+                        } finally {
+                            if (photo != null && photo.exists()) photo.delete();
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException error) {
+                    publishCameraResult(null, "Обработка снимка уже остановлена");
                 }
             } else {
                 publishCameraResult(null, "Съёмка отменена");
@@ -1535,6 +1545,7 @@ public final class MainActivity extends Activity {
             filePathCallback = null;
         }
         inferenceExecutor.shutdownNow();
+        imageProcessingExecutor.shutdownNow();
         visionReadyInMemory = false;
         if (nativeLoaded) nativeReleaseModel();
         if (webView != null) {
