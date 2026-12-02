@@ -101,13 +101,35 @@ ipcMain.handle("nexus:workspace-list", async (event, relativePath = ".") => {
   return result;
 });
 
+function sameWorkspaceFile(before, after) {
+  return before.isFile() && after.isFile() &&
+    before.dev === after.dev && before.ino === after.ino &&
+    before.nlink === after.nlink && before.size === after.size &&
+    before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs;
+}
+
 ipcMain.handle("nexus:workspace-read", async (event, relativePath) => {
   assertTrustedSender(event);
   const target = resolveWorkspacePath(relativePath);
   const safeTarget = await assertInsideWorkspace(target);
-  const stat = await fs.stat(safeTarget);
-  if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error("Файл не является обычным или превышает 1 МБ");
-  const data = await fs.readFile(safeTarget);
+  const before = await fs.lstat(safeTarget);
+  if (!before.isFile() || before.isSymbolicLink() || before.nlink > 1 || before.size > 1024 * 1024) {
+    throw new Error("Файл не является безопасным обычным файлом или превышает 1 МБ");
+  }
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+  const handle = await fs.open(safeTarget, flags);
+  let data;
+  try {
+    const opened = await handle.stat();
+    if (!sameWorkspaceFile(before, opened)) throw new Error("Файл изменился перед чтением");
+    data = await handle.readFile();
+    const after = await handle.stat();
+    if (!sameWorkspaceFile(opened, after) || data.length > 1024 * 1024) {
+      throw new Error("Файл изменился во время чтения");
+    }
+  } finally {
+    await handle.close();
+  }
   if (data.includes(0)) throw new Error("Бинарные файлы нельзя открывать в текстовом редакторе");
   let content;
   try {
@@ -126,15 +148,39 @@ ipcMain.handle("nexus:workspace-write", async (event, relativePath, content) => 
   const target = resolveWorkspacePath(relativePath);
   const parent = await assertInsideWorkspace(path.dirname(target));
   const safeTarget = path.join(parent, path.basename(target));
+  const parentAfter = await fs.realpath(path.dirname(safeTarget));
+  if (parentAfter !== parent) throw new Error("Родительская папка проекта изменилась перед записью");
+  let handle;
+  let created = false;
   try {
-    const existing = await fs.lstat(safeTarget);
-    if (existing.isSymbolicLink() || !existing.isFile()) throw new Error("Запись разрешена только в обычные файлы");
-    await assertInsideWorkspace(safeTarget);
+    const before = await fs.lstat(safeTarget);
+    if (!before.isFile() || before.isSymbolicLink() || before.nlink > 1) {
+      throw new Error("Запись разрешена только в безопасные обычные файлы");
+    }
+    handle = await fs.open(safeTarget, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
+    const opened = await handle.stat();
+    if (!sameWorkspaceFile(before, opened)) throw new Error("Файл изменился перед записью");
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if (error.code !== "ENOENT") {
+      if (handle) await handle.close();
+      throw error;
+    }
+    // Exclusive creation cannot follow a link introduced after the existence check.
+    handle = await fs.open(safeTarget, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
+    created = true;
   }
-  await fs.writeFile(safeTarget, content, {encoding: "utf8", flag: "w"});
-  return {saved: true, path: relativePath, bytes: Buffer.byteLength(content, "utf8")};
+  try {
+    await handle.truncate(0);
+    await handle.writeFile(content, {encoding: "utf8"});
+    await handle.sync();
+    const finalStat = await handle.stat();
+    if (!finalStat.isFile() || finalStat.nlink > 1 || finalStat.size !== Buffer.byteLength(content, "utf8")) {
+      throw new Error("Файл изменился во время записи");
+    }
+  } finally {
+    await handle.close();
+  }
+  return {saved: true, path: relativePath, bytes: Buffer.byteLength(content, "utf8"), created};
 });
 
 
