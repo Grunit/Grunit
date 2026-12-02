@@ -75,6 +75,7 @@
     } catch (error) { status('Не удалось открыть файл: ' + error.message); }
   }
   $('nxDeskChoose').addEventListener('click', async () => {
+    if (dirty && !window.confirm('Есть несохранённые изменения. Сменить рабочую папку без сохранения?')) return;
     try {
       const result = await api.chooseWorkspace(); if (result.canceled) return;
       workspace = result; currentDir = '.'; selectedFile = null; dirty = false;
