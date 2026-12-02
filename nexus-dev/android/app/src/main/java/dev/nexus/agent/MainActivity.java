@@ -667,7 +667,7 @@ public final class MainActivity extends Activity {
             for (int i = createdDirectories.size() - 1; i >= 0; i--) {
                 WorkspaceDirectoryCreation directory = createdDirectories.get(i);
                 try {
-                    if (!isWorkspaceDirectoryEmpty(directory.uri)
+                    if (!isWorkspaceDirectoryEmpty(treeUri, directory.uri)
                             || !DocumentsContract.deleteDocument(getContentResolver(), directory.uri))
                         throw new IllegalStateException("created directory is no longer empty");
                 } catch (Exception rollbackError) { rollbackComplete = false; }
@@ -779,9 +779,9 @@ public final class MainActivity extends Activity {
         return currentUri;
     }
 
-    private boolean isWorkspaceDirectoryEmpty(Uri directoryUri) throws Exception {
+    private boolean isWorkspaceDirectoryEmpty(Uri treeUri, Uri directoryUri) throws Exception {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                directoryUri, DocumentsContract.getDocumentId(directoryUri));
+                treeUri, DocumentsContract.getDocumentId(directoryUri));
         try (Cursor cursor = getContentResolver().query(children,
                 new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
             if (cursor == null) return false;
