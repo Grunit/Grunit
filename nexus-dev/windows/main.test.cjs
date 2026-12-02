@@ -48,7 +48,7 @@ test("native workspace bridge confines file operations to the selected folder", 
   assert.match(main, /selectedBefore\.isSymbolicLink\(\)/);
   assert.match(main, /Рабочая папка изменилась во время выбора/);
   assert.match(main, /path\.relative\(root, target\)/);
-  assert.match(main, /assertInsideWorkspace\(safeTarget\)/);
+  assert.match(main, /const safeTarget = await assertInsideWorkspace\(target\)/);
   assert.match(main, /1024 \* 1024/);
   assert.match(main, /data\.includes\(0\)/);
   assert.match(main, /new TextDecoder\("utf-8", \{fatal: true\}\)/);
