@@ -202,7 +202,7 @@ public final class CameraActivity extends ComponentActivity {
             return;
         }
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        File photo = new File(directory, "NEXUS_" + stamp + ".jpg");
+        File photo = new File(directory, "NEXUS_" + stamp + "_" + System.currentTimeMillis() + ".jpg");
         ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(photo).build();
         statusView.setText("Сохраняю снимок…");
         imageCapture.takePicture(options, cameraExecutor, new ImageCapture.OnImageSavedCallback() {
