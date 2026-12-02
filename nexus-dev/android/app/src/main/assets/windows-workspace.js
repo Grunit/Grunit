@@ -11,13 +11,13 @@
   panel.id = 'nxDesk';
   panel.innerHTML = [
     '<div class="nx-head"><div><div class="eyebrow">WINDOWS WORKSPACE</div><strong>Редактор файлов проекта</strong><div class="nx-meta" id="nxDeskPath">Рабочая папка не выбрана</div></div>',
-    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button></div></div>',
+    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button></div></div>',
     '<div class="nx-workspace"><div class="nx-files"><div class="nx-head"><b>Файлы проекта</b><button class="btn secondary" id="nxDeskUp" type="button" disabled>↑</button></div>',
     '<div class="nx-meta" id="nxDeskFolder">Корень проекта</div><div id="nxDeskList" style="margin-top:8px"><div class="nx-meta">Выбери папку, чтобы увидеть её содержимое.</div></div>',
     '<div style="display:flex;gap:6px;margin-top:12px"><input id="nxDeskNewName" placeholder="имя-файла.txt" aria-label="Имя нового файла"><button class="btn secondary" id="nxDeskNew" type="button" disabled>＋</button></div></div>',
     '<div class="nx-editor"><div class="nx-head"><b id="nxDeskFile">Редактор</b><button class="btn" id="nxDeskSave" type="button" disabled>Сохранить</button></div>',
     '<div class="nx-meta" id="nxDeskHint">Выбери текстовый файл слева или создай новый.</div><textarea id="nxDeskContent" spellcheck="false" placeholder="Содержимое файла…" disabled></textarea></div></div>',
-    '<div class="nx-status" id="nxDeskStatus" role="status" aria-live="polite">Доступ к файлам ограничен выбранной рабочей папкой.</div>'
+    '<div class="nx-status" id="nxDeskStatus" role="status" aria-live="polite">Доступ к файлам ограничен выбранной рабочей папкой.</div><div class="nx-meta" id="nxDeskToolchain" role="status" aria-live="polite">Среда сборки ещё не проверялась.</div>'
   ].join('');
   const top = root.querySelector('.top');
   if (top && top.nextSibling) root.insertBefore(panel, top.nextSibling); else root.prepend(panel);
@@ -84,6 +84,18 @@
     } catch (error) { status('Не удалось выбрать папку: ' + error.message); }
   });
   $('nxDeskRefresh').addEventListener('click', refresh);
+  $('nxDeskCheck').addEventListener('click', async () => {
+    $('nxDeskCheck').disabled = true; $('nxDeskToolchain').textContent = 'Проверяю наличие Java, Android SDK и Gradle Wrapper…';
+    try {
+      const result = await api.checkBuildEnvironment();
+      const yes = (item) => item.ready ? 'найдено' : 'не найдено';
+      $('nxDeskToolchain').textContent = 'Java: ' + yes(result.java) + (result.java.version ? ' (' + result.java.version + ')' : '') +
+        ' · Android SDK: ' + yes(result.androidSdk) + ' · Gradle Wrapper: ' + yes(result.gradleWrapper) +
+        (result.ready ? ' · предварительная проверка пройдена' : ' · настрой среду и повтори проверку') +
+        ' · запуск команд не выполнялся.';
+    } catch (error) { $('nxDeskToolchain').textContent = 'Ошибка проверки: ' + error.message; }
+    finally { $('nxDeskCheck').disabled = false; }
+  });
   $('nxDeskUp').addEventListener('click', () => openDirectory(parentDir(currentDir)));
   $('nxDeskContent').addEventListener('input', () => { dirty = true; status('Есть несохранённые изменения.'); });
   $('nxDeskSave').addEventListener('click', async () => {
