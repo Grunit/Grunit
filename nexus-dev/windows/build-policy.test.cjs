@@ -42,7 +42,7 @@ test("policy blocks arbitrary tasks and custom command strings", () => {
 test("policy rejects missing, expired, mismatched or replayable consent bindings", () => {
   const base = {task: "assembleDebug", snapshot, consent, sandbox: isolatedSandbox, nowMs};
   assert.equal(evaluateBuildPolicy({...base, consent: null}).allowed, false);
-  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, expiresAt: nowMs}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, expiresAt: nowMs}}).allowed, false);\n  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, expiresAt: nowMs + 5 * 60 * 1000 + 1}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, task: "clean"}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, snapshotSha256: "b".repeat(64)}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, consent: {...consent, workspacePath: "C:\\other"}}).allowed, false);
