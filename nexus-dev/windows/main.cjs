@@ -31,6 +31,75 @@ ipcMain.handle("nexus:select-workspace", async (event) => {
   return {canceled: false, name: path.basename(selected), path: selected};
 });
 
+function resolveWorkspacePath(relativePath) {
+  if (!selectedWorkspace) throw new Error("Сначала выбери папку проекта");
+  if (typeof relativePath !== "string" || !relativePath.trim() || path.isAbsolute(relativePath)) {
+    throw new Error("Некорректный относительный путь");
+  }
+  const root = path.resolve(selectedWorkspace);
+  const target = path.resolve(root, relativePath);
+  const relative = path.relative(root, target);
+  if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    if (!relative) return root;
+    throw new Error("Путь выходит за пределы рабочей папки");
+  }
+  return target;
+}
+
+async function assertInsideWorkspace(target) {
+  const root = await fs.realpath(selectedWorkspace);
+  const actual = await fs.realpath(target);
+  const relative = path.relative(root, actual);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error("Доступ за пределы рабочей папки запрещён");
+  }
+  return actual;
+}
+
+ipcMain.handle("nexus:workspace-list", async (event, relativePath = ".") => {
+  assertTrustedSender(event);
+  const target = resolveWorkspacePath(relativePath === "." ? ".__workspace_root__" : relativePath);
+  const directory = relativePath === "." ? selectedWorkspace : target;
+  const safeDirectory = await assertInsideWorkspace(directory);
+  const entries = await fs.readdir(safeDirectory, {withFileTypes: true});
+  const result = [];
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const fullPath = path.join(safeDirectory, entry.name);
+    const stat = await fs.stat(fullPath);
+    result.push({name: entry.name, type: entry.isDirectory() ? "directory" : "file", size: entry.isFile() ? stat.size : null});
+  }
+  return result;
+});
+
+ipcMain.handle("nexus:workspace-read", async (event, relativePath) => {
+  assertTrustedSender(event);
+  const target = resolveWorkspacePath(relativePath);
+  const safeTarget = await assertInsideWorkspace(target);
+  const stat = await fs.stat(safeTarget);
+  if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error("Файл не является обычным или превышает 1 МБ");
+  return {path: relativePath, content: await fs.readFile(safeTarget, "utf8")};
+});
+
+ipcMain.handle("nexus:workspace-write", async (event, relativePath, content) => {
+  assertTrustedSender(event);
+  if (typeof content !== "string" || Buffer.byteLength(content, "utf8") > 1024 * 1024) {
+    throw new Error("Размер текстового файла должен быть не более 1 МБ");
+  }
+  const target = resolveWorkspacePath(relativePath);
+  const parent = await assertInsideWorkspace(path.dirname(target));
+  const safeTarget = path.join(parent, path.basename(target));
+  try {
+    const existing = await fs.lstat(safeTarget);
+    if (existing.isSymbolicLink() || !existing.isFile()) throw new Error("Запись разрешена только в обычные файлы");
+    await assertInsideWorkspace(safeTarget);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  await fs.writeFile(safeTarget, content, {encoding: "utf8", flag: "w"});
+  return {saved: true, path: relativePath, bytes: Buffer.byteLength(content, "utf8")};
+});
+
 ipcMain.handle("nexus:workspace-status", (event) => {
   assertTrustedSender(event);
   return selectedWorkspace
