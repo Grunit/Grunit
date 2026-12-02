@@ -86,7 +86,9 @@ public final class MainActivity extends Activity {
     private final ExecutorService inferenceExecutor = new ThreadPoolExecutor(
             1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8),
             new ThreadPoolExecutor.AbortPolicy());
-    private final ExecutorService imageProcessingExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService imageProcessingExecutor = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1),
+            new ThreadPoolExecutor.AbortPolicy());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
