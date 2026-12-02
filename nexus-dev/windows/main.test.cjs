@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 10)
+  assert.equal(handlers.length, 11)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -114,4 +114,23 @@ test("Windows workspace snapshot controls require confirmation and expose cleanu
   assert.match(workspaceUi, /api\.cleanupWorkspaceSnapshot\(\)/);
   assert.match(workspaceUi, /SHA-256:/);
   assert.match(workspaceUi, /Команды не запускались, сборка не выполнялась/);
+});
+
+test("Windows Sandbox capability probe is diagnostic-only and exposed through a narrow IPC", () => {
+  const probe = fs.readFileSync(path.join(root, "sandbox-capability.cjs"), "utf8");
+  assert.match(main, /nexus:sandbox-capability/);
+  assert.match(main, /probeSandboxCapability\(\)/);
+  assert.match(preload, /checkSandboxCapability: \(\) => ipcRenderer\.invoke\("nexus:sandbox-capability"\)/);
+  assert.match(probe, /isolationVerified: false/);
+  assert.match(probe, /available: false/);
+  assert.match(probe, /executionStarted: false/);
+  assert.doesNotMatch(probe, /child_process|spawn\(|execFile\(/);
+});
+
+test("Windows UI labels Sandbox detection as diagnostics and never starts a build", () => {
+  const assets = path.join(root, "../android/app/src/main/assets");
+  const workspaceUi = fs.readFileSync(path.join(assets, "windows-workspace.js"), "utf8");
+  assert.match(workspaceUi, /nxDeskSandbox/);
+  assert.match(workspaceUi, /checkSandboxCapability\(\)/);
+  assert.match(workspaceUi, /Автоматическая сборка остаётся заблокированной/);
 });
