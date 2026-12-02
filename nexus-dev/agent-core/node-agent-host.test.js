@@ -32,3 +32,29 @@ test("project verification uses the same explicit approval gate",async()=>{
  assert.equal(result.status,"denied");
  assert.equal(approvals,1);
 });
+test("a successful one-use approval ticket cannot authorize a second raw spawn",async()=>{
+ let approvals=0;
+ const host=createNodeAgentHost(process.cwd(),{
+  approval:async command=>{approvals++;assert.equal(command.executable,"node");assert.deepEqual(command.args,["-e","process.stdout.write('once')"]);return true;},
+  commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}
+ });
+ const result=await host.runCommand({executable:"node",args:["-e","process.stdout.write('once')"],timeoutMs:5000});
+ assert.equal(result.status,"passed");
+ await assert.rejects(
+  host.commandHost.run({executable:"node",args:["-e","process.stdout.write('once')"],timeoutMs:5000}),
+  /Command not approved/
+ );
+ assert.equal(approvals,1);
+});
+test("each repeated command requires a fresh approval decision",async()=>{
+ let approvals=0;
+ const host=createNodeAgentHost(process.cwd(),{
+  approval:async()=>{approvals++;return true;},
+  commandLimits:{timeoutMs:5000,outputBytes:1000,maxArgs:10}
+ });
+ for(let i=0;i<2;i++){
+  const result=await host.runCommand({executable:"node",args:["-e","process.stdout.write('repeat')"],timeoutMs:5000});
+  assert.equal(result.status,"passed");
+ }
+ assert.equal(approvals,2);
+});
