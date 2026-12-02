@@ -1,0 +1,34 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const mainPath = path.resolve(__dirname, "../android/app/src/main/java/dev/nexus/agent/MainActivity.java");
+const main = fs.readFileSync(mainPath, "utf8");
+
+test("camera photo decode and JPEG compression run on a dedicated worker", () => {
+  assert.match(main, /imageProcessingExecutor = Executors\.newSingleThreadExecutor\(\)/);
+  const start = main.indexOf('if (requestCode == CAMERA_REQUEST)');
+  const end = main.indexOf('if (requestCode == MMPROJ_PICKER_REQUEST)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = main.slice(start, end);
+  assert.match(handler, /imageProcessingExecutor\.execute\(\(\) ->/);
+  assert.match(handler, /compressCameraPhoto\(photo\)/);
+  assert.match(handler, /RejectedExecutionException/);
+});
+
+test("temporary camera photo is deleted after worker processing", () => {
+  const start = main.indexOf('if (requestCode == CAMERA_REQUEST)');
+  const end = main.indexOf('if (requestCode == MMPROJ_PICKER_REQUEST)', start);
+  const handler = main.slice(start, end);
+  assert.match(handler, /finally\s*\{\s*if \(photo != null && photo\.exists\(\)\) photo\.delete\(\);\s*\}/);
+});
+
+test("camera processing worker is stopped when the Android activity is destroyed", () => {
+  const start = main.indexOf("protected void onDestroy()");
+  assert.ok(start >= 0);
+  const destroy = main.slice(start);
+  assert.match(destroy, /imageProcessingExecutor\.shutdownNow\(\)/);
+});
