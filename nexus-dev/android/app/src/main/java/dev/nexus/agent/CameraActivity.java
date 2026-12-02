@@ -42,6 +42,8 @@ public final class CameraActivity extends ComponentActivity {
     private ExecutorService cameraExecutor;
     private boolean torchEnabled = false;
     private boolean captureInProgress = false;
+    private boolean activityDestroyed = false;
+    private int cameraStartGeneration = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -155,10 +157,13 @@ public final class CameraActivity extends ComponentActivity {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) return;
 
+        final int generation = ++cameraStartGeneration;
         statusView.setText("Подключение камеры…");
         com.google.common.util.concurrent.ListenableFuture<ProcessCameraProvider> future =
                 ProcessCameraProvider.getInstance(this);
         future.addListener(() -> {
+            if (activityDestroyed || isFinishing() || isDestroyed()
+                    || generation != cameraStartGeneration) return;
             try {
                 cameraProvider = future.get();
                 Preview preview = new Preview.Builder().build();
@@ -215,6 +220,7 @@ public final class CameraActivity extends ComponentActivity {
             @Override
             public void onImageSaved(ImageCapture.OutputFileResults result) {
                 runOnUiThread(() -> {
+                    if (activityDestroyed || isFinishing() || isDestroyed()) return;
                     android.content.Intent data = new android.content.Intent();
                     data.putExtra(EXTRA_IMAGE_PATH, photo.getAbsolutePath());
                     setResult(RESULT_OK, data);
@@ -225,6 +231,7 @@ public final class CameraActivity extends ComponentActivity {
             @Override
             public void onError(ImageCaptureException error) {
                 runOnUiThread(() -> {
+                    if (activityDestroyed || isFinishing() || isDestroyed()) return;
                     captureInProgress = false;
                     statusView.setText("Ошибка съёмки: " + error.getMessage());
                 });
@@ -246,6 +253,8 @@ public final class CameraActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        activityDestroyed = true;
+        cameraStartGeneration++;
         if (cameraProvider != null) cameraProvider.unbindAll();
         if (cameraExecutor != null) cameraExecutor.shutdown();
         super.onDestroy();
