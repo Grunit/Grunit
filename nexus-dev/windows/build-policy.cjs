@@ -25,9 +25,10 @@ function evaluateBuildPolicy({task, snapshot, consent, sandbox, networkAccess = 
 
   const validSnapshot = !!snapshot && snapshot.detached === true &&
     snapshot.executionStarted === false &&
+    snapshot.integrityVerified === true &&
     typeof snapshot.sha256 === "string" && /^[a-f0-9]{64}$/i.test(snapshot.sha256) &&
     isAbsolutePath(snapshot.source);
-  if (!validSnapshot) reasons.push("Нет проверенной отдельной копии проекта с SHA-256 и исходным путём.");
+  if (!validSnapshot) reasons.push("Нет проверенной отдельной копии проекта с SHA-256, подтверждённой целостностью и исходным путём.");
 
   const validConsent = !!consent && consent.confirmed === true &&
     consent.task === task && validSnapshot &&
