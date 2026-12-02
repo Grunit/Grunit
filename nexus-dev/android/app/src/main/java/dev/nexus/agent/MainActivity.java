@@ -573,12 +573,12 @@ public final class MainActivity extends Activity {
                 }
                 if (!sha256(current).equals(sha256(update.before)))
                     throw new IllegalStateException("Файл был изменён параллельно: " + update.path);
+                applied.add(update);
                 try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
                     if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
                     output.write(update.after);
                     output.flush();
                 }
-                applied.add(update);
             }
         } catch (Exception failure) {
             boolean rollbackComplete = true;
