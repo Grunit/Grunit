@@ -54,3 +54,8 @@ test("camera permission denial offers retry and a route to Android app settings"
   assert.match(cameraActivity, /permissionButton\.setVisibility\(View\.VISIBLE\)/);
   assert.match(cameraActivity, /Повторить запрос доступа|Открыть настройки приложения/);
 });
+
+test("camera reconnects automatically after permission is granted in app settings", () => {
+  assert.match(cameraActivity, /waitingForPermissionSettings = true;\s*startActivity\(settings\)/);
+  assert.match(cameraActivity, /protected void onResume\(\)[\s\S]*?waitingForPermissionSettings\)[\s\S]*?checkSelfPermission\(this, Manifest\.permission\.CAMERA\)[\s\S]*?startCamera\(\)/);
+});
