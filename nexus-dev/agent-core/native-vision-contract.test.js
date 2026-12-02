@@ -16,6 +16,17 @@ test("vision projector is initialized against the loaded text model and freed fi
   assert.match(java, /nativeLoadModel\(descriptor\.getFd\(\), getApplicationInfo\(\)\.nativeLibraryDir, 2048, mmprojPath\)/);
 });
 
+test("vision readiness is session-scoped and camera analysis stays disabled until a compatible projector is loaded", () => {
+  assert.match(java, /private volatile boolean visionReadyInMemory = false/);
+  assert.match(java, /prefs\.getBoolean\("vision_ready", false\) && visionReadyInMemory/);
+  assert.match(java, /visionReadyInMemory = loadStatus\.optBoolean\("ok", false\) && loadStatus\.optBoolean\("visionReady", false\)/);
+  assert.match(java, /if \(!visionReadyInMemory\) \{/);
+  assert.match(java, /visionReadyInMemory = false;\s+if \(nativeLoaded\) nativeReleaseModel\(\)/);
+  assert.match(html, /window\.nexusVisionReady=Boolean\(s&&s\.inferenceReady\)/);
+  assert.match(html, /analyze\.disabled=!window\.nexusVisionReady\|\|!currentCameraDataUrl/);
+  assert.match(html, /analyze\.disabled=!window\.nexusVisionReady/);
+});
+
 test("image inference is bounded, uses mtmd and shares the serialized inference bridge", () => {
   assert.match(java, /imageBytes\.length > 1800 \* 1024/);
   assert.match(java, /private byte\[\] compressCameraPhoto\(File photo\) throws java\.io\.IOException/);
