@@ -53,7 +53,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
     for (const name of names) {
       entriesSeen += 1;
       if (entriesSeen > limits.maxEntries) throw new Error("Snapshot entry limit exceeded");
-      if (depth === 0 && IGNORED_DIRS.has(name)) continue;
+      if (IGNORED_DIRS.has(name)) continue;
       const src = path.join(from, name);
       const rel = relativeDir === "." ? name : path.join(relativeDir, name);
       const dst = path.join(to, name);
@@ -117,7 +117,7 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
       entriesSeen,
       totalBytes,
       sha256: digest.digest("hex"),
-      immutable: true,
+      detached: true,
       executionStarted: false
     };
   } catch (error) {
