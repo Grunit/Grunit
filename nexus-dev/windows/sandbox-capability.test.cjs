@@ -10,7 +10,7 @@ test("sandbox probe never claims isolation from executable presence alone", asyn
   const result = await probeSandboxCapability({
     platform: "win32",
     env: {SystemRoot: "C:\\Windows"},
-    lstat: async (target) => { calls.push(target); return {isFile: () => true}; }
+    lstat: async (target) => { calls.push(target); return {isFile: () => true, isSymbolicLink: () => false}; }
   });
   assert.deepEqual(calls, [path.join("C:\\Windows", "System32", "WindowsSandbox.exe")]);
   assert.equal(result.executableFound, true);
@@ -43,7 +43,7 @@ test("sandbox probe does not mistake a directory for the Windows Sandbox executa
   const result = await probeSandboxCapability({
     platform: "win32",
     env: {SystemRoot: "C:\\Windows"},
-    stat: async () => ({isFile: () => false})
+    lstat: async () => ({isFile: () => false, isSymbolicLink: () => false})
   });
   assert.equal(result.executableFound, false);
   assert.equal(result.available, false);
