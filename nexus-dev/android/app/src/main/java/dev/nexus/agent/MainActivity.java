@@ -492,6 +492,17 @@ public final class MainActivity extends Activity {
             }
             File target = new File(modelDirectory, modelFileName);
             partial = new File(modelDirectory, modelFileName + ".part");
+            File backup = new File(modelDirectory, modelFileName + ".bak");
+            // Recover atomically if the app/process stopped between moving the old
+            // model aside and installing the fully downloaded replacement.
+            if (!target.exists() && backup.isFile()) {
+                if (!backup.renameTo(target)) {
+                    throw new IllegalStateException("Не удалось восстановить предыдущую модель после прерванной замены");
+                }
+            } else if (target.isFile() && backup.exists()) {
+                // A complete target means the atomic replacement already committed.
+                backup.delete();
+            }
             if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
                 byte[] existingHeader = new byte[8];
                 try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(target))) {
@@ -596,7 +607,6 @@ public final class MainActivity extends Activity {
                 if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
                     throw new java.io.IOException("Загрузка отменена");
                 }
-                File backup = new File(modelDirectory, modelFileName + ".bak");
                 if (backup.exists() && !backup.delete()) {
                     throw new IllegalStateException("Не удалось очистить резервную копию предыдущей модели");
                 }
