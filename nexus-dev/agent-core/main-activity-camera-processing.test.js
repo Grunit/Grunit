@@ -52,3 +52,14 @@ test("Vision analysis reports a stopped inference executor instead of leaking re
   assert.match(method, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
   assert.match(method, /Обработчик анализа изображения уже остановлен/);
 });
+
+test("native model release does not block Android main-thread activity teardown", () => {
+  const start = main.indexOf("protected void onDestroy()");
+  assert.ok(start >= 0);
+  const destroy = main.slice(start);
+  assert.match(destroy, /inferenceExecutor\.shutdownNow\(\)/);
+  assert.match(destroy, /new Thread\(\(\) -> \{[\s\S]*?nativeReleaseModel\(\)/);
+  assert.match(destroy, /releaseThread\.setDaemon\(true\)/);
+  assert.ok(destroy.indexOf("webView.destroy()") < destroy.indexOf("nativeReleaseModel()"));
+  assert.doesNotMatch(destroy, /if \(nativeLoaded\) nativeReleaseModel\(\)/);
+});
