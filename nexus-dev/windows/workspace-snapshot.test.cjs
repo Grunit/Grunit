@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const {createWorkspaceSnapshot, hashWorkspaceSnapshot} = require("./workspace-snapshot.cjs");
+const {createWorkspaceSnapshot, hashWorkspaceSnapshot, resolveLimits} = require("./workspace-snapshot.cjs");
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "nexus-snapshot-test-"));
@@ -32,6 +32,20 @@ test("snapshot copies ordinary project files and returns a digest without execut
   await assert.rejects(fs.access(path.join(f.destination, ".gradle")));
   await assert.rejects(fs.access(path.join(f.destination, "app", "node_modules")));
   assert.match(result.sha256, /^[a-f0-9]{64}$/);
+});
+
+test("snapshot validates every resource limit before creating a destination", async (t) => {
+  const f = await fixture(t);
+  for (const overrides of [
+    {maxEntries: 0},
+    {maxDepth: -1},
+    {maxTotalBytes: 1.5},
+    {maxFileBytes: Number.NaN}
+  ]) {
+    await assert.rejects(createWorkspaceSnapshot(f.source, f.destination, overrides), /Invalid snapshot limit/);
+    await assert.rejects(fs.access(f.destination));
+  }
+  assert.throws(() => resolveLimits({maxEntries: 0}), /Invalid snapshot limit/);
 });
 
 test("snapshot rejects a destination inside the source workspace", async (t) => {
