@@ -12,6 +12,7 @@ let selectedWorkspace = null;
 let activeSnapshot = null;
 let activeSnapshotMetadata = null;
 let snapshotCleanupInProgress = false;
+let snapshotCreationInProgress = false;
 let snapshotRoot = null;
 
 function assertTrustedSender(event) {
@@ -27,7 +28,7 @@ ipcMain.handle("nexus:platform-info", (event) => {
 
 ipcMain.handle("nexus:select-workspace", async (event) => {
   assertTrustedSender(event);
-  if (activeSnapshot) throw new Error("Сначала удали временную копию проекта перед сменой рабочей папки");
+  if (activeSnapshot || snapshotCreationInProgress || snapshotCleanupInProgress) throw new Error("Сначала заверши подготовку или удали временную копию проекта перед сменой рабочей папки");
   const result = await dialog.showOpenDialog(mainWindow, {
     title: "Выбери папку проекта",
     properties: ["openDirectory", "createDirectory"]
@@ -240,28 +241,41 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
 ipcMain.handle("nexus:workspace-snapshot", async (event) => {
   assertTrustedSender(event);
   if (!selectedWorkspace) throw new Error("Сначала выбери папку проекта");
-  if (activeSnapshot) throw new Error("Сначала удали предыдущую временную копию");
-  snapshotRoot = path.join(app.getPath("temp"), "nexus-dev-snapshots");
-  await fs.mkdir(snapshotRoot, {recursive: true});
-  const realRoot = await fs.realpath(snapshotRoot);
-  const destination = path.join(realRoot, randomUUID());
-  const result = await createWorkspaceSnapshot(selectedWorkspace, destination);
-  activeSnapshot = result.destination;
-  activeSnapshotMetadata = result;
-  return {
-    prepared: true,
-    files: result.files,
-    entriesSeen: result.entriesSeen,
-    totalBytes: result.totalBytes,
-    sha256: result.sha256,
-    executionStarted: false,
-    note: "Создана отдельная временная копия. Команды и сборка не запускались."
-  };
+  if (activeSnapshot || snapshotCreationInProgress || snapshotCleanupInProgress) {
+    throw new Error("Подготовка или очистка временной копии уже выполняется либо копия уже существует");
+  }
+  snapshotCreationInProgress = true;
+  try {
+    const workspaceAtStart = selectedWorkspace;
+    snapshotRoot = path.join(app.getPath("temp"), "nexus-dev-snapshots");
+    await fs.mkdir(snapshotRoot, {recursive: true});
+    const realRoot = await fs.realpath(snapshotRoot);
+    const destination = path.join(realRoot, randomUUID());
+    const result = await createWorkspaceSnapshot(workspaceAtStart, destination);
+    if (selectedWorkspace !== workspaceAtStart) {
+      await fs.rm(result.destination, {recursive: true, force: true});
+      throw new Error("Рабочая папка изменилась во время подготовки копии");
+    }
+    activeSnapshot = result.destination;
+    activeSnapshotMetadata = result;
+    return {
+      prepared: true,
+      files: result.files,
+      entriesSeen: result.entriesSeen,
+      totalBytes: result.totalBytes,
+      sha256: result.sha256,
+      executionStarted: false,
+      note: "Создана отдельная временная копия. Команды и сборка не запускались."
+    };
+  } finally {
+    snapshotCreationInProgress = false;
+  }
 });
 
 ipcMain.handle("nexus:build-policy-check", async (event, confirmed = false) => {
   assertTrustedSender(event);
   if (typeof confirmed !== "boolean") throw new Error("Некорректное подтверждение");
+  if (snapshotCreationInProgress || snapshotCleanupInProgress) throw new Error("Подготовка или очистка временной копии ещё не завершена");
   let snapshot = activeSnapshotMetadata ? {
     source: activeSnapshotMetadata.source,
     sha256: activeSnapshotMetadata.sha256,
@@ -300,14 +314,20 @@ ipcMain.handle("nexus:build-policy-check", async (event, confirmed = false) => {
 
 ipcMain.handle("nexus:workspace-snapshot-cleanup", async (event) => {
   assertTrustedSender(event);
+  if (snapshotCreationInProgress || snapshotCleanupInProgress) throw new Error("Подготовка или очистка временной копии уже выполняется");
   if (!activeSnapshot) return {cleaned: true, existed: false};
-  const root = await fs.realpath(snapshotRoot);
-  const target = path.resolve(activeSnapshot);
-  if (path.dirname(target) !== root) throw new Error("Отказ очистки: временная папка не прошла проверку пути");
-  await fs.rm(target, {recursive: true, force: true});
-  activeSnapshot = null;
-  activeSnapshotMetadata = null;
-  return {cleaned: true, existed: true};
+  snapshotCleanupInProgress = true;
+  try {
+    const root = await fs.realpath(snapshotRoot);
+    const target = path.resolve(activeSnapshot);
+    if (path.dirname(target) !== root) throw new Error("Отказ очистки: временная папка не прошла проверку пути");
+    await fs.rm(target, {recursive: true, force: true});
+    activeSnapshot = null;
+    activeSnapshotMetadata = null;
+    return {cleaned: true, existed: true};
+  } finally {
+    snapshotCleanupInProgress = false;
+  }
 });
 
 ipcMain.handle("nexus:workspace-status", (event) => {
