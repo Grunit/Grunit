@@ -8,7 +8,7 @@ export function createNodeAgentHost(workspaceRoot,{approval,commandLimits={}}={}
  const workspace=createNodeAgentWorkspace(workspaceRoot,{approval});
  const pendingApprovals=new Map();
  const fingerprint=request=>JSON.stringify([request.executable,request.args,request.timeoutMs]);
- // The runner creates a one-use approval ticket; raw command-host access has no ticket and fails closed.
+ // A one-use ticket binds approval to the exact command; raw host access fails closed.
  const commandHost=createNodeCommandHost(workspaceRoot,{
   ...commandLimits,
   authorizeCommand:async request=>{
