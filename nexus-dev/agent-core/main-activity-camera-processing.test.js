@@ -32,3 +32,13 @@ test("camera processing worker is stopped when the Android activity is destroyed
   const destroy = main.slice(start);
   assert.match(destroy, /imageProcessingExecutor\.shutdownNow\(\)/);
 });
+
+test("photo is safely removed when the processing executor rejects a queued result", () => {
+  const start = main.indexOf('if (requestCode == CAMERA_REQUEST)');
+  const end = main.indexOf('if (requestCode == MMPROJ_PICKER_REQUEST)', start);
+  const handler = main.slice(start, end);
+  assert.match(handler, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)\s*\{\s*deleteCameraPhotoIfOwned\(photoPath\)/);
+  assert.match(main, /private void deleteCameraPhotoIfOwned\(String photoPath\)/);
+  assert.match(main, /isDirectChildOf\(photo, pictures\).*isDirectChildOf\(photo, cache\)/);
+  assert.match(main, /canonicalOwned && photo\.isFile\(\)/);
+});
