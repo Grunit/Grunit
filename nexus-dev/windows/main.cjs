@@ -39,9 +39,17 @@ ipcMain.handle("nexus:select-workspace", async (event) => {
     throw new Error("Временная копия проекта появилась во время выбора папки. Удали её и повтори выбор.");
   }
   const selected = path.resolve(result.filePaths[0]);
-  const stat = await fs.stat(selected);
-  if (!stat.isDirectory()) throw new Error("Выбранный путь не является папкой");
-  selectedWorkspace = selected;
+  const selectedBefore = await fs.lstat(selected, {bigint: true});
+  if (!selectedBefore.isDirectory() || selectedBefore.isSymbolicLink()) {
+    throw new Error("Рабочая папка должна быть обычным каталогом, а не символической ссылкой или junction");
+  }
+  const canonicalSelected = await fs.realpath(selected);
+  const selectedAfter = await fs.lstat(canonicalSelected, {bigint: true});
+  if (!selectedAfter.isDirectory() || selectedAfter.isSymbolicLink() ||
+      selectedBefore.dev !== selectedAfter.dev || selectedBefore.ino !== selectedAfter.ino) {
+    throw new Error("Рабочая папка изменилась во время выбора");
+  }
+  selectedWorkspace = canonicalSelected;
   return {canceled: false, name: path.basename(selected), path: selected};
 });
 
@@ -168,7 +176,16 @@ ipcMain.handle("nexus:sandbox-capability", async (event) => {
 ipcMain.handle("nexus:workspace-preflight", async (event) => {
   assertTrustedSender(event);
   if (!selectedWorkspace) throw new Error("Сначала выбери папку проекта");
+  const rootBefore = await fs.lstat(selectedWorkspace, {bigint: true});
+  if (!rootBefore.isDirectory() || rootBefore.isSymbolicLink()) {
+    throw new Error("Рабочая папка больше не является обычным каталогом");
+  }
   const root = await fs.realpath(selectedWorkspace);
+  const rootResolved = await fs.lstat(root, {bigint: true});
+  if (!rootResolved.isDirectory() || rootResolved.isSymbolicLink() ||
+      rootBefore.dev !== rootResolved.dev || rootBefore.ino !== rootResolved.ino) {
+    throw new Error("Рабочая папка изменилась перед проверкой");
+  }
   const blockers = [];
   let entriesSeen = 0;
   let files = 0;
@@ -210,6 +227,10 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
         blockers.push("Обнаружен неподдерживаемый тип элемента: " + relativePath);
         continue;
       }
+      if (stat.nlink > 1) {
+        blockers.push("Обнаружен файл с жёсткими ссылками: " + relativePath);
+        continue;
+      }
       files += 1;
       totalBytes += stat.size;
       found.add(relativePath.replace(/\\/g, "/"));
@@ -222,6 +243,12 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
   }
 
   await inspectDirectory(root);
+  const rootAfter = await fs.lstat(root, {bigint: true});
+  if (rootBefore.dev !== rootAfter.dev || rootBefore.ino !== rootAfter.ino ||
+      rootBefore.size !== rootAfter.size || rootBefore.mtimeNs !== rootAfter.mtimeNs ||
+      rootBefore.ctimeNs !== rootAfter.ctimeNs) {
+    blockers.push("Корневая папка проекта изменилась во время проверки");
+  }
   const hasSettings = found.has("settings.gradle") || found.has("settings.gradle.kts");
   const hasRootBuild = found.has("build.gradle") || found.has("build.gradle.kts");
   const hasAppBuild = found.has("app/build.gradle") || found.has("app/build.gradle.kts");
