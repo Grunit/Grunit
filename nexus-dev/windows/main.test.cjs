@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 8)
+  assert.equal(handlers.length, 10)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -81,6 +81,19 @@ test("project preflight is bounded, read-only and rejects links", () => {
   assert.match(main, /maxEntries: 15000/);
   assert.ok(main.includes("maxTotalBytes: 300 * 1024 * 1024"));
   assert.match(main, /stagingStarted: false/);
+  assert.ok(!main.includes("child_process"));
+  assert.ok(!main.includes("spawn("));
+});
+
+
+test("workspace snapshot is explicitly user-triggered, detached and cleaned up", () => {
+  assert.match(main, /nexus:workspace-snapshot/);
+  assert.match(main, /createWorkspaceSnapshot\(selectedWorkspace, destination\)/);
+  assert.match(main, /nexus:workspace-snapshot-cleanup/);
+  assert.match(main, /app\.getPath\("temp"\), "nexus-dev-snapshots"/);
+  assert.match(main, /path\.dirname\(target\) !== root/);
+  assert.match(main, /app\.on\("before-quit"/);
+  assert.match(main, /executionStarted: false/);
   assert.ok(!main.includes("child_process"));
   assert.ok(!main.includes("spawn("));
 });
