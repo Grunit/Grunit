@@ -17,7 +17,7 @@ test("recognizes compiler symbol errors and gives a bounded actionable diagnosis
   assert.ok(result.matchedExcerpt.length <= AUTO_REPAIR_LIMITS.maxFindingChars);
 });
 
-test("never retries non-retryable duplicate class failures", () => {
+test("recognizes the detailed javac symbol diagnostic form", () => {\n  const result = analyzeBuildFailure("symbol: class MissingType");\n  assert.equal(result.kind, "compile-symbol");\n});\n\ntest("never retries non-retryable duplicate class failures", () => {
   const result = analyzeBuildFailure("Duplicate class a.b.C found in modules x and y", 0);
   assert.equal(result.kind, "duplicate-class");
   assert.equal(result.retryAllowed, false);
