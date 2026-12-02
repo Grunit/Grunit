@@ -15,10 +15,13 @@ test("desktop renderer uses isolated sandboxed web preferences", () => {
   assert.match(main, /webSecurity:\s*true/);
 });
 
-test("desktop denies new windows and remote navigation", () => {
+test("desktop denies new windows, non-app navigation and permission prompts", () => {
   assert.match(main, /setWindowOpenHandler\(\(\)\s*=>\s*\(\{\s*action:\s*"deny"/);
+  assert.match(main, /pathToFileURL\(uiPath\)\.href/);
+  assert.match(main, /url !== allowedUiUrl/);
   assert.match(main, /will-navigate/);
-  assert.match(main, /preventDefault\(\)/);
+  assert.match(main, /setPermissionRequestHandler/);
+  assert.match(main, /callback\(false\)/);
 });
 
 test("preload exposes only the documented desktop bridge", () => {
