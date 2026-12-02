@@ -40,3 +40,8 @@ test("camera ignores stale async startup and capture callbacks after activity te
   assert.match(cameraActivity, /activityDestroyed \|\| isFinishing\(\) \|\| isDestroyed\(\)/);
   assert.match(cameraActivity, /activityDestroyed = true;\s*cameraStartGeneration\+\+/);
 });
+
+test("camera deletes partial photos after capture failure and photos returned after teardown", () => {
+  assert.match(cameraActivity, /if \(activityDestroyed \|\| isFinishing\(\) \|\| isDestroyed\(\)\) \{\s*photo\.delete\(\);\s*return;/);
+  assert.match(cameraActivity, /onError\(ImageCaptureException error\)[\s\S]*?photo\.delete\(\);/);
+});
