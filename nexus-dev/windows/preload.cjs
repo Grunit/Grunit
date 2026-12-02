@@ -3,5 +3,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   getPlatformInfo: () => ipcRenderer.invoke("nexus:platform-info"),
   chooseWorkspace: () => ipcRenderer.invoke("nexus:select-workspace"),
-  getWorkspaceStatus: () => ipcRenderer.invoke("nexus:workspace-status")
+  getWorkspaceStatus: () => ipcRenderer.invoke("nexus:workspace-status"),
+  listWorkspace: (relativePath = ".") => ipcRenderer.invoke("nexus:workspace-list", relativePath),
+  readWorkspaceFile: (relativePath) => ipcRenderer.invoke("nexus:workspace-read", relativePath),
+  writeWorkspaceFile: (relativePath, content) => ipcRenderer.invoke("nexus:workspace-write", relativePath, content)
 }));
