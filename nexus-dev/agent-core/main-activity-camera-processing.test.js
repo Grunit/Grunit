@@ -63,3 +63,13 @@ test("native model release does not block Android main-thread activity teardown"
   assert.ok(destroy.indexOf("webView.destroy()") < destroy.indexOf("nativeReleaseModel()"));
   assert.doesNotMatch(destroy, /if \(nativeLoaded\) nativeReleaseModel\(\)/);
 });
+
+test("mmproj picker reports executor shutdown instead of throwing during activity teardown", () => {
+  const start = main.indexOf('if (requestCode == MMPROJ_PICKER_REQUEST)');
+  const end = main.indexOf('if (requestCode == WORKSPACE_PICKER_REQUEST)', start);
+  assert.ok(start >= 0 && end > start);
+  const branch = main.slice(start, end);
+  assert.match(branch, /try\s*\{\s*inferenceExecutor\.execute\(\(\) -> handleMmprojResult/);
+  assert.match(branch, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
+  assert.match(branch, /Обработчик моделей уже остановлен/);
+});
