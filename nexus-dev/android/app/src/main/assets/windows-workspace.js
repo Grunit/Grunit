@@ -11,7 +11,7 @@
   panel.id = 'nxDesk';
   panel.innerHTML = [
     '<div class="nx-head"><div><div class="eyebrow">WINDOWS WORKSPACE</div><strong>Редактор файлов проекта</strong><div class="nx-meta" id="nxDeskPath">Рабочая папка не выбрана</div></div>',
-    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button><button class="btn secondary" id="nxDeskPreflight" type="button" disabled>Проверить проект</button></div></div>',
+    '<div class="actions" style="margin:0"><button class="btn" id="nxDeskChoose" type="button">Выбрать папку</button><button class="btn secondary" id="nxDeskRefresh" type="button" disabled>Обновить</button><button class="btn secondary" id="nxDeskCheck" type="button">Проверить среду сборки</button><button class="btn secondary" id="nxDeskPreflight" type="button" disabled>Проверить проект</button><button class="btn secondary" id="nxDeskSnapshot" type="button" disabled>Подготовить копию</button><button class="btn secondary" id="nxDeskCleanup" type="button" disabled>Удалить копию</button></div></div>',
     '<div class="nx-workspace"><div class="nx-files"><div class="nx-head"><b>Файлы проекта</b><button class="btn secondary" id="nxDeskUp" type="button" disabled>↑</button></div>',
     '<div class="nx-meta" id="nxDeskFolder">Корень проекта</div><div id="nxDeskList" style="margin-top:8px"><div class="nx-meta">Выбери папку, чтобы увидеть её содержимое.</div></div>',
     '<div style="display:flex;gap:6px;margin-top:12px"><input id="nxDeskNewName" placeholder="имя-файла.txt" aria-label="Имя нового файла"><button class="btn secondary" id="nxDeskNew" type="button" disabled>＋</button></div></div>',
@@ -80,7 +80,7 @@
       workspace = result; currentDir = '.'; selectedFile = null; dirty = false;
       $('nxDeskPath').textContent = result.path || result.name;
       $('nxDeskContent').value = ''; $('nxDeskContent').disabled = true; $('nxDeskSave').disabled = true;
-      $('nxDeskRefresh').disabled = false; $('nxDeskPreflight').disabled = false; status('Рабочая папка выбрана: ' + result.name); await refresh();
+      $('nxDeskRefresh').disabled = false; $('nxDeskPreflight').disabled = false; $('nxDeskSnapshot').disabled = false; status('Рабочая папка выбрана: ' + result.name); await refresh();
     } catch (error) { status('Не удалось выбрать папку: ' + error.message); }
   });
   $('nxDeskRefresh').addEventListener('click', refresh);
@@ -112,6 +112,33 @@
       }
     } catch (error) { $('nxDeskToolchain').textContent = 'Ошибка проверки проекта: ' + error.message; }
     finally { $('nxDeskPreflight').disabled = false; }
+  });
+  $('nxDeskSnapshot').addEventListener('click', async () => {
+    if (!workspace) return;
+    if (!window.confirm('Создать отдельную временную копию проекта? Исходные файлы останутся без изменений. Код проекта запускаться не будет.')) return;
+    $('nxDeskSnapshot').disabled = true;
+    $('nxDeskToolchain').textContent = 'Создаю изолированную временную копию проекта…';
+    try {
+      const result = await api.createWorkspaceSnapshot();
+      $('nxDeskCleanup').disabled = false;
+      $('nxDeskToolchain').textContent = 'Временная копия готова: ' + result.files + ' файлов · ' +
+        (result.totalBytes / (1024 * 1024)).toFixed(1) + ' МБ · SHA-256: ' + result.sha256 +
+        '. Команды не запускались, сборка не выполнялась.';
+    } catch (error) {
+      $('nxDeskToolchain').textContent = 'Не удалось подготовить копию: ' + error.message;
+      $('nxDeskSnapshot').disabled = false;
+    }
+  });
+  $('nxDeskCleanup').addEventListener('click', async () => {
+    $('nxDeskCleanup').disabled = true;
+    try {
+      const result = await api.cleanupWorkspaceSnapshot();
+      $('nxDeskToolchain').textContent = result.existed ? 'Временная копия удалена.' : 'Временной копии уже нет.';
+      $('nxDeskSnapshot').disabled = !workspace;
+    } catch (error) {
+      $('nxDeskToolchain').textContent = 'Ошибка очистки временной копии: ' + error.message;
+      $('nxDeskCleanup').disabled = false;
+    }
   });
   $('nxDeskUp').addEventListener('click', () => openDirectory(parentDir(currentDir)));
   $('nxDeskContent').addEventListener('input', () => { dirty = true; status('Есть несохранённые изменения.'); });
