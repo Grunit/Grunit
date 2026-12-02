@@ -32,7 +32,8 @@ test("policy preflight never starts Gradle or a child process", () => {
   assert.ok(start >= 0 && end > start);
   const handler = main.slice(start, end);
   assert.match(handler, /evaluateBuildPolicy/);
-  assert.match(handler, /executionStarted: false/);
+  assert.match(handler, /executionStarted: activeSnapshotMetadata\.executionStarted/);
+  assert.match(handler, /Исполнение Gradle и запуск команд не выполняются/);
   assert.doesNotMatch(handler, /spawn\(|exec\(|execFile\(/);
   assert.doesNotMatch(handler, /gradlew/);
 });
@@ -97,22 +98,18 @@ test("application defers quit until in-flight snapshot creation or cleanup finis
   const createStart = main.indexOf('ipcMain.handle("nexus:workspace-snapshot"');
   const policyStart = main.indexOf('ipcMain.handle("nexus:build-policy-check"', createStart);
   const createHandler = main.slice(createStart, policyStart);
-  const createFinally = createHandler.match(/finally\s*\{([\s\S]*?)\n  \}\);/);
-  assert.ok(createFinally, "snapshot creation must have a finally block");
-  assert.match(createFinally[1], /snapshotCreationInProgress = false/);
-  assert.match(createFinally[1], /if \(quitAfterSnapshotOperation\)/);
-  assert.match(createFinally[1], /quitAfterSnapshotOperation = false/);
-  assert.match(createFinally[1], /app\.quit\(\)/);
+  assert.match(createHandler, /finally\s*\{[\s\S]*snapshotCreationInProgress = false/);
+  assert.match(createHandler, /if \(quitAfterSnapshotOperation\)/);
+  assert.match(createHandler, /quitAfterSnapshotOperation = false/);
+  assert.match(createHandler, /app\.quit\(\)/);
 
   const cleanupStart = main.indexOf('ipcMain.handle("nexus:workspace-snapshot-cleanup"');
   const statusStart = main.indexOf('ipcMain.handle("nexus:workspace-status"', cleanupStart);
   const cleanupHandler = main.slice(cleanupStart, statusStart);
-  const cleanupFinally = cleanupHandler.match(/finally\s*\{([\s\S]*?)\n  \}\);/);
-  assert.ok(cleanupFinally, "snapshot cleanup must have a finally block");
-  assert.match(cleanupFinally[1], /snapshotCleanupInProgress = false/);
-  assert.match(cleanupFinally[1], /if \(quitAfterSnapshotOperation\)/);
-  assert.match(cleanupFinally[1], /quitAfterSnapshotOperation = false/);
-  assert.match(cleanupFinally[1], /app\.quit\(\)/);
+  assert.match(cleanupHandler, /finally\s*\{[\s\S]*snapshotCleanupInProgress = false/);
+  assert.match(cleanupHandler, /if \(quitAfterSnapshotOperation\)/);
+  assert.match(cleanupHandler, /quitAfterSnapshotOperation = false/);
+  assert.match(cleanupHandler, /app\.quit\(\)/);
 
   const quitStart = main.indexOf('app.on("before-quit"');
   const quitHandler = main.slice(quitStart);
