@@ -2,9 +2,14 @@ const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
+const { randomUUID } = require("node:crypto");
+const { createWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
+let activeSnapshot = null;
+let snapshotCleanupInProgress = false;
+let snapshotRoot = null;
 
 function assertTrustedSender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
@@ -223,6 +228,38 @@ ipcMain.handle("nexus:workspace-preflight", async (event) => {
   };
 });
 
+ipcMain.handle("nexus:workspace-snapshot", async (event) => {
+  assertTrustedSender(event);
+  if (!selectedWorkspace) throw new Error("Сначала выбери папку проекта");
+  if (activeSnapshot) throw new Error("Сначала удали предыдущую временную копию");
+  snapshotRoot = path.join(app.getPath("temp"), "nexus-dev-snapshots");
+  await fs.mkdir(snapshotRoot, {recursive: true});
+  const realRoot = await fs.realpath(snapshotRoot);
+  const destination = path.join(realRoot, randomUUID());
+  const result = await createWorkspaceSnapshot(selectedWorkspace, destination);
+  activeSnapshot = result.destination;
+  return {
+    prepared: true,
+    files: result.files,
+    entriesSeen: result.entriesSeen,
+    totalBytes: result.totalBytes,
+    sha256: result.sha256,
+    executionStarted: false,
+    note: "Создана отдельная временная копия. Команды и сборка не запускались."
+  };
+});
+
+ipcMain.handle("nexus:workspace-snapshot-cleanup", async (event) => {
+  assertTrustedSender(event);
+  if (!activeSnapshot) return {cleaned: true, existed: false};
+  const root = await fs.realpath(snapshotRoot);
+  const target = path.resolve(activeSnapshot);
+  if (path.dirname(target) !== root) throw new Error("Отказ очистки: временная папка не прошла проверку пути");
+  await fs.rm(target, {recursive: true, force: true});
+  activeSnapshot = null;
+  return {cleaned: true, existed: true};
+});
+
 ipcMain.handle("nexus:workspace-status", (event) => {
   assertTrustedSender(event);
   return selectedWorkspace
@@ -278,5 +315,24 @@ app.whenReady().then(() => {
   app.setAppUserModelId("dev.nexus.desktop");
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on("before-quit", (event) => {
+  if (!activeSnapshot || snapshotCleanupInProgress) return;
+  event.preventDefault();
+  const target = activeSnapshot;
+  snapshotCleanupInProgress = true;
+  (async () => {
+    try {
+      const root = await fs.realpath(snapshotRoot);
+      if (path.dirname(path.resolve(target)) === root) {
+        await fs.rm(target, {recursive: true, force: true});
+      }
+    } catch (_) {
+      // Leave unexpected paths untouched; cleanup must fail closed.
+    } finally {
+      activeSnapshot = null;
+      app.quit();
+    }
+  })();
 });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
