@@ -1417,6 +1417,28 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void deleteCameraPhotoIfOwned(String photoPath) {
+        if (photoPath == null || photoPath.trim().isEmpty()) return;
+        try {
+            File photo = new File(photoPath).getAbsoluteFile();
+            File canonicalPhoto = photo.getCanonicalFile();
+            File pictures = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+            File cache = getCacheDir();
+            boolean owned = isDirectChildOf(photo, pictures) || isDirectChildOf(photo, cache);
+            boolean canonicalOwned = isDirectChildOf(canonicalPhoto, pictures) || isDirectChildOf(canonicalPhoto, cache);
+            if (owned && canonicalOwned && photo.isFile()) photo.delete();
+        } catch (java.io.IOException ignored) {
+            // Leave an unverified path untouched rather than deleting outside app storage.
+        }
+    }
+
+    private boolean isDirectChildOf(File candidate, File parent) throws java.io.IOException {
+        if (candidate == null || parent == null) return false;
+        File canonicalParent = parent.getCanonicalFile();
+        File absoluteParent = candidate.getAbsoluteFile().getParentFile();
+        return absoluteParent != null && absoluteParent.getCanonicalFile().equals(canonicalParent);
+    }
+
     private byte[] compressCameraPhoto(File photo) throws java.io.IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
@@ -1502,6 +1524,7 @@ public final class MainActivity extends Activity {
                         }
                     });
                 } catch (java.util.concurrent.RejectedExecutionException error) {
+                    deleteCameraPhotoIfOwned(photoPath);
                     publishCameraResult(null, "Обработка снимка уже остановлена");
                 }
             } else {
