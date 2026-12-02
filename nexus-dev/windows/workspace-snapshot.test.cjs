@@ -133,6 +133,19 @@ test("snapshot digest matches an independent verification pass", async (t) => {
   assert.equal(verified.entriesSeen, created.entriesSeen);
 });
 
+test("snapshot verification rejects a symbolic-link root", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(f.destination);
+  const alias = path.join(f.root, "snapshot-alias");
+  try {
+    await fs.symlink(f.destination, alias, "junction");
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP"].includes(error.code)) return t.skip("Directory symlink creation is unavailable");
+    throw error;
+  }
+  await assert.rejects(hashWorkspaceSnapshot(alias), /Snapshot root must be a real directory/);
+});
+
 test("snapshot verification detects changed contents, paths and directories", async (t) => {
   const f = await fixture(t);
   await fs.writeFile(path.join(f.source, "file.txt"), "original");
