@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static boolean nativeLoaded;
+    private volatile boolean visionReadyInMemory = false;
     static {
         try {
             System.loadLibrary("nexus_native");
@@ -156,7 +157,7 @@ public final class MainActivity extends Activity {
                 status.put("name", prefs.getString("mmproj_name", file.getName()));
                 status.put("size", file.length());
                 status.put("sha256", prefs.getString("mmproj_sha256", ""));
-                status.put("inferenceReady", prefs.getBoolean("vision_ready", false));
+                status.put("inferenceReady", prefs.getBoolean("vision_ready", false) && visionReadyInMemory);
                 status.put("message", prefs.getString("vision_message",
                         "mmproj скопирован; нажми «Загрузить в память» для проверки совместимости"));
             } catch (JSONException ignored) { }
@@ -312,6 +313,10 @@ public final class MainActivity extends Activity {
         public void analyzeImage(String dataUrl, String prompt) {
             if (!nativeLoaded) {
                 publishVisionResult(inferenceError("Нативный движок недоступен"));
+                return;
+            }
+            if (!visionReadyInMemory) {
+                publishVisionResult(inferenceError("Vision-модель не загружена в текущем сеансе. Нажми «Загрузить в память» после выбора GGUF + mmproj"));
                 return;
             }
             if (dataUrl == null || dataUrl.length() > 2500000 || !dataUrl.startsWith("data:image/")) {
@@ -1129,13 +1134,15 @@ public final class MainActivity extends Activity {
     }
 
     private String loadNativeModel(ParcelFileDescriptor descriptor) throws Exception {
+        visionReadyInMemory = false;
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String mmprojPath = prefs.getString("mmproj_path", "");
         File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
         if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
         String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
         JSONObject loadStatus = new JSONObject(result);
-        prefs.edit().putBoolean("vision_ready", loadStatus.optBoolean("visionReady", false))
+        visionReadyInMemory = loadStatus.optBoolean("ok", false) && loadStatus.optBoolean("visionReady", false);
+        prefs.edit().putBoolean("vision_ready", visionReadyInMemory)
                 .putString("vision_message", loadStatus.optString("visionMessage", "Vision-модуль не активирован")).apply();
         return result;
     }
@@ -1388,6 +1395,7 @@ public final class MainActivity extends Activity {
             if (backedUp) backup.delete();
             StringBuilder hash = new StringBuilder(64);
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            visionReadyInMemory = false;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("mmproj_path", target.getAbsolutePath())
                     .putString("mmproj_name", name)
@@ -1527,6 +1535,7 @@ public final class MainActivity extends Activity {
             filePathCallback = null;
         }
         inferenceExecutor.shutdownNow();
+        visionReadyInMemory = false;
         if (nativeLoaded) nativeReleaseModel();
         if (webView != null) {
             webView.destroy();
