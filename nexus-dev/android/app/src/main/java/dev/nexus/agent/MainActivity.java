@@ -42,7 +42,6 @@ import java.util.Set;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
@@ -59,7 +58,6 @@ public final class MainActivity extends Activity {
     private static final String DEFAULT_MODEL_FILE = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
     private static final long MIN_MODEL_BYTES = 100L * 1024L * 1024L;
     private static final long MAX_MODEL_BYTES = 10L * 1024L * 1024L * 1024L;
-    private static final long MIN_FREE_BYTES = 1350L * 1024L * 1024L;
     private volatile boolean modelDownloadInProgress = false;
     private volatile boolean modelDownloadCancelled = false;
     private volatile HttpURLConnection activeModelDownloadConnection;
