@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   checkBuildEnvironment: () => ipcRenderer.invoke("nexus:toolchain-check"),
   preflightWorkspace: () => ipcRenderer.invoke("nexus:workspace-preflight"),
   checkSandboxCapability: () => ipcRenderer.invoke("nexus:sandbox-capability"),
+  checkBuildPolicy: (confirmed = false) => ipcRenderer.invoke("nexus:build-policy-check", confirmed),
   createWorkspaceSnapshot: () => ipcRenderer.invoke("nexus:workspace-snapshot"),
   cleanupWorkspaceSnapshot: () => ipcRenderer.invoke("nexus:workspace-snapshot-cleanup"),
   listWorkspace: (relativePath = ".") => ipcRenderer.invoke("nexus:workspace-list", relativePath),
