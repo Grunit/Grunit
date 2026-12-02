@@ -486,9 +486,11 @@ public final class MainActivity extends Activity {
                 if (existingHeader[0] == 'G' && existingHeader[1] == 'G'
                         && existingHeader[2] == 'U' && existingHeader[3] == 'F'
                         && existingVersion >= 2 && existingVersion <= 3) {
+                    String existingHash = sha256File(target);
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
-                            .putString("name", modelFileName).putLong("size", target.length()).apply();
+                            .putString("name", modelFileName).putLong("size", target.length())
+                            .putString("sha256", existingHash).apply();
                     publishModelDownloadStatus("complete", 100, target.length(), target.length(),
                             "Модель уже установлена. Повторное скачивание не требуется.");
                     publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
@@ -543,7 +545,7 @@ public final class MainActivity extends Activity {
                     output.write(buffer, 0, count);
                     digest.update(buffer, 0, count);
                     received += count;
-                    if (received > MAX_MODEL_BYTES) throw new IllegalStateException("Файл превышает безопасный лимит 2 ГБ");
+                    if (received > MAX_MODEL_BYTES) throw new IllegalStateException("Файл превышает безопасный лимит 10 ГБ");
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastPublish >= 800) {
                         int percent = total > 0 ? (int) Math.min(99, received * 100 / total) : 0;
@@ -578,7 +580,7 @@ public final class MainActivity extends Activity {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString("path", target.getAbsolutePath())
                     .putString("uri", "")
-                    .putString("name", DEFAULT_MODEL_FILE)
+                    .putString("name", modelFileName)
                     .putLong("size", target.length())
                     .putString("sha256", hash.toString())
                     .apply();
@@ -1097,6 +1099,18 @@ public final class MainActivity extends Activity {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
         StringBuilder hex = new StringBuilder(digest.length * 2);
         for (byte value : digest) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return hex.toString();
+    }
+
+    private String sha256File(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        StringBuilder hex = new StringBuilder(64);
+        for (byte value : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
         return hex.toString();
     }
 
