@@ -525,12 +525,23 @@ public final class MainActivity extends Activity {
         final byte[] before;
         final byte[] after;
         final boolean created;
+        final String parentPath;
         WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after) {
-            this(uri, path, before, after, false);
+            this(uri, path, before, after, false, "");
         }
         WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after, boolean created) {
-            this.uri = uri; this.path = path; this.before = before; this.after = after; this.created = created;
+            this(uri, path, before, after, created, "");
         }
+        WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after, boolean created, String parentPath) {
+            this.uri = uri; this.path = path; this.before = before; this.after = after;
+            this.created = created; this.parentPath = parentPath == null ? "" : parentPath;
+        }
+    }
+
+    private static final class WorkspaceDirectoryCreation {
+        final Uri uri;
+        final String path;
+        WorkspaceDirectoryCreation(Uri uri, String path) { this.uri = uri; this.path = path; }
     }
 
     private JSONObject workspaceApplyResult(boolean ok, String message, int applied, boolean rollbackComplete) {
@@ -553,8 +564,8 @@ public final class MainActivity extends Activity {
         if (stored.isEmpty()) throw new SecurityException("Сначала выбери рабочую папку");
         JSONObject request = new JSONObject(payload);
         org.json.JSONArray operations = request.optJSONArray("operations");
-        if (operations == null || operations.length() < 1 || operations.length() > 3)
-            throw new IllegalArgumentException("Разрешено от 1 до 3 изменений за один раз");
+        if (operations == null || operations.length() < 1 || operations.length() > 20)
+            throw new IllegalArgumentException("Разрешено от 1 до 20 изменений за один раз");
         Uri treeUri = Uri.parse(stored);
         ArrayList<WorkspaceUpdate> prepared = new ArrayList<>();
         Set<String> paths = new HashSet<>();
@@ -579,9 +590,8 @@ public final class MainActivity extends Activity {
                 String parentPath = slash < 0 ? "" : path.substring(0, slash);
                 String name = slash < 0 ? path : path.substring(slash + 1);
                 Uri parentUri = findWorkspaceDirectoryUri(treeUri, parentPath);
-                if (parentUri == null) throw new IllegalStateException("Папка назначения не найдена: " + parentPath);
                 prepared.add(new WorkspaceUpdate(parentUri, path, new byte[0],
-                        content.getBytes(StandardCharsets.UTF_8), true));
+                        content.getBytes(StandardCharsets.UTF_8), true, parentPath));
                 continue;
             }
             if (!expectedHash.matches("(?i)[0-9a-f]{64}"))
@@ -602,11 +612,15 @@ public final class MainActivity extends Activity {
         }
 
         ArrayList<WorkspaceUpdate> applied = new ArrayList<>();
+        ArrayList<WorkspaceDirectoryCreation> createdDirectories = new ArrayList<>();
         try {
             for (WorkspaceUpdate update : prepared) {
                 if (update.created) {
                     String name = update.path.substring(update.path.lastIndexOf('/') + 1);
-                    Uri createdUri = DocumentsContract.createDocument(getContentResolver(), update.uri,
+                    Uri parentUri = update.uri != null ? update.uri
+                            : ensureWorkspaceDirectoryUri(treeUri, update.parentPath, createdDirectories);
+                    if (parentUri == null) throw new IllegalStateException("Не удалось подготовить папку: " + update.parentPath);
+                    Uri createdUri = DocumentsContract.createDocument(getContentResolver(), parentUri,
                             mimeTypeForWorkspaceFile(name), name);
                     if (createdUri == null) throw new IllegalStateException("Не удалось создать файл: " + update.path);
                     WorkspaceUpdate created = new WorkspaceUpdate(createdUri, update.path, update.before, update.after, true);
@@ -648,6 +662,14 @@ public final class MainActivity extends Activity {
                             output.write(update.before); output.flush();
                         }
                     }
+                } catch (Exception rollbackError) { rollbackComplete = false; }
+            }
+            for (int i = createdDirectories.size() - 1; i >= 0; i--) {
+                WorkspaceDirectoryCreation directory = createdDirectories.get(i);
+                try {
+                    if (!isWorkspaceDirectoryEmpty(directory.uri)
+                            || !DocumentsContract.deleteDocument(getContentResolver(), directory.uri))
+                        throw new IllegalStateException("created directory is no longer empty");
                 } catch (Exception rollbackError) { rollbackComplete = false; }
             }
             throw new IllegalStateException(failure.getMessage()
@@ -707,6 +729,63 @@ public final class MainActivity extends Activity {
             if (cursor == null || !cursor.moveToFirst()) return null;
             int column = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
             return column >= 0 ? cursor.getString(column) : null;
+        }
+    }
+
+    private Uri ensureWorkspaceDirectoryUri(Uri treeUri, String relativePath,
+                                             ArrayList<WorkspaceDirectoryCreation> created) throws Exception {
+        Uri currentUri = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri, DocumentsContract.getTreeDocumentId(treeUri));
+        String currentPath = "";
+        if (relativePath == null || relativePath.isEmpty()) return currentUri;
+        for (String part : relativePath.split("/")) {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    treeUri, DocumentsContract.getDocumentId(currentUri));
+            String foundId = null;
+            boolean conflictingFile = false;
+            try (Cursor cursor = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+                if (cursor == null) throw new IllegalStateException("Не удалось прочитать содержимое папки " + currentPath);
+                while (cursor.moveToNext()) {
+                    if (part.equals(cursor.getString(1))) {
+                        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))
+                            foundId = cursor.getString(0);
+                        else conflictingFile = true;
+                        break;
+                    }
+                }
+            }
+            if (conflictingFile) throw new IllegalStateException("На месте папки уже существует файл: " + part);
+            if (foundId != null) {
+                currentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, foundId);
+            } else {
+                Uri directoryUri = DocumentsContract.createDocument(getContentResolver(), currentUri,
+                        DocumentsContract.Document.MIME_TYPE_DIR, part);
+                if (directoryUri == null) throw new IllegalStateException("Не удалось создать папку: " + part);
+                String actualName = readWorkspaceDocumentName(directoryUri);
+                if (!part.equals(actualName)) {
+                    try { DocumentsContract.deleteDocument(getContentResolver(), directoryUri); }
+                    catch (Exception ignored) { }
+                    throw new IllegalStateException("Хранилище изменило имя папки: " + part);
+                }
+                currentUri = directoryUri;
+                created.add(new WorkspaceDirectoryCreation(directoryUri,
+                        currentPath.isEmpty() ? part : currentPath + "/" + part));
+            }
+            currentPath = currentPath.isEmpty() ? part : currentPath + "/" + part;
+        }
+        return currentUri;
+    }
+
+    private boolean isWorkspaceDirectoryEmpty(Uri directoryUri) throws Exception {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                directoryUri, DocumentsContract.getDocumentId(directoryUri));
+        try (Cursor cursor = getContentResolver().query(children,
+                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+            if (cursor == null) return false;
+            return !cursor.moveToFirst();
         }
     }
 
