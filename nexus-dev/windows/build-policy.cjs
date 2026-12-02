@@ -1,7 +1,7 @@
 "use strict";
 
 const path = require("node:path");
-const ALLOWED_TASKS = new Set(["assembleDebug"]);
+const ALLOWED_TASKS = new Set(["assembleDebug"]);\n\nfunction isAbsolutePath(value) {\n  return path.isAbsolute(value) || path.win32.isAbsolute(value);\n}\n\nfunction samePath(left, right) {\n  const windowsPaths = path.win32.isAbsolute(left) && path.win32.isAbsolute(right);\n  const api = windowsPaths ? path.win32 : path;\n  const a = api.resolve(left);\n  const b = api.resolve(right);\n  return windowsPaths ? a.toLowerCase() === b.toLowerCase() : a === b;\n}
 
 function evaluateBuildPolicy({
   task, snapshot, consent, sandbox, networkAccess = false, nowMs = Date.now()
@@ -14,7 +14,7 @@ function evaluateBuildPolicy({
   const validSnapshot = !!snapshot && snapshot.detached === true &&
     snapshot.executionStarted === false &&
     typeof snapshot.sha256 === "string" && /^[a-f0-9]{64}$/i.test(snapshot.sha256) &&
-    typeof snapshot.source === "string" && path.isAbsolute(snapshot.source);
+    typeof snapshot.source === "string" && isAbsolutePath(snapshot.source);
   if (!validSnapshot) reasons.push("Нет проверенной отдельной копии проекта с SHA-256 и исходным путём.");
 
   const validConsent = !!consent && consent.confirmed === true &&
