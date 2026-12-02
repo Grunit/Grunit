@@ -34,6 +34,9 @@ ipcMain.handle("nexus:select-workspace", async (event) => {
     properties: ["openDirectory", "createDirectory"]
   });
   if (result.canceled || !result.filePaths[0]) return {canceled: true};
+  if (activeSnapshot || snapshotCreationInProgress || snapshotCleanupInProgress) {
+    throw new Error("Временная копия проекта появилась во время выбора папки. Удали её и повтори выбор.");
+  }
   const selected = path.resolve(result.filePaths[0]);
   const stat = await fs.stat(selected);
   if (!stat.isDirectory()) throw new Error("Выбранный путь не является папкой");
