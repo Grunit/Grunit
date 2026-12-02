@@ -3,6 +3,8 @@ package dev.nexus.agent;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import androidx.exifinterface.media.ExifInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -1420,6 +1422,7 @@ public final class MainActivity extends Activity {
         }
         final int maxBytes = 1800 * 1024;
         final int[] qualities = {82, 72, 62, 52};
+        final int rotationDegrees = new ExifInterface(photo.getAbsolutePath()).getRotationDegrees();
 
         for (int attempt = 0; attempt < 6; attempt++) {
             BitmapFactory.Options decode = new BitmapFactory.Options();
@@ -1429,16 +1432,24 @@ public final class MainActivity extends Activity {
             if (bitmap == null) {
                 throw new java.io.IOException("Не удалось декодировать снимок");
             }
+            Bitmap orientedBitmap = bitmap;
             try {
+                if (rotationDegrees != 0) {
+                    Matrix rotation = new Matrix();
+                    rotation.postRotate(rotationDegrees);
+                    orientedBitmap = Bitmap.createBitmap(bitmap, 0, 0,
+                            bitmap.getWidth(), bitmap.getHeight(), rotation, true);
+                }
                 for (int quality : qualities) {
                     ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                    if (!orientedBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
                         throw new java.io.IOException("Не удалось сжать снимок в JPEG");
                     }
                     byte[] bytes = output.toByteArray();
                     if (bytes.length > 0 && bytes.length <= maxBytes) return bytes;
                 }
             } finally {
+                if (orientedBitmap != bitmap) orientedBitmap.recycle();
                 bitmap.recycle();
             }
             sampleSize *= 2;
