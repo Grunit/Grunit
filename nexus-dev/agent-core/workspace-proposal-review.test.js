@@ -23,6 +23,12 @@ assert.throws(()=>review.validateProposalReview({operations:[
  {type:"create",path:"../escape.java",content:"x"}
 ]},snapshot),/безопасным путём/);
 assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"create",path:"bin/payload.exe",content:"x"}
+]},snapshot),/безопасным путём/);
+assert.throws(()=>review.validateProposalReview({operations:[
+ {type:"create",path:"node_modules/pkg.js",content:"x"}
+]},snapshot),/безопасным путём/);
+assert.throws(()=>review.validateProposalReview({operations:[
  {type:"create",path:"a.java",content:"1"},
  {type:"create",path:"b.java",content:"2"},
  {type:"create",path:"c.java",content:"3"},
