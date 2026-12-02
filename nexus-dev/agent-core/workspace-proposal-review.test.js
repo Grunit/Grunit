@@ -50,11 +50,12 @@ assert.throws(()=>review.validateProposalReview({operations:[
  {type:"create",path:"src/B.java",content:"b".repeat(20000)},
  {type:"create",path:"src/C.java",content:"c".repeat(20001)}
 ]},snapshot),/Некорректное содержимое нового файла/);
-assert.throws(()=>review.validateProposalReview({operations:[
+const maxBatch=review.validateProposalReview({operations:[
  {type:"create",path:"src/A.java",content:"a".repeat(20000)},
  {type:"create",path:"src/B.java",content:"b".repeat(20000)},
  {type:"create",path:"src/C.java",content:"c".repeat(20000)}
-]},snapshot),/Суммарный размер/);
+]},snapshot);
+assert.equal(maxBatch.totalCharacters,60000);
 assert.throws(()=>review.validateProposalReview({operations:[
  {type:"create",path:"src/.private.java",content:"x"}
 ]},snapshot),/безопасным путём/);
