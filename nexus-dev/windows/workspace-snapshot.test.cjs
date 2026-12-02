@@ -52,6 +52,23 @@ test("snapshot rejects symbolic links and removes its partial destination", asyn
   await assert.rejects(fs.access(f.destination));
 });
 
+test("snapshot rejects hard-linked files and removes its partial destination", async (t) => {
+  const f = await fixture(t);
+  const original = path.join(f.source, "original.txt");
+  const linked = path.join(f.source, "linked.txt");
+  await fs.writeFile(original, "shared data");
+  try {
+    await fs.link(original, linked);
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP"].includes(error.code)) {
+      return t.skip("Hard-link creation is unavailable");
+    }
+    throw error;
+  }
+  await assert.rejects(createWorkspaceSnapshot(f.source, f.destination), /hard-linked file/);
+  await assert.rejects(fs.access(f.destination));
+});
+
 test("snapshot enforces entry and file-size limits", async (t) => {
   const f = await fixture(t);
   await fs.writeFile(path.join(f.source, "large.txt"), "12345");
