@@ -50,3 +50,25 @@ test("invalid secrets and identifiers are rejected", () => {
   const authority = createPairingAuthority({secret});
   assert.throws(() => authority.issueChallenge("not a valid client id!"), /client id/);
 });
+
+
+test("invalid proof attempts are bounded and do not immediately lock out a valid device", () => {
+  const authority = createPairingAuthority({secret});
+  const challenge = authority.issueChallenge("trusted-phone");
+  const badProof = "0".repeat(64);
+  assert.equal(authority.verifyAndCreateSession({...challenge, clientId: "trusted-phone", proof: badProof}), null);
+  const goodProof = createPairingProof(secret, challenge, "trusted-phone");
+  const session = authority.verifyAndCreateSession({...challenge, clientId: "trusted-phone", proof: goodProof});
+  assert.ok(session);
+  assert.equal(authority.authenticate(session.sessionId, session.token), true);
+});
+
+test("pairing challenge is discarded after five invalid proofs", () => {
+  const authority = createPairingAuthority({secret});
+  const challenge = authority.issueChallenge("trusted-phone");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    assert.equal(authority.verifyAndCreateSession({...challenge, clientId: "trusted-phone", proof: "0".repeat(64)}), null);
+  }
+  const goodProof = createPairingProof(secret, challenge, "trusted-phone");
+  assert.equal(authority.verifyAndCreateSession({...challenge, clientId: "trusted-phone", proof: goodProof}), null);
+});
