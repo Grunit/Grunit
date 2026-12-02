@@ -16,7 +16,9 @@ async function writeWorkspaceFileAtomic(target, parent, content) {
     throw new Error("Размер текстового файла должен быть не более 1 МБ");
   }
   const canonicalParent = await fs.realpath(parent);
-  if (path.dirname(path.resolve(target)) !== canonicalParent) {
+  const targetParent = await fs.realpath(path.dirname(path.resolve(target)));
+  // Windows paths are case-insensitive; compare canonical path identity with path.relative.
+  if (path.relative(canonicalParent, targetParent) !== "") {
     throw new Error("Файл должен находиться непосредственно в проверенной папке");
   }
   let existingBefore = null;
