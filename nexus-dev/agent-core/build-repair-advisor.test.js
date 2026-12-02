@@ -38,7 +38,7 @@ test("unknown failures stay manual and do not claim an automatic fix", () => {
 });
 
 test("sanitizes ANSI colors and limits inspected log size", () => {
-  const result = analyzeBuildFailure("\u001b[31mSDK location not found\u001b[0m" + "x".repeat(120000));
+  const result = analyzeBuildFailure("x".repeat(120000) + "\u001b[31mSDK location not found\u001b[0m");
   assert.equal(result.kind, "sdk-not-found");
   assert.ok(result.matchedExcerpt.length <= AUTO_REPAIR_LIMITS.maxFindingChars);
 });
