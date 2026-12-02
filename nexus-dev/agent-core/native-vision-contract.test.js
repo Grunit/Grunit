@@ -1,0 +1,33 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const java = fs.readFileSync(path.join(root, "android/app/src/main/java/dev/nexus/agent/MainActivity.java"), "utf8");
+const native = fs.readFileSync(path.join(root, "android/app/src/main/cpp/native_bridge.cpp"), "utf8");
+const cmake = fs.readFileSync(path.join(root, "android/app/src/main/cpp/CMakeLists.txt"), "utf8");
+const html = fs.readFileSync(path.join(root, "android/app/src/main/assets/index.html"), "utf8");
+
+test("vision projector is initialized against the loaded text model and freed first", () => {
+  assert.match(native, /mtmd_init_from_file\(projector_path, g_model, mtmd_params\)/);
+  assert.match(native, /mtmd_support_vision\(g_mtmd\)/);
+  assert.ok(native.indexOf("if (g_mtmd) { mtmd_free") < native.indexOf("if (g_context) { llama_free"));
+  assert.match(java, /nativeLoadModel\(descriptor\.getFd\(\), getApplicationInfo\(\)\.nativeLibraryDir, 2048, mmprojPath\)/);
+});
+
+test("image inference is bounded, uses mtmd and shares the serialized inference bridge", () => {
+  assert.match(java, /imageBytes\.length > 1800 \* 1024/);
+  assert.match(java, /inferenceExecutor\.execute\(\(\) -> \{/);
+  assert.match(java, /nativeGenerateImage\(imageBytes, prompt\.trim\(\), 256\)/);
+  assert.match(native, /std::lock_guard<std::mutex> lock\(g_mutex\)/);
+  assert.match(native, /mtmd_helper_bitmap_init_from_buf/);
+  assert.match(native, /mtmd_tokenize\(g_mtmd/);
+  assert.match(native, /mtmd_helper_eval_chunks\(/);
+  assert.match(native, /mtmd_helper_video_free/);
+  assert.match(native, /mtmd_input_chunks_free/);
+  assert.match(cmake, /LLAMA_BUILD_MTMD ON/);
+  assert.match(cmake, /tools\/mtmd/);
+  assert.match(html, /NexusAndroid\.analyzeImage\(currentCameraDataUrl/);
+  assert.match(html, /window\.onNexusVisionResult/);
+});
