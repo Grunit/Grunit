@@ -152,37 +152,67 @@ ipcMain.handle("nexus:workspace-write", async (event, relativePath, content) => 
   const safeTarget = path.join(parent, path.basename(target));
   const parentAfter = await fs.realpath(path.dirname(safeTarget));
   if (parentAfter !== parent) throw new Error("Родительская папка проекта изменилась перед записью");
-  let handle;
-  let created = false;
+
+  let existingBefore = null;
   try {
-    const before = await fs.lstat(safeTarget);
-    if (!before.isFile() || before.isSymbolicLink() || before.nlink > 1) {
+    existingBefore = await fs.lstat(safeTarget);
+    if (!existingBefore.isFile() || existingBefore.isSymbolicLink() || existingBefore.nlink > 1) {
       throw new Error("Запись разрешена только в безопасные обычные файлы");
     }
-    handle = await fs.open(safeTarget, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0));
-    const opened = await handle.stat();
-    if (!sameWorkspaceFile(before, opened)) throw new Error("Файл изменился перед записью");
   } catch (error) {
-    if (error.code !== "ENOENT") {
-      if (handle) await handle.close();
-      throw error;
-    }
-    // Exclusive creation cannot follow a link introduced after the existence check.
-    handle = await fs.open(safeTarget, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
-    created = true;
+    if (error.code !== "ENOENT") throw error;
   }
+
+  // Stage complete contents beside the destination so a failed write never truncates
+  // the user's existing file. The exclusive temporary file cannot follow a symlink.
+  const temporaryPath = path.join(parent, `.nexus-write-${randomUUID()}.tmp`);
+  let handle;
   try {
-    await handle.truncate(0);
+    handle = await fs.open(temporaryPath,
+      fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
     await handle.writeFile(content, {encoding: "utf8"});
     await handle.sync();
-    const finalStat = await handle.stat();
-    if (!finalStat.isFile() || finalStat.nlink > 1 || finalStat.size !== Buffer.byteLength(content, "utf8")) {
-      throw new Error("Файл изменился во время записи");
+    const staged = await handle.stat();
+    if (!staged.isFile() || staged.nlink !== 1 ||
+        staged.size !== Buffer.byteLength(content, "utf8")) {
+      throw new Error("Временный файл изменился во время записи");
+    }
+    await handle.close();
+    handle = null;
+
+    const parentFinal = await fs.realpath(path.dirname(temporaryPath));
+    if (parentFinal !== parent) throw new Error("Родительская папка проекта изменилась перед сохранением");
+
+    if (existingBefore) {
+      const current = await fs.lstat(safeTarget);
+      if (!sameWorkspaceFile(existingBefore, current)) {
+        throw new Error("Файл изменился перед атомарным сохранением");
+      }
+      // Rename replaces the directory entry atomically; it never writes through a link.
+      await fs.rename(temporaryPath, safeTarget);
+    } else {
+      // link() is an atomic no-overwrite install for a new file (including on NTFS).
+      try {
+        await fs.link(temporaryPath, safeTarget);
+      } catch (error) {
+        if (error.code === "EEXIST") throw new Error("Файл появился перед сохранением; обновите список файлов");
+        throw error;
+      }
+      await fs.unlink(temporaryPath);
     }
   } finally {
-    await handle.close();
+    if (handle) await handle.close().catch(() => {});
+    await fs.unlink(temporaryPath).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
   }
-  return {saved: true, path: relativePath, bytes: Buffer.byteLength(content, "utf8"), created};
+  return {
+    saved: true,
+    path: relativePath,
+    bytes: Buffer.byteLength(content, "utf8"),
+    created: !existingBefore,
+    atomic: true
+  };
 });
 
 
