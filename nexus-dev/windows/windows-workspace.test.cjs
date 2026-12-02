@@ -90,6 +90,7 @@ test("workspace picker rechecks snapshot state after the native dialog returns",
   const postDialogGuard = handler.indexOf("Временная копия проекта появилась во время выбора папки");
   const assignment = handler.indexOf("selectedWorkspace = canonicalSelected");
   assert.ok(dialogResult >= 0 && postDialogGuard > dialogResult && assignment > postDialogGuard);
+  assert.match(handler, /selectedWorkspace = canonicalSelected/);
 });
 
 test("application defers quit until in-flight snapshot creation or cleanup finishes", () => {
