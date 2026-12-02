@@ -18,6 +18,11 @@ test("vision projector is initialized against the loaded text model and freed fi
 
 test("image inference is bounded, uses mtmd and shares the serialized inference bridge", () => {
   assert.match(java, /imageBytes\.length > 1800 \* 1024/);
+  assert.match(java, /private byte\[\] compressCameraPhoto\(File photo\) throws java\.io\.IOException/);
+  assert.match(java, /final int\[\] qualities = \{82, 72, 62, 52\}/);
+  assert.match(java, /for \(int attempt = 0; attempt < 6; attempt\+\+\)/);
+  assert.match(java, /sampleSize \*= 2/);
+  assert.match(java, /bytes\.length <= maxBytes/);
   assert.match(java, /inferenceExecutor\.execute\(\(\) -> \{/);
   assert.match(java, /nativeGenerateImage\(imageBytes, prompt\.trim\(\), 256\)/);
   assert.match(native, /std::lock_guard<std::mutex> lock\(g_mutex\)/);
