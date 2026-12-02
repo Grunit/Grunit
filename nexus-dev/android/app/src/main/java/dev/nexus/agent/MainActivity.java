@@ -641,7 +641,7 @@ public final class MainActivity extends Activity {
     private boolean isSafeWorkspaceUpdatePath(String path) {
         if (path == null || path.isEmpty() || path.length() > 240 || path.startsWith("/")
                 || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0
-                || path.chars().anyMatch(ch -> ch < 0x20 || ch == 0x7f)
+                || containsControlCharacter(path)
                 || path.matches("(?i).*(^|/)(\\.env(?:\\..*)?|id_rsa|id_ed25519|credentials(?:\\.json)?|secrets?\\.json)(/|$).*"))
             return false;
         String[] parts = path.split("/", -1);
@@ -652,6 +652,14 @@ public final class MainActivity extends Activity {
             if (i < parts.length - 1 && isIgnoredDirectory(part.toLowerCase(Locale.ROOT))) return false;
         }
         return isAllowedWorkspaceFile(parts[parts.length - 1]);
+    }
+
+    private boolean containsControlCharacter(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch == 0x7f) return true;
+        }
+        return false;
     }
 
     private String mimeTypeForWorkspaceFile(String name) {
