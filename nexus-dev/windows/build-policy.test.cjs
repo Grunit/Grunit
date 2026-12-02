@@ -4,39 +4,63 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {evaluateBuildPolicy} = require("./build-policy.cjs");
 
-const snapshot = {detached: true, executionStarted: false, sha256: "a".repeat(64)};
+const nowMs = 1_800_000_000_000;
+const snapshot = {
+  source: "C:\\work\\sample-project",
+  detached: true,
+  executionStarted: false,
+  sha256: "a".repeat(64)
+};
+const consent = {
+  confirmed: true,
+  task: "assembleDebug",
+  workspacePath: snapshot.source,
+  snapshotSha256: snapshot.sha256,
+  authorizationId: "authorization-123456",
+  expiresAt: nowMs + 60_000
+};
 const isolatedSandbox = {available: true, isolationVerified: true};
 
-test("build policy allows only a confirmed assembleDebug with verified isolation", () => {
+test("policy allows only a confirmed assembleDebug bound to this snapshot and isolation", () => {
   const result = evaluateBuildPolicy({
-    task: "assembleDebug", snapshot, consent: true,
-    sandbox: isolatedSandbox, networkAccess: false
+    task: "assembleDebug", snapshot, consent,
+    sandbox: isolatedSandbox, networkAccess: false, nowMs
   });
   assert.equal(result.allowed, true);
   assert.equal(result.executionStarted, false);
   assert.equal(result.networkAccess, false);
 });
 
-test("build policy blocks arbitrary tasks and custom command strings", () => {
+test("policy blocks arbitrary tasks and custom command strings", () => {
   for (const task of ["clean", "installDebug", "powershell.exe", "assembleDebug && whoami", ""]) {
-    const result = evaluateBuildPolicy({task, snapshot, consent: true, sandbox: isolatedSandbox});
+    const result = evaluateBuildPolicy({task, snapshot, consent, sandbox: isolatedSandbox, nowMs});
     assert.equal(result.allowed, false, task);
     assert.equal(result.executionStarted, false);
   }
 });
 
-test("build policy blocks missing consent, network access and invalid snapshots", () => {
-  const base = {task: "assembleDebug", snapshot, consent: true, sandbox: isolatedSandbox};
-  assert.equal(evaluateBuildPolicy({...base, consent: false}).allowed, false);
+test("policy rejects missing, expired, mismatched or replayable consent bindings", () => {
+  const base = {task: "assembleDebug", snapshot, consent, sandbox: isolatedSandbox, nowMs};
+  assert.equal(evaluateBuildPolicy({...base, consent: null}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, expiresAt: nowMs}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, task: "clean"}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, snapshotSha256: "b".repeat(64)}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, workspacePath: "C:\\other"}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, consent: {...consent, authorizationId: "short"}}).allowed, false);
+});
+
+test("policy blocks network access and invalid snapshots", () => {
+  const base = {task: "assembleDebug", snapshot, consent, sandbox: isolatedSandbox, nowMs};
   assert.equal(evaluateBuildPolicy({...base, networkAccess: true}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, sha256: "bad"}}).allowed, false);
   assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, detached: false}}).allowed, false);
+  assert.equal(evaluateBuildPolicy({...base, snapshot: {...snapshot, executionStarted: true}}).allowed, false);
 });
 
-test("build policy fails closed when Sandbox isolation is not verified", () => {
+test("policy fails closed when Sandbox isolation is not verified", () => {
   const result = evaluateBuildPolicy({
-    task: "assembleDebug", snapshot, consent: true,
-    sandbox: {available: false, isolationVerified: false}
+    task: "assembleDebug", snapshot, consent,
+    sandbox: {available: false, isolationVerified: false}, nowMs
   });
   assert.equal(result.allowed, false);
   assert.match(result.reasons.join(" "), /Изоляция среды сборки не подтверждена/);
