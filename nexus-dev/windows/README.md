@@ -30,7 +30,7 @@ The installer is written to `dist/NEXUS-DEV-Setup-0.1.0-x64.exe`.
 - The Windows-only workspace panel supports folder selection, browsing, opening, creating and saving text files.
 - Build-environment diagnostics inspect `JAVA_HOME`, Android SDK platforms/build-tools folders, and Gradle wrapper presence. They do not execute Gradle or project scripts.
 - Project preflight checks Gradle project files, wrapper components, symbolic links/junctions and bounded file/size limits. It is read-only.
-- The Windows workspace panel can prepare a user-confirmed temporary copy outside the source workspace and display file count, total size and SHA-256. It rejects links, hard links and special files, checks file identity/metadata during copying, and cleans the copy on request or during normal app shutdown.
+- The Windows workspace panel can prepare a user-confirmed temporary copy outside the source workspace and display file count, total size and SHA-256. The digest is framed over sorted relative paths, entry types, file sizes and file contents (including empty files/directories); ignored build caches are excluded. It rejects links, hard links and special files, checks file identity/metadata during copying, and cleans the copy on request or during normal app shutdown.
 - Snapshot cleanup is constrained to the app's dedicated temporary snapshot directory. The snapshot is a detached working copy, not an immutable filesystem snapshot.
 - Snapshot preparation does not execute project code, invoke Gradle, or start a build worker. A successful snapshot must not be interpreted as build readiness.
 - The build execution threat model and mandatory sandbox requirements are documented in [BUILD_EXECUTION_SECURITY.md](./BUILD_EXECUTION_SECURITY.md).
