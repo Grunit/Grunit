@@ -111,3 +111,13 @@ test("Android background queues have fixed capacity and reject overflow", () => 
   assert.match(main, /new ThreadPoolExecutor\.AbortPolicy\(\)/);
   assert.match(main, /catch \(java\.util\.concurrent\.RejectedExecutionException error\)/);
 });
+
+test("model download progress uses guarded WebView publisher during teardown", () => {
+  const start = main.indexOf("private void publishModelDownloadStatus");
+  const end = main.indexOf("private JSONObject workspaceStatus", start);
+  assert.ok(start >= 0 && end > start);
+  const publisher = main.slice(start, end);
+  assert.match(publisher, /postWebViewJavascript\("window\.onNexusModelDownloadStatus/);
+  assert.doesNotMatch(publisher, /webView\.post\(/);
+  assert.doesNotMatch(publisher, /webView\.evaluateJavascript\(/);
+});
