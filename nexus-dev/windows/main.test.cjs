@@ -41,12 +41,17 @@ test("Windows package produces a configurable x64 NSIS installer from shared UI"
 
 test("native workspace bridge confines file operations to the selected folder", () => {
   assert.match(main, /function resolveWorkspacePath\(relativePath\)/);
+  assert.match(main, /selectedBefore\.isSymbolicLink\(\)/);
+  assert.match(main, /Рабочая папка изменилась во время выбора/);
   assert.match(main, /path\.relative\(root, target\)/);
   assert.match(main, /assertInsideWorkspace\(safeTarget\)/);
   assert.match(main, /1024 \* 1024/);
   assert.match(main, /data\.includes\(0\)/);
   assert.match(main, /new TextDecoder\("utf-8", \{fatal: true\}\)/);
   assert.match(main, /entry\.isSymbolicLink\(\)\) continue/);
+  assert.match(main, /rootBefore\.dev !== rootAfter\.dev/);
+  assert.match(main, /stat\.nlink > 1/);
+  assert.match(main, /жёсткими ссылками/);
 });
 
 test("Windows shared renderer loads the native workspace editor", () => {
