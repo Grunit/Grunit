@@ -77,9 +77,9 @@ test("toolchain diagnostics inspect installed files without executing project co
 test("project preflight is bounded, read-only and rejects links", () => {
   assert.match(main, /nexus:workspace-preflight/);
   assert.match(main, /PREFLIGHT_LIMITS/);
-  assert.match(main, /stat\\.isSymbolicLink\\(\\)/);
+  assert.ok(main.includes("stat.isSymbolicLink()"));
   assert.match(main, /maxEntries: 15000/);
-  assert.match(main, /maxTotalBytes: 300 \\* 1024 \\* 1024/);
+  assert.ok(main.includes("maxTotalBytes: 300 * 1024 * 1024"));
   assert.match(main, /stagingStarted: false/);
   assert.ok(!main.includes("child_process"));
   assert.ok(!main.includes("spawn("));
