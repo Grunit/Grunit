@@ -24,7 +24,9 @@
       "main.cjs",
       "preload.cjs",
       "package.json",
-      "build-policy.cjs"
+      "build-policy.cjs",
+      "workspace-snapshot.cjs",
+      "sandbox-capability.cjs"
     ],
     "extraResources": [
       {
