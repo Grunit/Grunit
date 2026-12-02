@@ -103,3 +103,15 @@ test("preload exposes only the explicit desktop bridge", () => {
   assert.match(preload, /ipcRenderer\.invoke\("nexus:select-workspace"\)/);
   assert.doesNotMatch(preload, /require\(["']node:fs|child_process|shell/);
 });
+
+test("Windows workspace snapshot controls require confirmation and expose cleanup", () => {
+  const assets = path.join(root, "../android/app/src/main/assets");
+  const workspaceUi = fs.readFileSync(path.join(assets, "windows-workspace.js"), "utf8");
+  assert.match(workspaceUi, /nxDeskSnapshot/);
+  assert.match(workspaceUi, /nxDeskCleanup/);
+  assert.match(workspaceUi, /window\.confirm\('Создать отдельную временную копию проекта\?/);
+  assert.match(workspaceUi, /api\.createWorkspaceSnapshot\(\)/);
+  assert.match(workspaceUi, /api\.cleanupWorkspaceSnapshot\(\)/);
+  assert.match(workspaceUi, /SHA-256:/);
+  assert.match(workspaceUi, /Команды не запускались, сборка не выполнялась/);
+});
