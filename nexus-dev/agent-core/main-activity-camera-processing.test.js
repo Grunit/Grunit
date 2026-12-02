@@ -173,10 +173,11 @@ test("Android model startup recovers a backup after an interrupted atomic replac
   const end = main.indexOf("private String formatBytes", start);
   const download = main.slice(start, end);
   assert.match(download, /File backup = new File\(modelDirectory, modelFileName \+ "\.bak"\)/);
-  assert.match(download, /if \(!target\.exists\(\) && backup\.isFile\(\)\) \{[\s\S]*?backup\.renameTo\(target\)/);
-  assert.doesNotMatch(download, /else if \(target\.isFile\(\) && backup\.exists\(\)\)[\s\S]*?backup\.delete\(\)/);
-  assert.match(download, /existingHeader\[0\] == 'G'[\s\S]*?if \(backup\.isFile\(\)\) backup\.delete\(\)/);
-  assert.match(download, /Существующий файл модели повреждён[\s\S]*?backup\.renameTo\(target\)/);
+  assert.match(download, /if \(!target\.exists\(\) && backup\.exists\(\)\) \{[\s\S]*?isValidGgufModelFile\(backup\)[\s\S]*?backup\.renameTo\(target\)/);
+  assert.match(download, /if \(target\.exists\(\)\) \{[\s\S]*?isValidGgufModelFile\(target\)/);
+  assert.match(download, /isValidGgufModelFile\(backup\)[\s\S]*?backup\.renameTo\(target\)/);
+  assert.match(main, /private boolean isValidGgufModelFile\(File file\)[\s\S]*?file\.length\(\) < MIN_MODEL_BYTES[\s\S]*?file\.length\(\) > MAX_MODEL_BYTES[\s\S]*?header\[0\] == 'G'[\s\S]*?version >= 2 && version <= 3/);
+  assert.match(download, /Существующий файл модели повреждён и не удаляется/);
 });
 
 test("Android model cancellation and installation are serialized", () => {
