@@ -19,7 +19,7 @@ test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
   assert.equal(handlers.length, 6);
-  // One occurrence is the helper declaration; the other three guard IPC handlers.
+  // One occurrence is the helper declaration; the other six guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
 });
@@ -39,11 +39,11 @@ test("Windows package produces a configurable x64 NSIS installer from shared UI"
 });
 
 test("native workspace bridge confines file operations to the selected folder", () => {
-  assert.match(main, /function resolveWorkspacePath\\(relativePath\\)/);
-  assert.match(main, /path\\.relative\\(root, target\\)/);
-  assert.match(main, /assertInsideWorkspace\\(safeTarget\\)/);
+  assert.match(main, /function resolveWorkspacePath\(relativePath\)/);
+  assert.match(main, /path\.relative\(root, target\)/);
+  assert.match(main, /assertInsideWorkspace\(safeTarget\)/);
   assert.match(main, /1024 \\* 1024/);
-  assert.match(main, /entry\\.isSymbolicLink\\(\\)\\) continue/);
+  assert.match(main, /entry\.isSymbolicLink\(\)\) continue/);
 });
 
 test("preload exposes only the explicit desktop bridge", () => {
