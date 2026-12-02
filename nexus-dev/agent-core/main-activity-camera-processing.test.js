@@ -121,3 +121,21 @@ test("model download progress uses guarded WebView publisher during teardown", (
   assert.doesNotMatch(publisher, /webView\.post\(/);
   assert.doesNotMatch(publisher, /webView\.evaluateJavascript\(/);
 });
+
+test("Android model downloads support cancellation and remove partial files", () => {
+  assert.match(main, /private volatile boolean modelDownloadCancelled = false/);
+  assert.match(main, /private volatile HttpURLConnection activeModelDownloadConnection/);
+  assert.match(main, /public void cancelModelDownload\(\)/);
+  assert.match(main, /modelDownloadCancelled = true;[\s\S]*?activeModelDownloadConnection;[\s\S]*?connection\.disconnect\(\)/);
+  assert.match(main, /activeModelDownloadConnection = connection/);
+  assert.match(main, /while \(\(count = input\.read\(buffer\)\) != -1\) \{\s*if \(modelDownloadCancelled \|\| Thread\.currentThread\(\)\.isInterrupted\(\)\)/);
+  assert.match(main, /if \(partial != null && partial\.exists\(\)\) partial\.delete\(\);[\s\S]*?publishModelDownloadStatus\("cancelled"/);
+  assert.match(main, /activeModelDownloadConnection = null;[\s\S]*?modelDownloadInProgress = false/);
+});
+
+test("Android model download cancel control is connected to native bridge", () => {
+  assert.match(main, /id="cancelModelDownload"/);
+  assert.match(main, /NexusAndroid\.cancelModelDownload\(\)/);
+  assert.match(main, /s\.state==='cancelled'/);
+  assert.match(main, /cancel\.disabled=!\['checking','connecting','downloading','cancelling'\]\.includes\(s\.state\)/);
+});
