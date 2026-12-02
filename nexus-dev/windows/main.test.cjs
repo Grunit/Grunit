@@ -50,8 +50,8 @@ test("Windows shared renderer loads the native workspace editor", () => {
   const assets = path.join(root, "../android/app/src/main/assets");
   const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
   const workspaceUi = fs.readFileSync(path.join(assets, "windows-workspace.js"), "utf8");
-  assert.match(html, /src="windows-workspace\\.js"/);
-  assert.match(workspaceUi, /window\\.NexusDesktop/);
+  assert.match(html, /src="windows-workspace\.js"/);
+  assert.match(workspaceUi, /window\.NexusDesktop/);
   assert.match(workspaceUi, /listWorkspace/);
   assert.match(workspaceUi, /readWorkspaceFile/);
   assert.match(workspaceUi, /writeWorkspaceFile/);
