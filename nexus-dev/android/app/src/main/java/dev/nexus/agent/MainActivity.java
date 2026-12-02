@@ -286,13 +286,7 @@ public final class MainActivity extends Activity {
                 }
                 try (ParcelFileDescriptor descriptor = openStoredModelDescriptor(path, uriText)) {
                     if (descriptor == null) throw new IllegalStateException("Файл модели недоступен");
-                    String mmprojPath = prefs.getString("mmproj_path", "");
-                    File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
-                    if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
-                    String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
-                    JSONObject loadStatus = new JSONObject(result);
-                    prefs.edit().putBoolean("vision_ready", loadStatus.optBoolean("visionReady", false))
-                            .putString("vision_message", loadStatus.optString("visionMessage", "Vision-модуль не активирован")).apply();
+                    String result = loadNativeModel(descriptor);
                     publishInferenceStatus(result);
                 } catch (Exception error) {
                     publishInferenceStatus(inferenceError("Ошибка загрузки: " + error.getClass().getSimpleName()));
@@ -464,7 +458,7 @@ public final class MainActivity extends Activity {
                     publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
                     if (nativeLoaded) {
                         try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
-                            publishInferenceStatus(nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048));
+                            publishInferenceStatus(loadNativeModel(descriptor));
                         }
                     } else {
                         publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен"));
@@ -553,7 +547,7 @@ public final class MainActivity extends Activity {
             publishModelStatus(status);
             if (nativeLoaded) {
                 try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
-                    String loadResult = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
+                    String loadResult = loadNativeModel(descriptor);
                     publishInferenceStatus(loadResult);
                 }
             } else {
@@ -1130,6 +1124,18 @@ public final class MainActivity extends Activity {
             result.put("message", message);
         } catch (JSONException ignored) { }
         return result.toString();
+    }
+
+    private String loadNativeModel(ParcelFileDescriptor descriptor) throws Exception {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String mmprojPath = prefs.getString("mmproj_path", "");
+        File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
+        if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
+        String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
+        JSONObject loadStatus = new JSONObject(result);
+        prefs.edit().putBoolean("vision_ready", loadStatus.optBoolean("visionReady", false))
+                .putString("vision_message", loadStatus.optString("visionMessage", "Vision-модуль не активирован")).apply();
+        return result;
     }
 
     private void publishInferenceStatus(String result) {
