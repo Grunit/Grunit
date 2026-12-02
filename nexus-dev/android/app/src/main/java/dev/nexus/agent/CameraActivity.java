@@ -321,6 +321,9 @@ public final class CameraActivity extends ComponentActivity {
                 permissionButton.setText(shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
                         ? "Повторить запрос доступа" : "Открыть настройки приложения");
                 permissionButton.setVisibility(View.VISIBLE);
+                if (captureButton != null) captureButton.setEnabled(false);
+                if (switchCameraButton != null) switchCameraButton.setEnabled(false);
+                if (flashButton != null) flashButton.setEnabled(false);
             }
         }
     }
