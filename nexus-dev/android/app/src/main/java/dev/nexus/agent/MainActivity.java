@@ -40,8 +40,11 @@ import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 2404;
@@ -79,7 +82,10 @@ public final class MainActivity extends Activity {
     private static native String nativeGenerateImage(byte[] imageBytes, String prompt, int maxTokens);
     private static native String nativeGenerate(String prompt, int maxTokens);
     private static native void nativeReleaseModel();
-    private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
+    // Bound pending AI tasks so repeated UI/bridge calls cannot grow an unbounded queue.
+    private final ExecutorService inferenceExecutor = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8),
+            new ThreadPoolExecutor.AbortPolicy());
     private final ExecutorService imageProcessingExecutor = Executors.newSingleThreadExecutor();
 
     @Override
