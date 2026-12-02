@@ -141,3 +141,18 @@ test("Android model download cancel control is connected to native bridge", () =
   assert.match(html, /s\.state==='cancelled'/);
   assert.match(html, /cancel\.disabled=!\['checking','connecting','downloading','cancelling'\]\.includes\(s\.state\)/);
 });
+
+test("downloaded model metadata records the selected variant and checksum", () => {
+  const start = main.indexOf("private void downloadDefaultModelFile");
+  const end = main.indexOf("private String formatBytes", start);
+  assert.ok(start >= 0 && end > start);
+  const download = main.slice(start, end);
+  assert.match(download, /\.putString\("name", modelFileName\)/);
+  assert.doesNotMatch(download, /\.putString\("name", DEFAULT_MODEL_FILE\)/);
+  assert.match(download, /Файл превышает безопасный лимит 10 ГБ/);
+  assert.match(download, /String existingHash = sha256File\(target\)/);
+  assert.match(download, /\.putString\("sha256", existingHash\)/);
+  assert.match(download, /\.putString\("sha256", hash\.toString\(\)\)/);
+  assert.match(main, /private String sha256File\(File file\)/);
+  assert.match(main, /digest\.update\(buffer, 0, count\)/);
+});
