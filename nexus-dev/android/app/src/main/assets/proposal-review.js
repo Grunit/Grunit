@@ -1,6 +1,6 @@
 (function(root){
 "use strict";
-const MAX_OPERATIONS=3,MAX_PATH=240,MAX_FILE_CHARS=20000,MAX_TOTAL_CHARS=60000;
+const MAX_OPERATIONS=3,MAX_PATH=240,MAX_FILE_CHARS=20000,MAX_TOTAL_CHARS=60000;\nconst ALLOWED_EXTENSIONS=new Set([".java",".kt",".kts",".js",".mjs",".cjs",".ts",".tsx",".jsx",".html",".css",".scss",".json",".xml",".gradle",".md",".txt",".py",".c",".h",".cc",".cpp",".hpp",".cmake",".yml",".yaml",".toml",".properties",".sh",".sql",".swift",".dart",".go",".rs",".vue",".svelte"]);\nconst IGNORED_DIRECTORIES=new Set([".git","node_modules","build",".gradle",".idea",".expo","dist","vendor","target",".next","pods"]);
 function safePath(path){
  if(typeof path!=="string"||!path||path.length>MAX_PATH||path.startsWith("/")||path.includes("\\")||/^[A-Za-z]:/.test(path)||/[\u0000-\u001f\u007f]/.test(path))return false;
  const parts=path.split("/");
