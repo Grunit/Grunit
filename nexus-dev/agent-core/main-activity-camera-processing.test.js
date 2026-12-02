@@ -162,7 +162,7 @@ test("Android model replacement preserves the previous valid file until the new 
   const end = main.indexOf("private String formatBytes", start);
   assert.ok(start >= 0 && end > start);
   const download = main.slice(start, end);
-  assert.match(download, /File backup = new File\(modelDirectory, modelFileName \+ "\\.bak"\)/);
+  assert.match(download, /File backup = new File\(modelDirectory, modelFileName \+ "\.bak"\)/);
   assert.match(download, /target\.renameTo\(backup\)/);
   assert.match(download, /if \(!partial\.renameTo\(target\)\) \{[\s\S]*?backup\.renameTo\(target\)/);
   assert.match(download, /if \(hadPreviousModel\) backup\.delete\(\)/);
