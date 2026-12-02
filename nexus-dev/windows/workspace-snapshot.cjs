@@ -140,6 +140,10 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
 
   try {
     await walk(source, safeDestination);
+    const finalSourceStat = await fs.lstat(source, {bigint: true});
+    if (!sameFile(sourceStat, finalSourceStat)) {
+      throw new Error("Workspace root changed during snapshot: .");
+    }
     return {
       source,
       destination: safeDestination,
@@ -225,6 +229,10 @@ async function hashWorkspaceSnapshot(snapshotPath, overrides = {}) {
   }
 
   await walk(root);
+  const finalRootStat = await fs.lstat(root, {bigint: true});
+  if (!sameFile(rootStat, finalRootStat)) {
+    throw new Error("Snapshot root changed during verification: .");
+  }
   return {sha256: digest.digest("hex"), entriesSeen, totalBytes};
 }
 
