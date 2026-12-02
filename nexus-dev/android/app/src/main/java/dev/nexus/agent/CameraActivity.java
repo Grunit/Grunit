@@ -41,6 +41,7 @@ public final class CameraActivity extends ComponentActivity {
     private ProcessCameraProvider cameraProvider;
     private ExecutorService cameraExecutor;
     private boolean torchEnabled = false;
+    private boolean captureInProgress = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -191,6 +192,10 @@ public final class CameraActivity extends ComponentActivity {
     }
 
     private void capturePhoto() {
+        if (captureInProgress) {
+            Toast.makeText(this, "Снимок уже сохраняется", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (imageCapture == null) {
             Toast.makeText(this, "Камера ещё не готова", Toast.LENGTH_SHORT).show();
             return;
@@ -205,6 +210,7 @@ public final class CameraActivity extends ComponentActivity {
         File photo = new File(directory, "NEXUS_" + stamp + "_" + System.currentTimeMillis() + ".jpg");
         ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(photo).build();
         statusView.setText("Сохраняю снимок…");
+        captureInProgress = true;
         imageCapture.takePicture(options, cameraExecutor, new ImageCapture.OnImageSavedCallback() {
             @Override
             public void onImageSaved(ImageCapture.OutputFileResults result) {
@@ -218,7 +224,10 @@ public final class CameraActivity extends ComponentActivity {
 
             @Override
             public void onError(ImageCaptureException error) {
-                runOnUiThread(() -> statusView.setText("Ошибка съёмки: " + error.getMessage()));
+                runOnUiThread(() -> {
+                    captureInProgress = false;
+                    statusView.setText("Ошибка съёмки: " + error.getMessage());
+                });
             }
         });
     }
