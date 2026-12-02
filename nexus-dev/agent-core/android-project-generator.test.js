@@ -5,11 +5,14 @@ const { generateAndroidProject, cleanPackageName } = require("./android-project-
 test("generates a bounded Android Java scaffold without writing files", () => {
   const result = generateAndroidProject({ appName: "Мой проект", packageName: "com.example.myapp" });
   assert.equal(result.kind, "android-java");
-  assert.equal(result.fileCount, 5);
+  assert.equal(result.fileCount, 7);
   assert.equal(result.requiresApproval, true);
   assert.equal(result.writesFiles, false);
   assert.equal(result.runsBuild, false);
   assert.ok(result.files["app/src/main/AndroidManifest.xml"].includes("android.intent.action.MAIN"));
+  assert.ok(result.files["gradle.properties"].includes("android.useAndroidX=true"));
+  assert.ok(result.files["README.md"].includes("gradle assembleDebug"));
+  assert.ok(result.files["app/src/main/AndroidManifest.xml"].includes('android:allowBackup="false"'));
   assert.ok(result.files["app/src/main/java/com/example/myapp/MainActivity.java"].includes("package com.example.myapp;"));
   assert.ok(result.totalBytes > 0 && result.totalBytes < 30000);
 });
