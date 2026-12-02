@@ -33,7 +33,12 @@ async function createWorkspaceSnapshot(sourcePath, destinationPath, overrides = 
   if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error("Workspace root must be a real directory");
 
   const destination = path.resolve(destinationPath);
-  if (inside(source, destination) || inside(destination, source)) {
+  // Check the caller-provided lexical paths before realpath normalization. On Windows,
+  // realpath may add a \\\\?\\ prefix, so comparing only canonical and lexical paths
+  // can miss a destination nested beneath the source and recurse into itself.
+  const lexicalSource = path.resolve(sourcePath);
+  if (inside(lexicalSource, destination) || inside(destination, lexicalSource) ||
+      inside(source, destination) || inside(destination, source)) {
     throw new Error("Snapshot destination must be outside the source workspace");
   }
   const parent = await fs.realpath(path.dirname(destination));
