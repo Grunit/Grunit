@@ -15,3 +15,10 @@ test("command host rejects dangerous shell-like arguments",async()=>{
  const host=createNodeCommandHost(process.cwd());
  await assert.rejects(host.run({executable:"npm",args:["run","test; rm -rf /"]}),/Dangerous command/);
 });
+
+test("command host caps captured output by bytes for multibyte UTF-8",async()=>{
+ const host=createNodeCommandHost(process.cwd(),{timeoutMs:5000,outputBytes:5});
+ const r=await host.run({executable:"node",args:["-e","process.stdout.write('€€€')"]},{outputBytes:5});
+ assert.equal(r.exitCode,0);
+ assert.ok(Buffer.byteLength(r.stdout)<=5);
+});
