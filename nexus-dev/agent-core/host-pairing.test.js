@@ -41,8 +41,19 @@ test("sessions expire and can be revoked", () => {
     proof: createPairingProof(secret, challenge, "desktop-host")
   });
   assert.equal(authority.authenticate(session.sessionId, session.token), true);
-  time += 500;
+  assert.equal(authority.revoke(session.sessionId), true);
   assert.equal(authority.authenticate(session.sessionId, session.token), false);
+  assert.equal(authority.revoke(session.sessionId), false);
+
+  const expiringChallenge = authority.issueChallenge("desktop-host");
+  const expiringSession = authority.verifyAndCreateSession({
+    ...expiringChallenge,
+    clientId: "desktop-host",
+    proof: createPairingProof(secret, expiringChallenge, "desktop-host")
+  });
+  assert.ok(expiringSession);
+  time += 500;
+  assert.equal(authority.authenticate(expiringSession.sessionId, expiringSession.token), false);
 });
 
 test("invalid secrets and identifiers are rejected", () => {
