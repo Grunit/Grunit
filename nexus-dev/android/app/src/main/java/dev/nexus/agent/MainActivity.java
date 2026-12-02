@@ -19,7 +19,8 @@ import android.webkit.WebViewClient;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.InputStream;\nimport java.io.OutputStream;\nimport java.util.ArrayList;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
