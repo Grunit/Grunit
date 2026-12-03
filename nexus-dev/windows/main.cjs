@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const os = require("node:os");
+const { spawn } = require("node:child_process");
 const { createWorkspaceSnapshot, hashWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
 const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 const { evaluateBuildPolicy } = require("./build-policy.cjs");
@@ -581,6 +582,99 @@ ipcMain.handle("nexus:workspace-status", (event) => {
   return selectedWorkspace
     ? {state: "selected", name: path.basename(selectedWorkspace)}
     : {state: "not-selected"};
+});
+
+let androidBuilderSetupInProgress = false;
+
+ipcMain.handle("nexus:android-builder-prepare", async (event) => {
+  assertTrustedSender(event);
+  if (process.platform !== "win32") throw new Error("Подготовка Docker-среды доступна только в Windows");
+  if (androidBuilderSetupInProgress || androidBuildInProgress) {
+    throw new Error("Подготовка среды или сборка Android уже выполняется");
+  }
+
+  const resourceRoot = app.isPackaged
+    ? path.join(process.resourcesPath, "agent-core")
+    : path.join(__dirname, "../agent-core");
+  const scriptPath = path.join(resourceRoot, "build-android-builder.ps1");
+  const dockerfilePath = path.join(resourceRoot, "Dockerfile.android-builder");
+  const warmupPath = path.join(resourceRoot, "builder-warmup");
+
+  for (const candidate of [scriptPath, dockerfilePath, warmupPath]) {
+    const info = await fs.lstat(candidate);
+    if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) {
+      throw new Error("Файл подготовки Android-среды не прошёл проверку целостности");
+    }
+  }
+  const root = await fs.realpath(resourceRoot);
+  const script = await fs.realpath(scriptPath);
+  const relativeScript = path.relative(root, script);
+  if (relativeScript.startsWith("..") || path.isAbsolute(relativeScript)) {
+    throw new Error("Скрипт подготовки вышел за пределы каталога приложения");
+  }
+
+  androidBuilderSetupInProgress = true;
+  const powershell = process.env.SystemRoot
+    ? path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    : "powershell.exe";
+  const maxLogBytes = 96 * 1024;
+  let logs = "";
+  const appendLog = (chunk) => {
+    logs += chunk.toString("utf8");
+    if (Buffer.byteLength(logs, "utf8") > maxLogBytes) {
+      logs = Buffer.from(logs, "utf8").subarray(-maxLogBytes).toString("utf8");
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("nexus:android-builder-progress", {
+        state: "preparing",
+        message: chunk.toString("utf8").slice(-2000)
+      });
+    }
+  };
+
+  try {
+    const result = await new Promise((resolve, reject) => {
+      const child = spawn(powershell, [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", script
+      ], {
+        cwd: root,
+        windowsHide: true,
+        shell: false,
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      let settled = false;
+      const finish = (error, exitCode) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(exitCode);
+      };
+      child.stdout.on("data", appendLog);
+      child.stderr.on("data", appendLog);
+      child.on("error", error => finish(error));
+      child.on("close", code => finish(null, code));
+      const timer = setTimeout(() => {
+        try { child.kill("SIGTERM"); } catch (_) {}
+        finish(new Error("Подготовка Docker-образа превысила лимит 45 минут"));
+      }, 45 * 60 * 1000);
+      if (timer.unref) timer.unref();
+    });
+    if (result !== 0) {
+      return {ok: false, exitCode: result, logs, error: "Не удалось подготовить локальную среду сборки."};
+    }
+    return {ok: true, exitCode: 0, logs, image: "nexus-android-builder:offline"};
+  } finally {
+    androidBuilderSetupInProgress = false;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("nexus:android-builder-progress", {
+        state: "finished",
+        message: "Подготовка среды завершена."
+      });
+    }
+  }
 });
 
 let androidBuildInProgress = false;
