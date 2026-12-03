@@ -583,6 +583,63 @@ ipcMain.handle("nexus:workspace-status", (event) => {
     : {state: "not-selected"};
 });
 
+let androidBuildInProgress = false;
+let androidBuildService = null;
+
+ipcMain.handle("nexus:android-project-build", async (event, proposal, approved) => {
+  assertTrustedSender(event);
+  if (approved !== true) throw new Error("Сборка отменена: требуется отдельное подтверждение пользователя");
+  if (androidBuildInProgress) throw new Error("Сборка Android-проекта уже выполняется");
+  if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) {
+    throw new Error("Некорректное описание Android-проекта");
+  }
+  if (Buffer.byteLength(JSON.stringify(proposal), "utf8") > 5 * 1024 * 1024) {
+    throw new Error("Описание проекта превышает безопасный лимит 5 МБ");
+  }
+
+  androidBuildInProgress = true;
+  try {
+    if (!androidBuildService) {
+      const servicePath = app.isPackaged
+        ? path.join(process.resourcesPath, "agent-core", "android-build-service.js")
+        : path.join(__dirname, "../agent-core/android-build-service.js");
+      const { createAndroidBuildService } = require(servicePath);
+      androidBuildService = createAndroidBuildService();
+    }
+
+    const result = await androidBuildService.build(proposal, true);
+    if (!result.ok) return result;
+
+    const safeName = String(result.appName || "Android-App")
+      .normalize("NFKD")
+      .replace(/[^a-zA-Z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 36) || "Android-App";
+    const outputPath = path.join(
+      app.getPath("downloads"),
+      "NEXUS-" + safeName + "-" + Date.now() + ".apk"
+    );
+    const apk = Buffer.from(result.apkBase64, "base64");
+    if (apk.length !== result.apkBytes || apk.length < 4 || apk[0] !== 0x50 || apk[1] !== 0x4b) {
+      throw new Error("APK не прошёл повторную проверку перед сохранением");
+    }
+    await fs.writeFile(outputPath, apk, {flag: "wx"});
+    return {
+      ok: true,
+      stage: "complete",
+      appName: result.appName,
+      packageName: result.packageName,
+      fileCount: result.fileCount,
+      apkBytes: apk.length,
+      savedPath: outputPath,
+      logs: result.logs
+    };
+  } finally {
+    androidBuildInProgress = false;
+  }
+});
+
+
 function createWindow() {
   const preload = path.join(__dirname, "preload.cjs");
   const win = new BrowserWindow({
