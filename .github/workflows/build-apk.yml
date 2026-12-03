@@ -70,6 +70,7 @@ jobs:
           unzip -tq "$APK"
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libnexus_native.so'
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libllama.so'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libggml-cpu.so'
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmtmd.so'
           unzip -p "$APK" lib/arm64-v8a/libnexus_native.so | strings | grep -q 'Java_dev_nexus_agent_MainActivity_nativeGenerateImage'
           unzip -p "$APK" lib/arm64-v8a/libnexus_native.so | strings | grep -q 'Java_dev_nexus_agent_MainActivity_nativeLoadModel'
