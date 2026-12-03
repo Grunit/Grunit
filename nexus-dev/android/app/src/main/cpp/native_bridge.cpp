@@ -357,8 +357,19 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
         if (llama_vocab_is_eog(vocab, token)) break;
         char piece[256];
         const int32_t piece_size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        if (piece_size < 0) break;
+        llama_sampler_accept(sampler, token);
+        llama_batch_ext_clear(batch);
+        const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
+        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
+                || !llama_batch_ext_set_output_logits(batch, idx, true)
+                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
+        ++position;
+        ++generated_tokens;
         if (piece_size > 0) output.append(piece, static_cast<size_t>(piece_size));
-        if (on_chunk && ((i + 1) % 8 == 0)) {
+        // Flush as soon as a complete UTF-8 character is available. Waiting for
+        // eight tokens made short answers look frozen on slower mobile CPUs.
+        if (on_chunk) {
             const size_t safe_end = complete_utf8_prefix(output);
             if (safe_end > streamed_bytes) {
                 const std::string chunk = output.substr(streamed_bytes, safe_end - streamed_bytes);
@@ -371,14 +382,6 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
                 streamed_bytes = safe_end;
             }
         }
-        llama_sampler_accept(sampler, token);
-        llama_batch_ext_clear(batch);
-        const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
-        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
-                || !llama_batch_ext_set_output_logits(batch, idx, true)
-                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
-        ++position;
-        ++generated_tokens;
     }
     if (on_chunk) {
         const size_t safe_end = complete_utf8_prefix(output);
