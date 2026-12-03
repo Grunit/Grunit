@@ -2,6 +2,12 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   getPlatformInfo: () => ipcRenderer.invoke("nexus:platform-info"),
+  selectGgufModel: () => ipcRenderer.invoke("nexus:model-select-gguf"),
+  selectLlamaRuntime: () => ipcRenderer.invoke("nexus:model-select-runtime"),
+  loadLocalModel: () => ipcRenderer.invoke("nexus:model-load"),
+  generateLocalModel: (prompt) => ipcRenderer.invoke("nexus:model-generate", prompt),
+  unloadLocalModel: () => ipcRenderer.invoke("nexus:model-unload"),
+  getLocalModelStatus: () => ipcRenderer.invoke("nexus:model-status"),
   chooseWorkspace: () => ipcRenderer.invoke("nexus:select-workspace"),
   getWorkspaceStatus: () => ipcRenderer.invoke("nexus:workspace-status"),
   checkBuildEnvironment: () => ipcRenderer.invoke("nexus:toolchain-check"),
