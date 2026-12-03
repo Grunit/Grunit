@@ -344,6 +344,7 @@ public final class MainActivity extends Activity {
         public void generate(String prompt) {
             if (!enqueueInference(() -> {
                 try {
+                    publishInferenceProgress("generating", "Модель обрабатывает запрос и формирует токены");
                     String result = nativeGenerate(prompt, 256);
                     publishGenerated(result);
                 } catch (Exception error) {
@@ -1263,6 +1264,7 @@ public final class MainActivity extends Activity {
         String mmprojPath = prefs.getString("mmproj_path", "");
         File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
         if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
+        publishInferenceProgress("loading", "Загружаю GGUF в память; точный процент llama.cpp не предоставляет");
         String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
         JSONObject loadStatus = new JSONObject(result);
         visionReadyInMemory = loadStatus.optBoolean("ok", false) && loadStatus.optBoolean("visionReady", false);
@@ -1291,6 +1293,16 @@ public final class MainActivity extends Activity {
                 // The WebView may be tearing down while a background task completes.
             }
         });
+    }
+
+    private void publishInferenceProgress(String state, String message) {
+        JSONObject progress = new JSONObject();
+        try {
+            progress.put("state", state);
+            progress.put("title", "loading".equals(state) ? "Загрузка модели в память" : "Генерация ответа");
+            progress.put("message", message);
+        } catch (JSONException ignored) { }
+        postWebViewJavascript("window.onNexusInferenceProgress && window.onNexusInferenceProgress(" + progress.toString() + ")");
     }
 
     private void publishInferenceStatus(String result) {
