@@ -1,0 +1,41 @@
+# Build this image once while online; generated projects are compiled offline.
+FROM gradle:8.10.2-jdk17
+
+USER root
+ENV ANDROID_HOME=/opt/android-sdk
+ENV ANDROID_SDK_ROOT=/opt/android-sdk
+ENV PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:$PATH
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pin command-line tools so the SDK bootstrap is reproducible.
+RUN mkdir -p "$ANDROID_HOME/cmdline-tools" /tmp/android-cli \
+    && curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/android-cli.zip \
+    && unzip -q /tmp/android-cli.zip -d /tmp/android-cli \
+    && mkdir -p "$ANDROID_HOME/cmdline-tools/latest" \
+    && cp -a /tmp/android-cli/cmdline-tools/. "$ANDROID_HOME/cmdline-tools/latest/" \
+    && rm -rf /tmp/android-cli /tmp/android-cli.zip
+
+RUN yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null \
+    && sdkmanager --sdk_root="$ANDROID_HOME" \
+      "platforms;android-35" \
+      "build-tools;35.0.0" \
+      "platform-tools"
+
+RUN chown -R gradle:gradle "$ANDROID_HOME" \
+    && mkdir -p /opt/nexus-gradle-cache \
+    && chown -R gradle:gradle /opt/nexus-gradle-cache
+
+USER gradle
+ENV GRADLE_USER_HOME=/opt/nexus-gradle-cache
+WORKDIR /tmp/nexus-warmup
+COPY --chown=gradle:gradle builder-warmup/ ./
+
+# Resolve Android Gradle Plugin and Android dependencies now, while online.
+# Runtime containers copy this cache to tmpfs and use Gradle --offline.
+RUN gradle --no-daemon assembleDebug \
+    && rm -rf /tmp/nexus-warmup
+
+WORKDIR /workspace
