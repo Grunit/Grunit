@@ -39,6 +39,15 @@
         "filter": ["llama-cli.exe", "*.dll"]
       },
       {
+        "from": "../agent-core",
+        "to": "agent-core",
+        "filter": [
+          "android-build-service.js",
+          "sandbox-build-runner.js",
+          "docker-sandbox-adapter.js"
+        ]
+      },
+      {
         "from": "../android/app/src/main/assets",
         "to": "app-ui",
         "filter": [
