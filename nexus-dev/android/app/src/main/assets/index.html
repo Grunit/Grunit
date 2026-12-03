@@ -283,6 +283,29 @@ summary{padding:2px}
 @media(max-width:1000px){.main{padding-top:26px}}
 @media(max-width:640px){.main{padding-top:18px}.top{padding:15px;border-radius:16px}.section{margin-top:25px}.grid .card{min-height:104px}#log{height:230px;min-height:160px;max-height:230px}}
 
+
+/* Unified project creation workspace */
+.creation-workflow{margin:24px 0 18px;padding:18px;border:1px solid #36c9ef38;border-radius:22px;background:linear-gradient(145deg,#101d30f5,#0b1424f5);box-shadow:0 18px 48px #0004}
+.creation-workflow-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.creation-workflow-title{font-size:19px;font-weight:800;letter-spacing:-.03em}
+.creation-workflow-subtitle{color:var(--muted);font-size:12px;margin-top:4px}
+.creation-workflow-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.creation-step{padding:10px;border:1px solid #ffffff13;border-radius:12px;background:#ffffff05;color:#aebed5;font-size:11px;line-height:1.4}
+.creation-step b{display:block;color:#eaf5ff;font-size:12px;margin-bottom:3px}
+.creation-step.active{border-color:#20c9f566;background:#12304a}
+.creation-stage{margin:10px 0;border:1px solid #ffffff14;border-radius:14px;background:#0c1727;overflow:hidden}
+.creation-stage>summary{list-style:none;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.creation-stage>summary::-webkit-details-marker{display:none}
+.creation-stage>summary:after{content:"＋";color:var(--accent);font-size:18px}
+.creation-stage[open]>summary:after{content:"−"}
+.creation-stage[open]>summary{border-bottom:1px solid #ffffff12;background:#14243a}
+.creation-stage-body{padding:14px}
+.creation-stage-body>.section{display:none}
+.creation-stage-body>.card,.creation-stage-body>.two{margin:0}
+.creation-stage-body>.card{box-shadow:none}
+.creation-stage-state{font-size:10px;color:#86a0bd;white-space:nowrap}
+.creation-workflow .terminal{max-width:100%}
+@media(max-width:640px){.creation-workflow{padding:12px;margin:18px 0}.creation-workflow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.creation-workflow-head{display:block}.creation-stage>summary{padding:12px}.creation-stage-body{padding:10px}}
 </style></head>
 <body><div class="wrap"><aside class="side"><div class="brand"><svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M18 30 8 50l10 20" fill="none" stroke="#20c9f5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 30 92 50 82 70" fill="none" stroke="#a35cff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M31 73V28q0-8 8-3l30 34V27q0-7 8-7v52q0 8-8 3L39 41v32z" fill="#27baf2"/></svg><div>NEXUS <span>DEV</span></div></div>
 <button class="nav active" type="button" data-nav-target="dashboard" aria-label="Панель">◈ <span>Панель</span></button><button class="nav" type="button" data-nav-target="projects" aria-label="Проекты">▣ <span>Проекты</span></button><button class="nav" type="button" data-nav-target="ai" aria-label="AI-программист">⌘ <span>AI-программист</span></button><button class="nav" type="button" data-nav-target="tasks" aria-label="Задачи">▤ <span>Задачи</span></button><button class="nav" type="button" data-nav-target="testing" aria-label="Тестирование">▷ <span>Тестирование</span></button><button class="nav" type="button" data-nav-target="builds" aria-label="Сборки">⬡ <span>Сборки</span></button><button class="nav" type="button" data-nav-target="github" aria-label="GitHub">⌁ <span>GitHub</span></button><button class="nav" type="button" data-nav-target="settings" aria-label="Настройки">⚙ <span>Настройки</span></button></aside>
@@ -736,7 +759,11 @@ if(scaffoldButton){
  const findSection=(prefix)=>sections.find(el=>el.textContent.trim().toLowerCase().startsWith(prefix));
  const targets={
   dashboard:main.querySelector('.top'),
-  projects:findSection('генератор android-проекта'),
+  projects:main.querySelector('#creationWorkflow'),
+ai:main.querySelector('#creationWorkflow'),
+tasks:main.querySelector('#creationWorkflow'),
+testing:main.querySelector('#creationWorkflow'),
+builds:main.querySelector('#creationWorkflow'),
   ai:findSection('локальная ai-модель'),
   tasks:findSection('создать задачу агенту'),
   testing:findSection('импорт и диагностика проекта'),
@@ -760,5 +787,61 @@ if(scaffoldButton){
 })();
 </script>
 
+
+<script>
+/* Keep every project-creation operation in one guided workspace without cloning controls. */
+(function(){
+ const main=document.querySelector('main.main'); if(!main)return;
+ const nav=document.querySelector('[data-nav-target="projects"]');
+ if(nav){nav.dataset.navTarget='creation';nav.setAttribute('aria-label','Создание проекта');nav.innerHTML='✦ <span>Создание</span>';}
+ ['ai','tasks','testing','builds'].forEach(key=>{const b=document.querySelector('[data-nav-target="'+key+'"]');if(b)b.remove();});
+ const first=[...main.querySelectorAll('.section')].find(x=>x.textContent.trim()==='Создать Android-проект с AI');
+ if(!first)return;
+ const shell=document.createElement('section');shell.id='creationWorkflow';shell.className='creation-workflow';
+ shell.innerHTML='<div class="creation-workflow-head"><div><div class="eyebrow">NEXUS PROJECT STUDIO</div><div class="creation-workflow-title">Создание проекта — единый рабочий процесс</div><div class="creation-workflow-subtitle">От описания и плана до исходников, проверки, сборки и готового APK. Все инструменты собраны здесь.</div></div><span class="tag" id="creationOverallState">ОЖИДАНИЕ ОПИСАНИЯ</span></div><div class="creation-workflow-steps"><div class="creation-step active" data-creation-step="1"><b>1. Описание и план</b>Сформулируй задачу и запусти AI</div><div class="creation-step" data-creation-step="2"><b>2. Исходники</b>Предпросмотр и создание файлов</div><div class="creation-step" data-creation-step="3"><b>3. Проверка</b>Анализ и исправление ошибок</div><div class="creation-step" data-creation-step="4"><b>4. Сборка</b>APK, журнал и результат</div></div>';
+ first.before(shell);
+ const stages=[
+  {title:'1 · Описание, план и генерация кода',prefix:'Создать Android-проект с AI',open:true,state:'creationGenerate'},
+  {title:'2 · Локальная AI-модель',prefix:'Локальная AI-модель',state:'creationModel'},
+  {title:'3 · Исходники и рабочая папка проекта',prefix:'Рабочее пространство Android',state:'creationWorkspace'},
+  {title:'4 · Проверка проекта и тестирование',prefix:'Импорт и диагностика проекта',state:'creationTests'},
+  {title:'5 · Очередь задач и системный журнал',prefix:'Обзор рабочего пространства',state:'creationQueue'},
+  {title:'6 · Сборка APK и статус выполнения',prefix:'Центр сборки APK',state:'creationBuild'},
+  {title:'7 · Анализ ошибок и помощь с исправлением',prefix:'Диагностика ошибок сборки',state:'creationRepair'}
+ ];
+ const headings=[...main.querySelectorAll('.section')];
+ for(const item of stages){
+  const h=headings.find(x=>x.textContent.trim().startsWith(item.prefix));
+  if(!h)continue;
+  const panel=h.nextElementSibling;
+  if(!panel)continue;
+  const details=document.createElement('details');details.className='creation-stage';details.id=item.state;details.open=!!item.open;
+  const summary=document.createElement('summary');summary.innerHTML='<span>'+item.title+'</span><span class="creation-stage-state" data-stage-state="'+item.state+'">Ожидает</span>';
+  const body=document.createElement('div');body.className='creation-stage-body';
+  h.remove();panel.before(details);details.append(summary,body);body.append(panel);
+  if(item.state==='creationQueue'&&panel.nextElementSibling&&panel.nextElementSibling.classList.contains('two'))body.append(panel.nextElementSibling);
+  if(item.state==='creationGenerate')body.insertBefore(h,body.firstChild);
+ }
+ const state=document.querySelector('#creationOverallState');
+ const update=()=>{
+  const proposal=document.querySelector('#scaffoldStatus')?.textContent||'';
+  const workspace=document.querySelector('#workspaceScanStatus')?.textContent||'';
+  const build=document.querySelector('#buildSessionState')?.textContent||'';
+  const repair=document.querySelector('#buildRepairResult')?.textContent||'';
+  let step=1,label='ОЖИДАНИЕ ОПИСАНИЯ';
+  if(/AI подготовил|Готово: .*файлов|предпросмотр/i.test(proposal)){step=2;label='ИСХОДНИКИ ГОТОВЫ К ПРОВЕРКЕ';}
+  if(/создан|записан|применен/i.test(proposal+' '+workspace)){step=3;label='ПРОЕКТ СОЗДАН · ПРОВЕРЬ';}
+  if(/успеш|готов|собран/i.test(build+' '+proposal)){step=4;label='СБОРКА ЗАВЕРШЕНА';}
+  if(/ошибка|не удалось|не завершена/i.test(proposal+' '+build+' '+repair))label='ТРЕБУЕТСЯ ВНИМАНИЕ';
+  if(state)state.textContent=label;
+  document.querySelectorAll('[data-creation-step]').forEach(el=>el.classList.toggle('active',Number(el.dataset.creationStep)===step));
+  const statuses={creationGenerate:/AI подготовил|Готово:/.test(proposal)?'Предпросмотр готов':'Основной этап',creationModel:/загруж|готов/i.test(document.querySelector('#modelStatus')?.textContent||'')?'Модель доступна':'Настройка модели',creationWorkspace:/заверш|найдено|готов/i.test(workspace)?'Есть результат':'Ожидает сканирования',creationTests:/провер|найден|ошиб/i.test(document.querySelector('#projectReport')?.textContent||'')?'Результат доступен':'Ожидает проверки',creationQueue:(document.querySelector('#taskCount')?.textContent||'0')+' задач',creationBuild:build||'Ожидает сборки',creationRepair:/причин|рекомендац|ошиб/i.test(repair)?'Диагностика готова':'Ожидает журнала'};
+  Object.entries(statuses).forEach(([id,value])=>{const el=document.querySelector('[data-stage-state="'+id+'"]');if(el)el.textContent=value.slice(0,48);});
+ };
+ const observer=new MutationObserver(update);
+ ['#scaffoldStatus','#workspaceScanStatus','#buildSessionState','#buildRepairResult','#projectReport','#modelStatus','#taskCount'].forEach(sel=>{const el=document.querySelector(sel);if(el)observer.observe(el,{childList:true,subtree:true,characterData:true});});
+ update();
+})();
+</script>
 <script src="windows-workspace.js"></script>
 </body></html>
