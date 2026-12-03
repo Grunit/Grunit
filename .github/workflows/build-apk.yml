@@ -90,6 +90,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Build pinned llama.cpp Windows CPU runtime
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP "llama.cpp"
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git $source
+          git -C $source checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
+          cmake -S $source -B (Join-Path $source "build") -A x64 -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          cmake --build (Join-Path $source "build") --config Release --target llama-cli --parallel
+          $cli = Get-ChildItem (Join-Path $source "build") -Recurse -Filter "llama-cli.exe" | Select-Object -First 1
+          if ($null -eq $cli) { throw "llama-cli.exe was not produced by the pinned llama.cpp build" }
+          $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item $cli.FullName $destination
+          Get-ChildItem $cli.DirectoryName -Filter "*.dll" | Copy-Item -Destination $destination
+          if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
       - name: Install desktop dependencies
         working-directory: nexus-dev/windows
         run: npm install --no-audit --no-fund
