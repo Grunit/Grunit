@@ -164,7 +164,7 @@ test("surfaces llama.cpp stderr and nonzero exit code without poisoning runtime 
       modelPath, executable: process.execPath, argsPrefix: [script], timeoutMs: 10000
     });
     await runtime.loadModel();
-    await assert.rejects(runtime.generate("failure"), /код 7: model failed/);
+    await assert.rejects(runtime.generate("failure"), /кодом 7: model failed/);
     assert.equal(runtime.getStatus().generating, false);
   });
 });
