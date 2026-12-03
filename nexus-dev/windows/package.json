@@ -44,7 +44,10 @@
         "filter": [
           "android-build-service.js",
           "sandbox-build-runner.js",
-          "docker-sandbox-adapter.js"
+          "docker-sandbox-adapter.js",
+          "Dockerfile.android-builder",
+          "build-android-builder.ps1",
+          "builder-warmup/**/*"
         ]
       },
       {
