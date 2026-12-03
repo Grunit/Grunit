@@ -33,6 +33,11 @@
     ],
     "extraResources": [
       {
+        "from": "runtime/llama",
+        "to": "llama-runtime",
+        "filter": ["llama-cli.exe", "*.dll"]
+      },
+      {
         "from": "../android/app/src/main/assets",
         "to": "app-ui",
         "filter": [
