@@ -3,6 +3,7 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
+const os = require("node:os");
 const { createWorkspaceSnapshot, hashWorkspaceSnapshot } = require("./workspace-snapshot.cjs");
 const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 const { evaluateBuildPolicy } = require("./build-policy.cjs");
@@ -120,6 +121,49 @@ ipcMain.handle("nexus:model-status", (event) => {
 ipcMain.handle("nexus:platform-info", (event) => {
   assertTrustedSender(event);
   return {platform: process.platform, arch: process.arch, version: app.getVersion(), desktop: true};
+});
+
+ipcMain.handle("nexus:system-profile", async (event) => {
+  assertTrustedSender(event);
+  const cpuList = os.cpus();
+  const userDataPath = app.getPath("userData");
+  let freeDiskBytes = null;
+  try {
+    const disk = await fs.statfs(userDataPath);
+    freeDiskBytes = Number(disk.bavail) * Number(disk.bsize);
+  } catch (_) {
+    // Disk capacity is optional; report it as unavailable rather than guessing.
+  }
+  const totalRamBytes = os.totalmem();
+  const availableRamBytes = os.freemem();
+  const cpuCores = cpuList.length || 1;
+  let recommendedModel = "fast";
+  let recommendationReason = "Для стабильной работы на этом ПК начни с компактной модели.";
+  if (totalRamBytes >= 32 * 1024 ** 3 && availableRamBytes >= 16 * 1024 ** 3 && cpuCores >= 8) {
+    recommendedModel = "pro";
+    recommendationReason = "У ПК достаточно оперативной памяти и ядер CPU для модели 7B.";
+  } else if (totalRamBytes >= 16 * 1024 ** 3 && availableRamBytes >= 8 * 1024 ** 3 && cpuCores >= 6) {
+    recommendedModel = "balanced";
+    recommendationReason = "Конфигурация ПК подходит для сбалансированной модели 3B.";
+  }
+  if (freeDiskBytes !== null && freeDiskBytes < 6 * 1024 ** 3) {
+    recommendedModel = "fast";
+    recommendationReason = "На системном диске мало свободного места. Освободи место перед загрузкой крупной GGUF-модели.";
+  }
+  return {
+    ok: true,
+    device: os.hostname(),
+    platform: process.platform,
+    osVersion: os.release(),
+    architecture: process.arch,
+    cpuModel: cpuList[0]?.model || "Не определён",
+    cpuCores,
+    totalRamBytes,
+    availableRamBytes,
+    freeDiskBytes,
+    recommendedModel,
+    recommendationReason
+  };
 });
 
 ipcMain.handle("nexus:select-workspace", async (event) => {
