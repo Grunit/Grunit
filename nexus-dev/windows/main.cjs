@@ -7,6 +7,7 @@ const { createWorkspaceSnapshot, hashWorkspaceSnapshot } = require("./workspace-
 const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 const { evaluateBuildPolicy } = require("./build-policy.cjs");
 const { writeWorkspaceFileAtomic } = require("./workspace-atomic-write.cjs");
+const { createWindowsLlamaRuntime } = require("./local-model-runtime.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -16,12 +17,93 @@ let snapshotCleanupInProgress = false;
 let snapshotCreationInProgress = false;
 let quitAfterSnapshotOperation = false;
 let snapshotRoot = null;
+let selectedModelPath = null;
+let selectedLlamaExecutable = null;
+let localModelRuntime = null;
 
 function assertTrustedSender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
     throw new Error("Untrusted IPC sender");
   }
 }
+
+ipcMain.handle("nexus:model-select-gguf", async (event) => {
+  assertTrustedSender(event);
+  if (localModelRuntime?.getStatus().generating) throw new Error("Дождись завершения генерации перед сменой модели");
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Выбери локальную GGUF-модель",
+    properties: ["openFile"],
+    filters: [{name: "GGUF model", extensions: ["gguf"]}]
+  });
+  if (result.canceled || !result.filePaths[0]) return {canceled: true};
+  selectedModelPath = result.filePaths[0];
+  localModelRuntime = null;
+  return {canceled: false, name: path.basename(selectedModelPath)};
+});
+
+ipcMain.handle("nexus:model-select-runtime", async (event) => {
+  assertTrustedSender(event);
+  if (localModelRuntime?.getStatus().generating) throw new Error("Дождись завершения генерации перед сменой runtime");
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Выбери исполняемый файл llama.cpp",
+    properties: ["openFile"],
+    filters: [{name: "Windows executable", extensions: ["exe"]}]
+  });
+  if (result.canceled || !result.filePaths[0]) return {canceled: true};
+  const candidate = path.resolve(result.filePaths[0]);
+  const stat = await fs.lstat(candidate);
+  if (!stat.isFile() || stat.isSymbolicLink() || path.extname(candidate).toLowerCase() !== ".exe") {
+    throw new Error("Runtime должен быть обычным локальным EXE-файлом");
+  }
+  selectedLlamaExecutable = await fs.realpath(candidate);
+  localModelRuntime = null;
+  return {canceled: false, name: path.basename(selectedLlamaExecutable)};
+});
+
+ipcMain.handle("nexus:model-load", async (event) => {
+  assertTrustedSender(event);
+  if (!selectedModelPath) throw new Error("Сначала выбери GGUF-модель");
+  if (!selectedLlamaExecutable) throw new Error("Сначала выбери llama-cli.exe");
+  if (localModelRuntime?.getStatus().generating) throw new Error("Модель сейчас выполняет задачу");
+  const runtime = createWindowsLlamaRuntime({
+    modelPath: selectedModelPath,
+    executable: selectedLlamaExecutable,
+    contextSize: 4096,
+    outputTokens: 512,
+    timeoutMs: 120000
+  });
+  const loaded = await runtime.loadModel();
+  localModelRuntime = runtime;
+  return {loaded: true, name: loaded.name, sizeBytes: loaded.sizeBytes, version: loaded.version};
+});
+
+ipcMain.handle("nexus:model-generate", async (event, prompt) => {
+  assertTrustedSender(event);
+  if (!localModelRuntime) throw new Error("Сначала загрузи локальную модель");
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000) {
+    throw new Error("Запрос должен содержать от 1 до 12 000 символов");
+  }
+  return localModelRuntime.generate(prompt);
+});
+
+ipcMain.handle("nexus:model-unload", async (event) => {
+  assertTrustedSender(event);
+  if (!localModelRuntime) return {unloaded: true, existed: false};
+  const result = await localModelRuntime.unloadModel();
+  localModelRuntime = null;
+  return {...result, existed: true};
+});
+
+ipcMain.handle("nexus:model-status", (event) => {
+  assertTrustedSender(event);
+  return {
+    modelSelected: !!selectedModelPath,
+    modelName: selectedModelPath ? path.basename(selectedModelPath) : null,
+    runtimeSelected: !!selectedLlamaExecutable,
+    runtimeName: selectedLlamaExecutable ? path.basename(selectedLlamaExecutable) : null,
+    ...(localModelRuntime ? localModelRuntime.getStatus() : {loaded: false, generating: false, offline: true, networkAllowed: false})
+  };
+});
 
 ipcMain.handle("nexus:platform-info", (event) => {
   assertTrustedSender(event);
