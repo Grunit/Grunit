@@ -127,11 +127,16 @@ jobs:
             $vsRoot = & $vswhere -latest -products "*" -property installationPath
             if ($vsRoot) {
               $redistRoot = Join-Path $vsRoot "VC/Redist/MSVC"
+              # Hosted runner redist directory names vary by toolset version.
+              # Match the x64 architecture only and bundle the complete CRT set.
               $crt = Get-ChildItem $redistRoot -Recurse -File -Filter "vcruntime140.dll" -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -match "[\\/]x64[\\/]Microsoft\\.VC143\\.CRT[\\/]" } |
+                Where-Object { $_.FullName -match "[\\\\/]x64[\\\\/]" } |
                 Sort-Object FullName -Descending | Select-Object -First 1
               if ($crt) {
+                Write-Host "Bundling MSVC runtime from $($crt.DirectoryName)"
                 Get-ChildItem $crt.DirectoryName -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
+              } else {
+                Write-Warning "MSVC x64 redistributable was not found under $redistRoot"
               }
             }
           }
