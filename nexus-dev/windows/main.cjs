@@ -9,6 +9,7 @@ const { probeSandboxCapability } = require("./sandbox-capability.cjs");
 const { evaluateBuildPolicy } = require("./build-policy.cjs");
 const { writeWorkspaceFileAtomic } = require("./workspace-atomic-write.cjs");
 const { createWindowsLlamaRuntime } = require("./local-model-runtime.cjs");
+const { createModelDownloader } = require("./model-download.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -22,12 +23,34 @@ let selectedModelPath = null;
 let selectedLlamaExecutable = null;
 let localModelRuntime = null;
 let activeGenerationController = null;
+let modelDownloader = null;
+
+function getModelDownloader() {
+  if (!modelDownloader) modelDownloader = createModelDownloader({
+    directory: path.join(app.getPath("userData"), "models"),
+    onProgress: status => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("nexus:model-download-progress", status); }
+  });
+  return modelDownloader;
+}
 
 function assertTrustedSender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
     throw new Error("Untrusted IPC sender");
   }
 }
+
+ipcMain.handle("nexus:model-download-default", async (event, modelId) => {
+  assertTrustedSender(event);
+  if (localModelRuntime?.getStatus().generating) throw new Error("Дождись завершения генерации перед сменой модели");
+  const result = await getModelDownloader().download(modelId);
+  selectedModelPath = result.path;
+  localModelRuntime = null;
+  return {ok: true, name: result.name, path: result.path, size: result.size, sha256: result.sha256 || null, alreadyInstalled: !!result.alreadyInstalled};
+});
+ipcMain.handle("nexus:model-download-cancel", (event) => {
+  assertTrustedSender(event);
+  return {canceled: getModelDownloader().cancel()};
+});
 
 ipcMain.handle("nexus:model-select-gguf", async (event) => {
   assertTrustedSender(event);
