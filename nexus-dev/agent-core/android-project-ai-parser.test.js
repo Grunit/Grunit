@@ -54,3 +54,17 @@ test("rejects malformed, oversized and incomplete AI project responses", () => {
   const oversized = { ...scaffold.files, "app/src/main/res/raw/huge.txt": "x".repeat(5 * 1024 * 1024 + 1) };
   assert.throws(() => parseAiProjectProposal(JSON.stringify({ files: oversized }), options), /5 МБ/);
 });
+
+
+test("shared UI sends project-generation prompts to Android and Windows local models", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.resolve(__dirname, "../android/app/src/main/assets/index.html"), "utf8");
+  assert.ok(html.includes('id="generateAiScaffold"'));
+  assert.ok(html.includes("NexusAndroid.generateProposal(prompt)"));
+  assert.ok(html.includes("NexusDesktop.generateLocalModel(prompt)"));
+  assert.ok(html.includes("window.onNexusAiScaffoldText(s.text)"));
+  assert.ok(html.includes("window.onNexusAiScaffoldReady=function(proposal)"));
+  assert.ok(html.includes("Верни ТОЛЬКО один JSON-объект"));
+  assert.ok(html.includes("Не подключай внешние Gradle-зависимости"));
+});
