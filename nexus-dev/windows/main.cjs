@@ -683,7 +683,7 @@ let androidBuildService = null;
 ipcMain.handle("nexus:android-project-build", async (event, proposal, approved) => {
   assertTrustedSender(event);
   if (approved !== true) throw new Error("Сборка отменена: требуется отдельное подтверждение пользователя");
-  if (androidBuildInProgress) throw new Error("Сборка Android-проекта уже выполняется");
+  if (androidBuilderSetupInProgress || androidBuildInProgress) throw new Error("Подготовка среды или сборка Android-проекта уже выполняется");
   if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) {
     throw new Error("Некорректное описание Android-проекта");
   }
