@@ -10,6 +10,7 @@ const { evaluateBuildPolicy } = require("./build-policy.cjs");
 const { writeWorkspaceFileAtomic } = require("./workspace-atomic-write.cjs");
 const { createWindowsLlamaRuntime } = require("./local-model-runtime.cjs");
 const { createModelDownloader } = require("./model-download.cjs");
+const { chooseTokenSettings } = require("./token-management.cjs");
 
 let mainWindow;
 let selectedWorkspace = null;
@@ -103,11 +104,12 @@ ipcMain.handle("nexus:model-load", async (event) => {
     }
   }
   if (localModelRuntime?.getStatus().generating) throw new Error("Модель сейчас выполняет задачу");
+  const tokenSettings = chooseTokenSettings({ totalRamBytes: os.totalmem(), freeRamBytes: os.freemem() });
   const runtime = createWindowsLlamaRuntime({
     modelPath: selectedModelPath,
     executable: executable,
-    contextSize: 4096,
-    outputTokens: 512,
+    contextSize: tokenSettings.contextSize,
+    outputTokens: 2048,
     timeoutMs: 120000
   });
   const loaded = await runtime.loadModel();
@@ -124,7 +126,10 @@ ipcMain.handle("nexus:model-generate", async (event, prompt) => {
   if (activeGenerationController) throw new Error("Генерация уже выполняется");
   const controller = new AbortController();
   activeGenerationController = controller;
-  try { return await localModelRuntime.generate(prompt, { signal: controller.signal }); }
+  try {
+    const tokenSettings = chooseTokenSettings({ totalRamBytes: os.totalmem(), freeRamBytes: os.freemem(), promptChars: prompt.length, task: prompt });
+    return await localModelRuntime.generate(prompt, { signal: controller.signal, maxTokens: tokenSettings.outputTokens });
+  }
   finally { if (activeGenerationController === controller) activeGenerationController = null; }
 });
 
