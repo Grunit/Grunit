@@ -456,7 +456,7 @@ document.querySelector('#cameraFileInput').addEventListener('change',async event
  catch(error){clearCameraImage('Не удалось подготовить фото: '+(error&&error.message||'ошибка сжатия'));}
  event.target.value='';
 });
-refreshModelStatus();if(window.NexusAndroid&&typeof NexusAndroid.resumeInterruptedModelDownload==='function'){try{NexusAndroid.resumeInterruptedModelDownload();}catch(_){}}refreshMmprojStatus();refreshWorkspaceStatus();
+refreshModelStatus();if(window.NexusAndroid&&typeof NexusAndroid.getModelDownloadStatus==='function'){try{const savedDownload=JSON.parse(NexusAndroid.getModelDownloadStatus());if(savedDownload&&savedDownload.state&&savedDownload.state!=='idle'&&typeof window.onNexusModelDownloadStatus==='function'){window.onNexusModelDownloadStatus(savedDownload);}}catch(_){}}if(window.NexusAndroid&&typeof NexusAndroid.resumeInterruptedModelDownload==='function'){try{NexusAndroid.resumeInterruptedModelDownload();}catch(_){}}refreshMmprojStatus();refreshWorkspaceStatus();
 document.querySelector('#clearBtn').onclick=()=>input.value='';
 document.querySelector('#ping').onclick=()=>logLine('OK · задач: '+store.list().length+' · движок: подключён · исполнение команд: отключено');
 document.querySelector('#analyzeProject').onclick=async()=>{
