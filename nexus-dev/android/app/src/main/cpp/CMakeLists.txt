@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(DEFINED LLAMA_CPP_SOURCE AND EXISTS "${LLAMA_CPP_SOURCE}/CMakeLists.txt")
+    # The Android APK's native inference engine should use optimized machine code
+    # even when the Java/Kotlin application variant is the debug build.
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
     set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
