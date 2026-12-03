@@ -41,7 +41,6 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Install pinned Android SDK, NDK and CMake packages
-        shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
@@ -96,15 +95,23 @@ jobs:
           $source = Join-Path $env:RUNNER_TEMP "llama.cpp"
           git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git $source
           git -C $source checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
-          cmake -S $source -B (Join-Path $source "build") -A x64 -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          # Link the MSVC runtime statically so a clean Windows PC does not
+          # need a separately installed Visual C++ Redistributable.
+          cmake -S $source -B (Join-Path $source "build") -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
           cmake --build (Join-Path $source "build") --config Release --target llama-cli --parallel
           $cli = Get-ChildItem (Join-Path $source "build") -Recurse -Filter "llama-cli.exe" | Select-Object -First 1
           if ($null -eq $cli) { throw "llama-cli.exe was not produced by the pinned llama.cpp build" }
+          # Smoke-test the executable before packaging; fail the build if the
+          # runner cannot start it or reports a missing runtime dependency.
+          & $cli.FullName --version
+          if ($LASTEXITCODE -ne 0) { throw "llama-cli.exe failed its --version startup check (exit $LASTEXITCODE)" }
           $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Copy-Item $cli.FullName $destination
-          Get-ChildItem $cli.DirectoryName -Filter "*.dll" | Copy-Item -Destination $destination
+          Get-ChildItem $cli.DirectoryName -Recurse -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
           if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
+          Write-Host "Bundled runtime files:"
+          Get-ChildItem $destination | Select-Object Name, Length | Format-Table -AutoSize
       - name: Install desktop dependencies
         working-directory: nexus-dev/windows
         run: npm install --no-audit --no-fund
