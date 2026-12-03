@@ -65,6 +65,35 @@ test("builds offline in a disposable container and returns only a verified APK",
   }
 });
 
+test("rejects APK symlinks that point outside the temporary project", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "nexus-adapter-test-"));
+  const outside = path.join(root, "outside.apk");
+  await fs.writeFile(outside, Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  try {
+    const adapter = createDockerSandboxAdapter({
+      tempDir: root,
+      runProcess: async (_command, args) => {
+        if (args[0] === "image") return { exitCode: 0, stdout: "", stderr: "" };
+        const mount = args.find(arg => typeof arg === "string" && arg.startsWith("type=bind,source="));
+        const source = mount.slice("type=bind,source=".length).split(",target=")[0];
+        const apk = path.join(source, "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+        await fs.mkdir(path.dirname(apk), { recursive: true });
+        await fs.symlink(outside, apk);
+        return { exitCode: 0, stdout: "BUILD SUCCESSFUL", stderr: "" };
+      }
+    });
+    const result = await adapter.buildAndroidProject({
+      files: { "settings.gradle": "rootProject.name='Demo'" },
+      limits: { networkAccess: false, maxApkBytes: 1024 }
+    });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.logs, /APK не найден, является ссылкой/);
+    assert.equal(await fs.readFile(outside).then(data => data.subarray(0, 2).toString()), "PK");
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test("fails closed when the offline builder image is missing", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "nexus-adapter-test-"));
   try {
