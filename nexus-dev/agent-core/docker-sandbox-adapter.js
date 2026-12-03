@@ -164,11 +164,17 @@ function createDockerSandboxAdapter(options = {}) {
         }
 
         const apkPath = path.join(projectDir, ...APK_RELATIVE_PATH.split("/"));
-        const stat = await fs.stat(apkPath).catch(() => null);
-        if (!stat || !stat.isFile() || stat.size < 4 || stat.size > maxApkBytes) {
-          return { exitCode: 1, logs: logs + "\nAPK не найден или превышает допустимый размер." };
+        const stat = await fs.lstat(apkPath).catch(() => null);
+        if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink > 1 ||
+            stat.size < 4 || stat.size > maxApkBytes) {
+          return { exitCode: 1, logs: logs + "\nAPK не найден, является ссылкой или превышает допустимый размер." };
         }
-        const apk = await fs.readFile(apkPath);
+        const realApkPath = await fs.realpath(apkPath);
+        const relativeApkPath = path.relative(await fs.realpath(projectDir), realApkPath);
+        if (relativeApkPath === ".." || relativeApkPath.startsWith(".." + path.sep) || path.isAbsolute(relativeApkPath)) {
+          return { exitCode: 1, logs: logs + "\nAPK указывает за пределы временного проекта." };
+        }
+        const apk = await fs.readFile(realApkPath);
         if (apk[0] !== 0x50 || apk[1] !== 0x4b) {
           return { exitCode: 1, logs: logs + "\nРезультат сборки не является ZIP/APK." };
         }
