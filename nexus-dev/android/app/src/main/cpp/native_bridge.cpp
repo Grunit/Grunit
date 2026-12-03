@@ -30,18 +30,27 @@ bool g_backend_ready = false;
 std::string g_model_load_log;
 
 void capture_model_load_log(enum ggml_log_level level, const char * message, void * user_data) {
-    if (!message || !user_data || level < GGML_LOG_LEVEL_WARN) return;
+    if (!message || !user_data) return;
     auto * output = static_cast<std::string *>(user_data);
-    constexpr size_t max_log_bytes = 4096;
-    const size_t incoming = std::strlen(message);
+    constexpr size_t max_log_bytes = 8192;
+    const char * level_name = "LOG";
+    switch (level) {
+        case GGML_LOG_LEVEL_DEBUG: level_name = "DEBUG"; break;
+        case GGML_LOG_LEVEL_INFO: level_name = "INFO"; break;
+        case GGML_LOG_LEVEL_WARN: level_name = "WARN"; break;
+        case GGML_LOG_LEVEL_ERROR: level_name = "ERROR"; break;
+        default: break;
+    }
+    std::string entry = std::string("[") + level_name + "] " + message;
+    const size_t incoming = entry.size();
     if (incoming >= max_log_bytes) {
-        output->assign(message + incoming - max_log_bytes, max_log_bytes);
+        output->assign(entry.data() + incoming - max_log_bytes, max_log_bytes);
         return;
     }
     if (output->size() + incoming > max_log_bytes) {
         output->erase(0, output->size() + incoming - max_log_bytes);
     }
-    output->append(message, incoming);
+    output->append(entry);
 }
 
 void release_model_locked() {
