@@ -57,8 +57,9 @@ test("builds offline in a disposable container and returns only a verified APK",
     assert.ok(runArgs.includes("--read-only"));
     assert.ok(runArgs.includes("--cap-drop=ALL"));
     assert.ok(runArgs.includes("--pull=never"));
-    assert.ok(runArgs.includes("--offline"));
-    assert.ok(runArgs.includes("assembleDebug"));
+    assert.ok(runArgs.includes("-lc"));
+    const gradleCommand = runArgs[runArgs.indexOf("-lc") + 1];
+    assert.match(gradleCommand, /gradle --no-daemon --offline assembleDebug/);
     assert.equal((await fs.readdir(root)).length, 0, "temporary project must be removed");
   } finally {
     await fs.rm(root, { recursive: true, force: true });
