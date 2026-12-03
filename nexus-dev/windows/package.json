@@ -29,7 +29,8 @@
       "workspace-atomic-write.cjs",
       "sandbox-capability.cjs",
       "local-model-runtime.cjs",
-      "model-download.cjs"
+      "model-download.cjs",
+      "token-management.cjs"
     ],
     "extraResources": [
       {
