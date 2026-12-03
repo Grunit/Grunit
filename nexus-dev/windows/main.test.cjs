@@ -26,11 +26,11 @@ test("all desktop IPC handlers validate their sender", () => {
 });
 
 test("Windows build removes the complete Android camera and Vision panel", () => {
-  assert.match(main, /setPermissionRequestHandler\([^\\n]*callback\\(false\\)/);
-  assert.match(main, /document\\.getElementById\\("cameraPanel"\\)/);
-  assert.match(main, /cameraPanel\\.remove\\(\\)/);
-  assert.match(main, /Камера и визуальный ввод/);
-  assert.doesNotMatch(main, /настольная оболочка активна\\. Локальный AI-движок, камера/);
+  assert.ok(main.includes('setPermissionRequestHandler((_webContents, _permission, callback) => callback(false)'));
+  assert.ok(main.includes('document.getElementById("cameraPanel")'));
+  assert.ok(main.includes('cameraPanel.remove()'));
+  assert.ok(main.includes('Камера и визуальный ввод'));
+  assert.ok(!main.includes('Локальный AI-движок, камера'));
 });
 
 test("external navigation and browser permissions are denied", () => {
