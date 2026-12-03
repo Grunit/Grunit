@@ -35,7 +35,7 @@ target_compile_definitions(nexus_native PRIVATE NEXUS_HAS_LLAMA=${NEXUS_HAS_LLAM
 target_compile_options(nexus_native PRIVATE -Wall -Wextra)
 if(NEXUS_HAS_LLAMA)
     target_include_directories(nexus_native PRIVATE "${LLAMA_CPP_SOURCE}/include" "${LLAMA_CPP_SOURCE}/ggml/include" "${LLAMA_CPP_SOURCE}/tools/mtmd")
-    target_link_libraries(nexus_native PRIVATE llama mtmd android log)
+    target_link_libraries(nexus_native PRIVATE llama mtmd ggml-cpu android log)
 else()
     target_link_libraries(nexus_native PRIVATE android log)
 endif()
