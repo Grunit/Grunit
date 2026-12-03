@@ -3,6 +3,14 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   getPlatformInfo: () => ipcRenderer.invoke("nexus:platform-info"),
   getSystemProfile: () => ipcRenderer.invoke("nexus:system-profile"),
+  downloadDefaultModel: (modelId) => ipcRenderer.invoke("nexus:model-download-default", modelId),
+  cancelModelDownload: () => ipcRenderer.invoke("nexus:model-download-cancel"),
+  onModelDownloadProgress: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("nexus:model-download-progress", listener);
+    return () => ipcRenderer.removeListener("nexus:model-download-progress", listener);
+  },
   selectGgufModel: () => ipcRenderer.invoke("nexus:model-select-gguf"),
   selectLlamaRuntime: () => ipcRenderer.invoke("nexus:model-select-runtime"),
   loadLocalModel: () => ipcRenderer.invoke("nexus:model-load"),
