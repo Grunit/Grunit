@@ -170,7 +170,8 @@ public final class MainActivity extends Activity {
         !files["app/build.gradle"].includes("compileSdk 35")) {
       throw new Error("Конфигурация app/build.gradle не соответствует package name и SDK 35");
     }
-    if (["implementation", "api", "compileOnly"].some(keyword => files["app/build.gradle"].includes(keyword))) {
+    const dependencyLines = files["app/build.gradle"].split(/\r?\n/).map(line => line.trim());
+    if (dependencyLines.some(line => ["implementation ", "implementation(", "api ", "api(", "compileOnly ", "compileOnly("].some(prefix => line.startsWith(prefix)))) {
       throw new Error("В первой офлайн-сборке нельзя подключать внешние Gradle-зависимости");
     }
     if (!files["app/src/main/AndroidManifest.xml"].includes("<manifest") ||
