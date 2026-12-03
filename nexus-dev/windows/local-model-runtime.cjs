@@ -170,13 +170,9 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
         windowsHide: true,
         cwd: path.dirname(model.path),
         stdio: ["ignore", "pipe", "pipe"],
-        env: {
-          PATH: process.env.PATH || "",
-          SystemRoot: process.env.SystemRoot || "C:\\Windows",
-          TEMP: process.env.TEMP || "",
-          TMP: process.env.TMP || "",
-          USERPROFILE: process.env.USERPROFILE || ""
-        }
+        // Keep the bundled DLL directory on PATH for both startup and inference.
+        // Windows resolves transitive DLL dependencies through this search path.
+        env: runtimeEnvironment()
       });
       activeChild = child;
 
