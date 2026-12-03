@@ -759,16 +759,9 @@ if(scaffoldButton){
  const findSection=(prefix)=>sections.find(el=>el.textContent.trim().toLowerCase().startsWith(prefix));
  const targets={
   dashboard:main.querySelector('.top'),
+  creation:main.querySelector('#creationWorkflow'),
   projects:main.querySelector('#creationWorkflow'),
-ai:main.querySelector('#creationWorkflow'),
-tasks:main.querySelector('#creationWorkflow'),
-testing:main.querySelector('#creationWorkflow'),
-builds:main.querySelector('#creationWorkflow'),
-  ai:findSection('локальная ai-модель'),
-  tasks:findSection('создать задачу агенту'),
-  testing:findSection('импорт и диагностика проекта'),
-  builds:findSection('рабочее пространство android'),
-  settings:findSection('локальная ai-модель')
+  settings:main.querySelector('#creationWorkflow')
  };
  navItems.forEach(button=>button.addEventListener('click',()=>{
   const key=button.dataset.navTarget;
