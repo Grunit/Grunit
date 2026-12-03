@@ -61,21 +61,23 @@ test("launches llama.cpp without a shell and returns bounded offline output", as
   await fixture(async ({ directory, modelPath }) => {
     const script = path.join(directory, "fake-llama.cjs");
     await fs.writeFile(script, [
-      'process.stdin.resume();',
-      'process.stdin.on("end", () => process.stdout.write("offline-result"));'
+      'const args = process.argv.slice(2);',
+      'const promptIndex = args.indexOf("-p");',
+      'if (promptIndex < 0 || args[promptIndex + 1] !== "проверь локальный runtime" || !args.includes("-st") || !args.includes("--offline")) process.exit(9);',
+      'process.stdout.write("offline-result");'
     ].join("\n"));
     const runtime = createWindowsLlamaRuntime({
       modelPath, executable: process.execPath, argsPrefix: [script], maxOutputBytes: 256
     });
     const loaded = await runtime.loadModel();
-    assert.equal(loaded.loaded, true);
+    assert.equal(loaded.ready, true);
     const chunks = [];
     const result = await runtime.generate("проверь локальный runtime", { onChunk: part => chunks.push(part) });
     assert.equal(result.text, "offline-result");
     assert.equal(result.offline, true);
     assert.equal(result.networkAllowed, false);
     assert.deepEqual(chunks, ["offline-result"]);
-    assert.equal(runtime.getStatus().loaded, true);
+    assert.equal(runtime.getStatus().ready, true);
     await runtime.unloadModel();
     assert.equal(runtime.getStatus().loaded, false);
   });
@@ -84,7 +86,7 @@ test("launches llama.cpp without a shell and returns bounded offline output", as
 test("enforces one active generation and supports cancellation", async () => {
   await fixture(async ({ directory, modelPath }) => {
     const script = path.join(directory, "slow-llama.cjs");
-    await fs.writeFile(script, 'process.stdin.resume(); setTimeout(() => process.stdout.write("late"), 5000);');
+    await fs.writeFile(script, 'setTimeout(() => process.stdout.write("late"), 5000);');
     const runtime = createWindowsLlamaRuntime({
       modelPath, executable: process.execPath, argsPrefix: [script], timeoutMs: 10000
     });
