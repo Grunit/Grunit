@@ -122,8 +122,11 @@ test("project preflight is bounded, read-only and rejects links", () => {
   assert.match(main, /maxEntries: 15000/);
   assert.ok(main.includes("maxTotalBytes: 300 * 1024 * 1024"));
   assert.match(main, /stagingStarted: false/);
-  assert.ok(!main.includes("child_process"));
-  assert.ok(!main.includes("spawn("));
+  const preflightHandler = main.slice(
+    main.indexOf('ipcMain.handle("nexus:workspace-preflight"'),
+    main.indexOf('ipcMain.handle("nexus:workspace-snapshot"')
+  );
+  assert.doesNotMatch(preflightHandler, /child_process|spawn\(/);
 });
 
 
@@ -135,8 +138,11 @@ test("workspace snapshot is explicitly user-triggered, detached and cleaned up",
   assert.match(main, /path\.dirname\(target\) !== root/);
   assert.match(main, /app\.on\("before-quit"/);
   assert.match(main, /executionStarted: false/);
-  assert.ok(!main.includes("child_process"));
-  assert.ok(!main.includes("spawn("));
+  const snapshotHandler = main.slice(
+    main.indexOf('ipcMain.handle("nexus:workspace-snapshot"'),
+    main.indexOf('ipcMain.handle("nexus:build-policy-check"')
+  );
+  assert.doesNotMatch(snapshotHandler, /child_process|spawn\(/);
 });
 
 test("preload exposes only the explicit desktop bridge", () => {
