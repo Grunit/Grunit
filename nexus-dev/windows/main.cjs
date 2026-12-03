@@ -80,7 +80,7 @@ ipcMain.handle("nexus:model-load", async (event) => {
 
 ipcMain.handle("nexus:model-generate", async (event, prompt) => {
   assertTrustedSender(event);
-  if (!localModelRuntime) throw new Error("Сначала загрузи локальную модель");
+  if (!localModelRuntime) throw new Error("Сначала проверь GGUF-модель");
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000) {
     throw new Error("Запрос должен содержать от 1 до 12 000 символов");
   }
