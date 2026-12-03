@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 23)
+  assert.equal(handlers.length, 24)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -107,9 +107,11 @@ test("toolchain diagnostics inspect installed files without executing project co
   assert.ok(main.includes("ANDROID_SDK_ROOT"));
   assert.ok(main.includes("gradlew.bat"));
   assert.match(main, /executionStarted: false/);
-  assert.ok(!main.includes("child_process"));
-  assert.ok(!main.includes("execFile"));
-  assert.ok(!main.includes("spawn("));
+  assert.match(main, /nexus:android-builder-prepare/);
+  assert.match(main, /spawn\(powershell, \[/);
+  assert.match(main, /shell: false/);
+  assert.match(main, /"-File", script/);
+  assert.ok(!main.includes("execFile("));
 });
 
 
@@ -262,4 +264,41 @@ test("Windows UI offers the APK build action only when the desktop bridge exists
   assert.match(html, /Сборка запустится в изолированном Docker-контейнере без доступа к сети/);
   assert.match(html, /buildScaffold\.style\.display='none'/);
   assert.match(html, /nexus-android-builder:offline/);
+});
+
+
+test("Windows installer includes the pinned builder setup and its offline cache warmup project", () => {
+  const resources = pkg.build.extraResources.find(item => item.to === "agent-core");
+  assert.ok(resources);
+  for (const item of ["Dockerfile.android-builder", "build-android-builder.ps1", "builder-warmup/**/*"]) {
+    assert.ok(resources.filter.includes(item), "missing packaged builder setup resource: " + item);
+  }
+  const dockerfile = fs.readFileSync(path.join(root, "../agent-core/Dockerfile.android-builder"), "utf8");
+  const setup = fs.readFileSync(path.join(root, "../agent-core/build-android-builder.ps1"), "utf8");
+  assert.match(dockerfile, /gradle:8\.10\.2-jdk17/);
+  assert.match(dockerfile, /platforms;android-35/);
+  assert.match(dockerfile, /build-tools;35\.0\.0/);
+  assert.match(dockerfile, /\/opt\/nexus-gradle-cache/);
+  assert.match(dockerfile, /gradle --no-daemon assembleDebug/);
+  assert.match(setup, /nexus-android-builder:offline/);
+  assert.match(setup, /docker info/);
+  assert.match(setup, /Linux containers/);
+});
+
+test("Windows builder setup is explicit, fixed-command, bounded and reports progress", () => {
+  assert.match(main, /nexus:android-builder-prepare/);
+  assert.match(main, /androidBuilderSetupInProgress/);
+  assert.match(main, /build-android-builder\.ps1/);
+  assert.match(main, /Dockerfile\.android-builder/);
+  assert.match(main, /builder-warmup/);
+  assert.match(main, /45 \* 60 \* 1000/);
+  assert.match(main, /shell: false/);
+  assert.match(main, /nexus:android-builder-progress/);
+  assert.match(preload, /prepareAndroidBuilder: \(\) => ipcRenderer\.invoke\("nexus:android-builder-prepare"\)/);
+  assert.match(preload, /onAndroidBuilderProgress/);
+  const assets = path.join(root, "../android/app/src/main/assets");
+  const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
+  assert.match(html, /id="prepareAndroidBuilder"/);
+  assert.match(html, /NexusDesktop\.prepareAndroidBuilder\(\)/);
+  assert.match(html, /до 45 минут/);
 });
