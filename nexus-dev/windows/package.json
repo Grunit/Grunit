@@ -36,7 +36,10 @@
       {
         "from": "runtime/llama",
         "to": "llama-runtime",
-        "filter": ["llama-cli.exe", "*.dll"]
+        "filter": [
+          "llama-cli.exe",
+          "*.dll"
+        ]
       },
       {
         "from": "../agent-core",
@@ -48,7 +51,8 @@
           "task-test-coordinator.js",
           "Dockerfile.android-builder",
           "build-android-builder.ps1",
-          "builder-warmup/**/*"
+          "builder-warmup/**/*",
+          "project-proposal-verifier.js"
         ]
       },
       {
