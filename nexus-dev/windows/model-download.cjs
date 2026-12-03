@@ -1,4 +1,5 @@
 const fs = require("node:fs/promises");
+const {createReadStream} = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -110,9 +111,12 @@ function createModelDownloader({directory, fetchImpl = globalThis.fetch, onProgr
       if (total && availableBytes < Math.max(0, total - offset) + 64 * 1024 ** 2) throw new Error("Недостаточно места для завершения загрузки");
       const digest = crypto.createHash("sha256");
       if (append) {
-        const old = await fs.readFile(partial);
-        if (old.length !== offset) throw new Error("Временный GGUF-файл изменился перед продолжением");
-        digest.update(old);
+        let hashed = 0;
+        for await (const chunk of createReadStream(partial)) {
+          hashed += chunk.length;
+          digest.update(chunk);
+        }
+        if (hashed !== offset) throw new Error("Временный GGUF-файл изменился перед продолжением");
       }
       let received = offset;
       let lastPublish = 0;
