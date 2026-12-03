@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <atomic>
+#include <algorithm>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
@@ -344,18 +345,28 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     llama_batch_ext * batch = llama_batch_ext_init(g_context);
     if (!batch) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать пакет токенов\"}");
     bool valid = true;
-    for (size_t i = 0; i < tokens.size(); ++i) {
-        const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
-        const llama_pos pos = static_cast<llama_pos>(i);
-        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &pos)
-                || !llama_batch_ext_set_output_logits(batch, idx, i + 1 == tokens.size())) {
-            valid = false; break;
+    // Prefill in bounded chunks so long prompts yield real progress updates instead
+    // of leaving the UI silent during one large llama_process() call.
+    constexpr size_t prefill_chunk_tokens = 128;
+    for (size_t offset = 0; offset < tokens.size(); offset += prefill_chunk_tokens) {
+        llama_batch_ext_clear(batch);
+        const size_t chunk_end = std::min(tokens.size(), offset + prefill_chunk_tokens);
+        for (size_t i = offset; i < chunk_end; ++i) {
+            const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+            const llama_pos pos = static_cast<llama_pos>(i);
+            if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &pos)
+                    || !llama_batch_ext_set_output_logits(batch, idx, i + 1 == tokens.size())) {
+                valid = false;
+                break;
+            }
         }
-    }
-    report_progress("Обрабатываю контекст запроса. На слабом процессоре этот этап может занять время…");
-    if (!valid || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
-        llama_batch_ext_free(batch);
-        return json_string(env, "{\"ok\":false,\"message\":\"Ошибка обработки входного запроса\"}");
+        if (!valid || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            llama_batch_ext_free(batch);
+            return json_string(env, "{\"ok\":false,\"message\":\"Ошибка обработки входного запроса\"}");
+        }
+        const std::string progress = "Обработан контекст: " + std::to_string(chunk_end)
+                + " из " + std::to_string(tokens.size()) + " токенов";
+        report_progress(progress.c_str());
     }
     report_progress("Контекст готов. Начинаю выдавать ответ…");
     auto sampler_params = llama_sampler_chain_default_params();
