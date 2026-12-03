@@ -142,16 +142,6 @@ jobs:
           } else {
             Write-Warning "dumpbin.exe is unavailable; using clean-PATH startup check."
           }
-          # Smoke-test with only Windows system folders on PATH so runner tools
-          # cannot mask a missing dependency.
-          $savedPath = $env:PATH
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          try {
-            & $cli.FullName --version
-            if ($LASTEXITCODE -ne 0) { throw "llama-cli.exe failed its clean-PATH startup check (exit $LASTEXITCODE)" }
-          } finally {
-            $env:PATH = $savedPath
-          }
           $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Copy-Item $cli.FullName $destination
@@ -181,6 +171,17 @@ jobs:
             }
           }
           if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
+          # Test only after all runtime DLLs have been collected beside the CLI.
+          $savedPath = $env:PATH
+          $env:PATH = "$destination;$env:SystemRoot\System32;$env:SystemRoot"
+          Push-Location $destination
+          try {
+            & (Join-Path $destination "llama-cli.exe") --version
+            if ($LASTEXITCODE -ne 0) { throw "Bundled llama-cli.exe failed startup check (exit $LASTEXITCODE)" }
+          } finally {
+            Pop-Location
+            $env:PATH = $savedPath
+          }
           Write-Host "Bundled runtime files:"
           Get-ChildItem $destination | Select-Object Name, Length | Format-Table -AutoSize
       - name: Install desktop dependencies
