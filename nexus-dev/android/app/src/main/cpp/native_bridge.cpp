@@ -229,7 +229,8 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     if (projector_path && projector_path[0] != '\0') {
         auto mtmd_params = mtmd_context_params_default();
         mtmd_params.use_gpu = false;
-        mtmd_params.n_threads = 4;
+        // Match image preprocessing to the device's CPU budget used by text inference.
+        mtmd_params.n_threads = inference_threads;
         mtmd_params.warmup = false;
         g_mtmd = mtmd_init_from_file(projector_path, g_model, mtmd_params);
         if (g_mtmd && mtmd_support_vision(g_mtmd)) {
