@@ -143,7 +143,7 @@ public final class MainActivity extends Activity {
       if (sourceBytes > 5 * 1024 * 1024) throw new RangeError("Исходники проекта превышают 5 МБ");
     }
 
-    const packagePath = packageName.replace(/\\./g, "/");
+    const packagePath = packageName.split(".").join("/");
     const mainActivityPath = "app/src/main/java/" + packagePath + "/MainActivity.java";
     const required = [
       "settings.gradle",
