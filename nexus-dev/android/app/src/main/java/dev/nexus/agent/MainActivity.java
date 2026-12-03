@@ -473,7 +473,12 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     publishInferenceProgress("generating", "Подготавливаю контекст для предложения изменений");
-                    String result = nativeGenerate(prompt, 512, null);
+                    String result = nativeGenerate(prompt, 512, new GenerationCallback() {
+                        @Override public void onChunk(String chunk) { publishGeneratedChunk(chunk); }
+                        @Override public void onProgress(String message) {
+                            publishInferenceProgress("generating", message);
+                        }
+                    });
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
