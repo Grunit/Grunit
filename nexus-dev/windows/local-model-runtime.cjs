@@ -102,6 +102,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
       let settled = false;
       let timedOut = false;
       let cancelled = false;
+      let outputLimitReached = false;
       let outputBytes = 0;
       const stdout = [];
       const stderr = [];
@@ -133,6 +134,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
       const stop = (reason) => {
         if (settled) return;
         if (reason === "timeout") timedOut = true;
+        else if (reason === "output-limit") outputLimitReached = true;
         else cancelled = true;
         try { child.kill(); } catch (_) { /* process may already have exited */ }
         const killTimer = setTimeout(() => {
@@ -168,7 +170,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
       child.on("close", (code, processSignal) => {
         if (timedOut) return finish(new Error("Локальная модель превысила лимит времени"));
         if (cancelled) return finish(new Error("Генерация отменена"));
-        if (outputBytes >= maxOutputBytes) return finish(new Error("Лимит вывода модели достигнут"));
+        if (outputLimitReached || outputBytes >= maxOutputBytes) return finish(new Error("Лимит вывода модели достигнут"));
         if (code !== 0) {
           const detail = Buffer.concat(stderr).toString("utf8").slice(0, 2000);
           return finish(new Error("llama.cpp завершился с кодом " + code + (detail ? ": " + detail : "")));
