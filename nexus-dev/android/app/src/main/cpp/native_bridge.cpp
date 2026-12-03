@@ -247,7 +247,30 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jprompt, jint max_tokens) {
+static size_t complete_utf8_prefix(const std::string &value) {
+    size_t i = 0;
+    size_t complete = 0;
+    while (i < value.size()) {
+        const unsigned char lead = static_cast<unsigned char>(value[i]);
+        size_t width = 0;
+        if (lead <= 0x7f) width = 1;
+        else if ((lead & 0xe0) == 0xc0) width = 2;
+        else if ((lead & 0xf0) == 0xe0) width = 3;
+        else if ((lead & 0xf8) == 0xf0) width = 4;
+        else break;
+        if (i + width > value.size()) break;
+        bool valid = true;
+        for (size_t j = 1; j < width; ++j) {
+            if ((static_cast<unsigned char>(value[i + j]) & 0xc0) != 0x80) { valid = false; break; }
+        }
+        if (!valid) break;
+        i += width;
+        complete = i;
+    }
+    return complete;
+}
+
+Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jprompt, jint max_tokens, jobject callback) {
 #if NEXUS_HAS_LLAMA
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model || !g_context) return json_string(env, "{\"ok\":false,\"message\":\"Сначала загрузи модель\"}");
@@ -315,6 +338,16 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
     std::string output;
+    jmethodID on_chunk = nullptr;
+    if (callback) {
+        jclass callback_class = env->GetObjectClass(callback);
+        if (callback_class) {
+            on_chunk = env->GetMethodID(callback_class, "onChunk", "(Ljava/lang/String;)V");
+            if (env->ExceptionCheck()) { env->ExceptionClear(); on_chunk = nullptr; }
+            env->DeleteLocalRef(callback_class);
+        }
+    }
+    size_t streamed_bytes = 0;
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
     llama_pos position = static_cast<llama_pos>(tokens.size());
     int generated_tokens = 0;
@@ -325,6 +358,19 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
         char piece[256];
         const int32_t piece_size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (piece_size > 0) output.append(piece, static_cast<size_t>(piece_size));
+        if (on_chunk && ((i + 1) % 8 == 0)) {
+            const size_t safe_end = complete_utf8_prefix(output);
+            if (safe_end > streamed_bytes) {
+                const std::string chunk = output.substr(streamed_bytes, safe_end - streamed_bytes);
+                jstring java_chunk = env->NewStringUTF(chunk.c_str());
+                if (java_chunk) {
+                    env->CallVoidMethod(callback, on_chunk, java_chunk);
+                    env->DeleteLocalRef(java_chunk);
+                }
+                if (env->ExceptionCheck()) env->ExceptionClear();
+                streamed_bytes = safe_end;
+            }
+        }
         llama_sampler_accept(sampler, token);
         llama_batch_ext_clear(batch);
         const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
@@ -333,6 +379,18 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
                 || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) break;
         ++position;
         ++generated_tokens;
+    }
+    if (on_chunk) {
+        const size_t safe_end = complete_utf8_prefix(output);
+        if (safe_end > streamed_bytes) {
+            const std::string chunk = output.substr(streamed_bytes, safe_end - streamed_bytes);
+            jstring java_chunk = env->NewStringUTF(chunk.c_str());
+            if (java_chunk) {
+                env->CallVoidMethod(callback, on_chunk, java_chunk);
+                env->DeleteLocalRef(java_chunk);
+            }
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
     }
     const auto generation_end = std::chrono::steady_clock::now();
     const auto generation_ms = std::chrono::duration_cast<std::chrono::milliseconds>(generation_end - generation_start).count();

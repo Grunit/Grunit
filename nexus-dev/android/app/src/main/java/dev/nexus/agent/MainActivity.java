@@ -83,7 +83,10 @@ public final class MainActivity extends Activity {
     private static native String nativeInspectModel(int fileDescriptor);
     private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize, String mmprojPath);
     private static native String nativeGenerateImage(byte[] imageBytes, String prompt, int maxTokens);
-    private static native String nativeGenerate(String prompt, int maxTokens);
+    private interface GenerationCallback {
+        void onChunk(String chunk);
+    }
+    private static native String nativeGenerate(String prompt, int maxTokens, GenerationCallback callback);
     private static native void nativeReleaseModel();
     // Bound pending AI tasks so repeated UI/bridge calls cannot grow an unbounded queue.
     private final ExecutorService inferenceExecutor = new ThreadPoolExecutor(
@@ -391,7 +394,7 @@ public final class MainActivity extends Activity {
             if (!enqueueInference(() -> {
                 try {
                     publishInferenceProgress("generating", "Модель обрабатывает запрос и формирует токены");
-                    String result = nativeGenerate(prompt, 256);
+                    String result = nativeGenerate(prompt, 256, chunk -> publishGeneratedChunk(chunk));
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
@@ -455,7 +458,7 @@ public final class MainActivity extends Activity {
                         publishGenerated(inferenceError("Запрос предложения превышает 10 КБ"));
                         return;
                     }
-                    String result = nativeGenerate(prompt, 512);
+                    String result = nativeGenerate(prompt, 512, null);
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
@@ -1387,6 +1390,10 @@ public final class MainActivity extends Activity {
 
     private void publishInferenceStatus(String result) {
         postWebViewJavascript("window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")");
+    }
+
+    private void publishGeneratedChunk(String chunk) {
+        postWebViewJavascript("window.onNexusGenerationChunk && window.onNexusGenerationChunk(" + JSONObject.quote(chunk) + ")");
     }
 
     private void publishGenerated(String result) {
