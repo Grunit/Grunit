@@ -90,7 +90,9 @@ async function writeProjectFiles(projectDir, files) {
     const parent = path.dirname(destination);
     await fs.mkdir(parent, { recursive: true });
     const realParent = await fs.realpath(parent);
-    if (!realParent.startsWith(await fs.realpath(projectDir) + path.sep)) {
+    const projectRoot = await fs.realpath(projectDir);
+    const relativeParent = path.relative(projectRoot, realParent);
+    if (relativeParent === ".." || relativeParent.startsWith(".." + path.sep) || path.isAbsolute(relativeParent)) {
       throw new Error("Project path escaped temporary workspace");
     }
     await fs.writeFile(destination, source, { encoding: "utf8", flag: "wx" });
