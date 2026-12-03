@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 19)
+  assert.equal(handlers.length, 22)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -195,4 +195,20 @@ test("local model IPC is narrow, sender-validated and exposes bounded offline in
   assert.match(runtime, /"--offline"/);
   assert.match(runtime, /"-p", prompt/);
   assert.match(runtime, /"-st"/);
+});
+
+test("Windows GGUF downloader exposes resumable Qwen profiles and validates model files", () => {
+  const downloader = fs.readFileSync(path.join(root, "model-download.cjs"), "utf8");
+  assert.match(main, /nexus:model-download-default/);
+  assert.match(main, /nexus:model-download-cancel/);
+  assert.match(preload, /downloadDefaultModel/);
+  assert.match(preload, /onModelDownloadProgress/);
+  assert.match(downloader, /Qwen2\.5-Coder-1\.5B-Instruct-GGUF/);
+  assert.match(downloader, /Qwen2\.5-Coder-3B-Instruct-GGUF/);
+  assert.match(downloader, /Qwen2\.5-Coder-7B-Instruct-GGUF/);
+  assert.match(downloader, /Range = "bytes="/);
+  assert.match(downloader, /content-range/);
+  assert.match(downloader, /\.part/);
+  assert.match(downloader, /createHash\("sha256"\)/);
+  assert.ok(pkg.build.files.includes("model-download.cjs"));
 });
