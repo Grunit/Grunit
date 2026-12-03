@@ -20,6 +20,7 @@ let snapshotRoot = null;
 let selectedModelPath = null;
 let selectedLlamaExecutable = null;
 let localModelRuntime = null;
+let activeGenerationController = null;
 
 function assertTrustedSender(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
@@ -74,7 +75,7 @@ ipcMain.handle("nexus:model-load", async (event) => {
   });
   const loaded = await runtime.loadModel();
   localModelRuntime = runtime;
-  return {loaded: true, name: loaded.name, sizeBytes: loaded.sizeBytes, version: loaded.version};
+  return {ready: true, name: loaded.name, sizeBytes: loaded.sizeBytes, version: loaded.version};
 });
 
 ipcMain.handle("nexus:model-generate", async (event, prompt) => {
@@ -83,7 +84,18 @@ ipcMain.handle("nexus:model-generate", async (event, prompt) => {
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 12000) {
     throw new Error("Запрос должен содержать от 1 до 12 000 символов");
   }
-  return localModelRuntime.generate(prompt);
+  if (activeGenerationController) throw new Error("Генерация уже выполняется");
+  const controller = new AbortController();
+  activeGenerationController = controller;
+  try { return await localModelRuntime.generate(prompt, { signal: controller.signal }); }
+  finally { if (activeGenerationController === controller) activeGenerationController = null; }
+});
+
+ipcMain.handle("nexus:model-cancel", (event) => {
+  assertTrustedSender(event);
+  if (!activeGenerationController) return {canceled: false};
+  activeGenerationController.abort();
+  return {canceled: true};
 });
 
 ipcMain.handle("nexus:model-unload", async (event) => {
@@ -101,7 +113,7 @@ ipcMain.handle("nexus:model-status", (event) => {
     modelName: selectedModelPath ? path.basename(selectedModelPath) : null,
     runtimeSelected: !!selectedLlamaExecutable,
     runtimeName: selectedLlamaExecutable ? path.basename(selectedLlamaExecutable) : null,
-    ...(localModelRuntime ? localModelRuntime.getStatus() : {loaded: false, generating: false, offline: true, networkAllowed: false})
+    ...(localModelRuntime ? localModelRuntime.getStatus() : {ready: false, generating: false, offline: true, networkAllowed: false})
   };
 });
 
