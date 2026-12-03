@@ -815,11 +815,12 @@ builds:main.querySelector('#creationWorkflow'),
   if(!h)continue;
   const panel=h.nextElementSibling;
   if(!panel)continue;
+  const extra=item.state==='creationQueue'&&panel.nextElementSibling&&panel.nextElementSibling.classList.contains('two')?panel.nextElementSibling:null;
   const details=document.createElement('details');details.className='creation-stage';details.id=item.state;details.open=!!item.open;
   const summary=document.createElement('summary');summary.innerHTML='<span>'+item.title+'</span><span class="creation-stage-state" data-stage-state="'+item.state+'">Ожидает</span>';
   const body=document.createElement('div');body.className='creation-stage-body';
   h.remove();panel.before(details);details.append(summary,body);body.append(panel);
-  if(item.state==='creationQueue'&&panel.nextElementSibling&&panel.nextElementSibling.classList.contains('two'))body.append(panel.nextElementSibling);
+  if(extra)body.append(extra);
   if(item.state==='creationGenerate')body.insertBefore(h,body.firstChild);
  }
  const state=document.querySelector('#creationOverallState');
