@@ -330,23 +330,37 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
             valid = false; break;
         }
     }
+    report_progress("Обрабатываю контекст запроса. На слабом процессоре этот этап может занять время…");
     if (!valid || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
         llama_batch_ext_free(batch);
         return json_string(env, "{\"ok\":false,\"message\":\"Ошибка обработки входного запроса\"}");
     }
+    report_progress("Контекст готов. Начинаю выдавать ответ…");
     auto sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
     std::string output;
     jmethodID on_chunk = nullptr;
+    jmethodID on_progress = nullptr;
     if (callback) {
         jclass callback_class = env->GetObjectClass(callback);
         if (callback_class) {
             on_chunk = env->GetMethodID(callback_class, "onChunk", "(Ljava/lang/String;)V");
             if (env->ExceptionCheck()) { env->ExceptionClear(); on_chunk = nullptr; }
+            on_progress = env->GetMethodID(callback_class, "onProgress", "(Ljava/lang/String;)V");
+            if (env->ExceptionCheck()) { env->ExceptionClear(); on_progress = nullptr; }
             env->DeleteLocalRef(callback_class);
         }
     }
+    auto report_progress = [&](const char * message) {
+        if (!callback || !on_progress) return;
+        jstring value = env->NewStringUTF(message);
+        if (!value) return;
+        env->CallVoidMethod(callback, on_progress, value);
+        env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    };
+    report_progress("Подготавливаю запрос и шаблон диалога…");
     size_t streamed_bytes = 0;
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
     llama_pos position = static_cast<llama_pos>(tokens.size());
@@ -367,6 +381,10 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
         ++position;
         ++generated_tokens;
         if (piece_size > 0) output.append(piece, static_cast<size_t>(piece_size));
+        if (generated_tokens == 1 || generated_tokens % 16 == 0) {
+            const std::string progress = "Генерирую ответ: " + std::to_string(generated_tokens) + " токенов";
+            report_progress(progress.c_str());
+        }
         // Flush as soon as a complete UTF-8 character is available. Waiting for
         // eight tokens made short answers look frozen on slower mobile CPUs.
         if (on_chunk) {
