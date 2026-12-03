@@ -11,6 +11,22 @@ import android.os.IBinder;
 public final class ModelDownloadService extends Service {
     private static final String CHANNEL_ID = "nexus_model_download";
     private static final int NOTIFICATION_ID = 2409;
+    // Process-wide guard: a recreated Activity must not start a second transfer.
+    private static boolean transferActive;
+
+    public static synchronized boolean tryBeginTransfer() {
+        if (transferActive) return false;
+        transferActive = true;
+        return true;
+    }
+
+    public static synchronized void finishTransfer() {
+        transferActive = false;
+    }
+
+    public static synchronized boolean isTransferActive() {
+        return transferActive;
+    }
 
     @Override
     public void onCreate() {
