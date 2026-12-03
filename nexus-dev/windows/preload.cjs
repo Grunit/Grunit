@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   chooseWorkspace: () => ipcRenderer.invoke("nexus:select-workspace"),
   getWorkspaceStatus: () => ipcRenderer.invoke("nexus:workspace-status"),
   checkBuildEnvironment: () => ipcRenderer.invoke("nexus:toolchain-check"),
+  buildAndroidProject: (proposal, approved) => ipcRenderer.invoke("nexus:android-project-build", proposal, approved),
   preflightWorkspace: () => ipcRenderer.invoke("nexus:workspace-preflight"),
   checkSandboxCapability: () => ipcRenderer.invoke("nexus:sandbox-capability"),
   checkBuildPolicy: (confirmed = false) => ipcRenderer.invoke("nexus:build-policy-check", confirmed),
