@@ -570,17 +570,29 @@ public final class MainActivity extends Activity {
                 if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
                 activeModelDownloadConnection = connection;
             }
+            long resumeOffset = partial.isFile() ? partial.length() : 0L;
+            if (resumeOffset > MAX_MODEL_BYTES) {
+                if (!partial.delete()) throw new IllegalStateException("Не удалось удалить повреждённый временный файл");
+                resumeOffset = 0L;
+            }
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
             connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty("User-Agent", "NEXUS-DEV-Android/0.2");
+            connection.setRequestProperty("User-Agent", "NEXUS-DEV-Android/0.3");
             connection.setRequestProperty("Accept", "application/octet-stream");
+            if (resumeOffset > 0) connection.setRequestProperty("Range", "bytes=" + resumeOffset + "-");
             int response = connection.getResponseCode();
-            if (response != HttpURLConnection.HTTP_OK) {
-                throw new IllegalStateException("Сервер модели ответил HTTP " + response);
+            boolean appendPartial = resumeOffset > 0 && response == HttpURLConnection.HTTP_PARTIAL;
+            if (response != HttpURLConnection.HTTP_OK && !appendPartial) {
+                if (resumeOffset > 0 && response == HttpURLConnection.HTTP_OK) {
+                    resumeOffset = 0L;
+                } else {
+                    throw new IllegalStateException("Сервер модели ответил HTTP " + response);
+                }
             }
-            long total = connection.getContentLength();
+            long responseLength = connection.getContentLength();
+            long total = appendPartial && responseLength > 0 ? resumeOffset + responseLength : responseLength;
             if (total > MAX_MODEL_BYTES || (total > 0 && total < MIN_MODEL_BYTES)) {
                 throw new IllegalStateException("Неожиданный размер модели: " + total + " байт");
             }
@@ -589,10 +601,24 @@ public final class MainActivity extends Activity {
                 throw new IllegalStateException("Недостаточно места для файла модели и временной копии");
             }
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            long received = 0;
+            long received = resumeOffset;
+            if (appendPartial && resumeOffset > 0) {
+                try (InputStream existing = new java.io.FileInputStream(partial)) {
+                    byte[] existingBuffer = new byte[1024 * 1024];
+                    int existingCount;
+                    long hashed = 0;
+                    while ((existingCount = existing.read(existingBuffer)) != -1) {
+                        digest.update(existingBuffer, 0, existingCount);
+                        hashed += existingCount;
+                    }
+                    if (hashed != resumeOffset) throw new IllegalStateException("Временный файл изменился перед продолжением загрузки");
+                }
+            }
             long lastPublish = 0;
+            publishModelDownloadStatus("downloading", total > 0 ? (int)Math.min(99, received * 100 / total) : 0,
+                    received, total, received > 0 ? "Продолжаю загрузку с " + formatBytes(received) : "Загрузка началась…");
             try (InputStream input = connection.getInputStream();
-                 FileOutputStream output = new FileOutputStream(partial, false)) {
+                 FileOutputStream output = new FileOutputStream(partial, appendPartial)) {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
@@ -673,11 +699,14 @@ public final class MainActivity extends Activity {
                 publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен в этой сборке"));
             }
         } catch (Exception error) {
-            if (partial != null && partial.exists()) partial.delete();
+            long savedBytes = partial != null && partial.isFile() ? partial.length() : 0L;
             if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
-                publishModelDownloadStatus("cancelled", 0, 0, 0, "Загрузка отменена. Временный файл удалён.");
+                publishModelDownloadStatus("cancelled", 0, savedBytes, 0,
+                        savedBytes > 0 ? "Загрузка приостановлена. Сохранено " + formatBytes(savedBytes) + "; продолжится при следующем запуске." : "Загрузка отменена.");
             } else {
-                publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
+                publishModelDownloadStatus("error", 0, savedBytes, 0,
+                        "Не удалось завершить загрузку: " + error.getMessage()
+                        + (savedBytes > 0 ? ". Сохранено " + formatBytes(savedBytes) + "; повторная попытка продолжит загрузку." : ""));
                 publishModelStatus(modelStatus("error", "Установка модели не завершена"));
             }
         } finally {
