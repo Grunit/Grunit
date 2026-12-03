@@ -165,18 +165,29 @@ public final class MainActivity extends Activity {
         !files["build.gradle"].includes("8.7.3")) {
       throw new Error("Нужен Android Gradle Plugin 8.7.3, доступный в офлайн-кеше");
     }
-    if (!files["app/build.gradle"].includes("namespace '" + packageName + "'") ||
+    if (!files["settings.gradle"].includes("pluginManagement") ||
+        !files["settings.gradle"].includes("google()") ||
+        !files["settings.gradle"].includes("mavenCentral()")) {
+      throw new Error("settings.gradle должен содержать офлайн-совместимые репозитории Android Gradle Plugin");
+    }
+    if (!files["app/build.gradle"].includes("id 'com.android.application'") ||
+        !files["app/build.gradle"].includes("namespace '" + packageName + "'") ||
         !files["app/build.gradle"].includes("applicationId '" + packageName + "'") ||
-        !files["app/build.gradle"].includes("compileSdk 35")) {
-      throw new Error("Конфигурация app/build.gradle не соответствует package name и SDK 35");
+        !files["app/build.gradle"].includes("compileSdk 35") ||
+        !files["app/build.gradle"].includes("minSdk 23") ||
+        !files["app/build.gradle"].includes("targetSdk 35")) {
+      throw new Error("Конфигурация app/build.gradle не соответствует package name и Android SDK 35");
     }
     const dependencyLines = files["app/build.gradle"].split(/\r?\n/).map(line => line.trim());
     if (dependencyLines.some(line => ["implementation ", "implementation(", "api ", "api(", "compileOnly ", "compileOnly("].some(prefix => line.startsWith(prefix)))) {
       throw new Error("В первой офлайн-сборке нельзя подключать внешние Gradle-зависимости");
     }
-    if (!files["app/src/main/AndroidManifest.xml"].includes("<manifest") ||
-        !files["app/src/main/AndroidManifest.xml"].includes("<application")) {
-      throw new Error("AndroidManifest.xml не содержит обязательную структуру");
+    const manifest = files["app/src/main/AndroidManifest.xml"];
+    if (!manifest.includes("<manifest") || !manifest.includes("<application") ||
+        !manifest.includes('android:exported="true"') ||
+        !manifest.includes("android.intent.action.MAIN") ||
+        !manifest.includes("android.intent.category.LAUNCHER")) {
+      throw new Error("AndroidManifest.xml должен содержать экспортируемую стартовую Activity");
     }
 
     return Object.freeze({
