@@ -79,7 +79,7 @@ test("launches llama.cpp without a shell and returns bounded offline output", as
     assert.deepEqual(chunks, ["offline-result"]);
     assert.equal(runtime.getStatus().ready, true);
     await runtime.unloadModel();
-    assert.equal(runtime.getStatus().loaded, false);
+    assert.equal(runtime.getStatus().ready, false);
   });
 });
 
