@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   selectLlamaRuntime: () => ipcRenderer.invoke("nexus:model-select-runtime"),
   loadLocalModel: () => ipcRenderer.invoke("nexus:model-load"),
   generateLocalModel: (prompt) => ipcRenderer.invoke("nexus:model-generate", prompt),
+  cancelLocalGeneration: () => ipcRenderer.invoke("nexus:model-cancel"),
   unloadLocalModel: () => ipcRenderer.invoke("nexus:model-unload"),
   getLocalModelStatus: () => ipcRenderer.invoke("nexus:model-status"),
   chooseWorkspace: () => ipcRenderer.invoke("nexus:select-workspace"),
