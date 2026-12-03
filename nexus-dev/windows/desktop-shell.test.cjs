@@ -46,3 +46,11 @@ test("packaged desktop includes the shared Android web UI assets", () => {
     resource.from === "../android/app/src/main/assets" && resource.to === "app-ui"
   ));
 });
+
+test("desktop first-run wizard checks Windows PC hardware instead of Android phone hardware", () => {
+  assert.match(main, /nexus:system-profile/);
+  assert.match(preload, /getSystemProfile/);
+  const ui = fs.readFileSync(path.join(root, "../android/app/src/main/assets/index.html"), "utf8");
+  assert.match(ui, /Проверка компьютера/);
+  assert.match(ui, /NexusDesktop\.getSystemProfile/);
+});
