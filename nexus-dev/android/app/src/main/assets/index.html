@@ -849,18 +849,18 @@ import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLaunch
  const runButton=panel.querySelector('#runTaskTestEngine'), clearButton=panel.querySelector('#clearTaskTestEngine');
  const status=panel.querySelector('#taskTestEngineStatus'), log=panel.querySelector('#taskTestEngineLog');
  const write=(line)=>{log.textContent=(log.textContent+'\n'+line).split('\n').slice(-20).join('\n');log.scrollTop=log.scrollHeight;};
- const validators={paths:verifyProposalPaths,android:verifyRequiredAndroidFiles,launcher:verifyPackageAndLauncher};
+ const validators={paths:verifyProposalPaths,'android-files':verifyRequiredAndroidFiles,launcher:verifyPackageAndLauncher};
  const coordinator=createTaskTestCoordinator({
   execute:async task=>{const proposal=window.scaffoldProposal;if(!proposal)throw new Error('Сначала сгенерируй предпросмотр Android-проекта.');write('▶ '+task.title);return proposal;},
-  verify:async(task,proposal)=>{const check=validators[task.check](proposal);write((check.passed?'✓ ':'✗ ')+task.title+' — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
+  verify:async(task,proposal)=>{const check=validators[task.id](proposal);write((check.passed?'✓ ':'✗ ')+task.title+' — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
  });
  runButton.addEventListener('click',async()=>{
   runButton.disabled=true;log.textContent='Запуск Task Engine…';status.textContent='Проверяю проект по последовательным этапам.';
   try{
    const result=await coordinator.run([
-    {id:'paths',title:'Пути, типы файлов и лимит размера',check:'paths'},
-    {id:'android-files',title:'Обязательные Android-файлы и Gradle-конфигурация',check:'android',dependsOn:['paths']},
-    {id:'launcher',title:'Согласованность package и launcher Activity',check:'launcher',dependsOn:['android-files']}
+    {id:'paths',title:'Пути, типы файлов и лимит размера',},
+    {id:'android-files',title:'Обязательные Android-файлы и Gradle-конфигурация',dependsOn:['paths']},
+    {id:'launcher',title:'Согласованность package и launcher Activity',dependsOn:['android-files']}
    ],{parallel:1,maxRepairs:0});
    status.textContent='Итог: '+result.totals.done+'/'+result.totals.total+' этапов успешно; ошибок: '+result.totals.failed+'; заблокировано: '+result.totals.blocked+'.';
    write('Итог Task Engine: '+result.status);
