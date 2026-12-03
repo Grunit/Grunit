@@ -22,6 +22,13 @@ contextBridge.exposeInMainWorld("NexusDesktop", Object.freeze({
   getWorkspaceStatus: () => ipcRenderer.invoke("nexus:workspace-status"),
   checkBuildEnvironment: () => ipcRenderer.invoke("nexus:toolchain-check"),
   buildAndroidProject: (proposal, approved) => ipcRenderer.invoke("nexus:android-project-build", proposal, approved),
+  prepareAndroidBuilder: () => ipcRenderer.invoke("nexus:android-builder-prepare"),
+  onAndroidBuilderProgress: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("nexus:android-builder-progress", listener);
+    return () => ipcRenderer.removeListener("nexus:android-builder-progress", listener);
+  },
   preflightWorkspace: () => ipcRenderer.invoke("nexus:workspace-preflight"),
   checkSandboxCapability: () => ipcRenderer.invoke("nexus:sandbox-capability"),
   checkBuildPolicy: (confirmed = false) => ipcRenderer.invoke("nexus:build-policy-check", confirmed),
