@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
     private static native String nativeGenerateImage(byte[] imageBytes, String prompt, int maxTokens);
     private interface GenerationCallback {
         void onChunk(String chunk);
+        void onProgress(String message);
     }
     private static native String nativeGenerate(String prompt, int maxTokens, GenerationCallback callback);
     private static native void nativeReleaseModel();
@@ -402,7 +403,12 @@ public final class MainActivity extends Activity {
             if (!enqueueInference(() -> {
                 try {
                     publishInferenceProgress("generating", "Модель обрабатывает запрос и формирует токены");
-                    String result = nativeGenerate(prompt, 256, chunk -> publishGeneratedChunk(chunk));
+                    String result = nativeGenerate(prompt, 256, new GenerationCallback() {
+                        @Override public void onChunk(String chunk) { publishGeneratedChunk(chunk); }
+                        @Override public void onProgress(String message) {
+                            publishInferenceProgress("generating", message);
+                        }
+                    });
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
@@ -466,6 +472,7 @@ public final class MainActivity extends Activity {
                         publishGenerated(inferenceError("Запрос предложения превышает 10 КБ"));
                         return;
                     }
+                    publishInferenceProgress("generating", "Подготавливаю контекст для предложения изменений");
                     String result = nativeGenerate(prompt, 512, null);
                     publishGenerated(result);
                 } catch (Exception error) {
