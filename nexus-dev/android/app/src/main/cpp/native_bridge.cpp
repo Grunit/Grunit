@@ -137,24 +137,23 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
 #if NEXUS_HAS_LLAMA
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model_locked();
-    const char * lib_dir = env->GetStringUTFChars(native_lib_dir, nullptr);
-    if (!lib_dir) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось получить путь к нативным библиотекам\"}");
+    (void) native_lib_dir;
     if (!g_backend_ready) {
-        // Load the Android CPU plugin explicitly and verify registration before
-        // asking llama.cpp to inspect any model. The generic loader can fail
-        // silently in release builds when dlopen cannot resolve a backend.
-        ggml_backend_load_all_from_path(lib_dir);
+        // Android uses a statically registered GGML CPU backend. Avoid runtime
+        // dlopen: Android linker namespaces can reject plugin loading even when
+        // the .so is packaged in nativeLibraryDir. CMake links ggml-cpu directly.
         ggml_backend_reg_t cpu_backend = ggml_backend_reg_by_name("CPU");
-        if (!cpu_backend) {
-            const std::string cpu_backend_path = std::string(lib_dir) + "/libggml-cpu.so";
-            cpu_backend = ggml_backend_load(cpu_backend_path.c_str());
-        }
         const size_t backend_count = ggml_backend_reg_count();
         if (!cpu_backend || backend_count == 0) {
-            const std::string detail = std::string("Не удалось зарегистрировать CPU backend GGML. Каталог: ")
-                    + lib_dir + "; libggml-cpu.so должен быть доступен для dlopen. "
-                    + "Зарегистрировано backend: " + std::to_string(backend_count);
-            env->ReleaseStringUTFChars(native_lib_dir, lib_dir);
+            const std::string detail = "Статически связанный CPU backend GGML не зарегистрирован. "
+                    "Проверь GGML_BACKEND_DL=OFF, GGML_CPU=ON и связь ggml с ggml-cpu. "
+                    "Зарегистрировано backend: " + std::to_string(backend_count);
+            return json_string(env, std::string("{\\\"ok\\\":false,\\\"message\\\":\\\"")
+                    + json_escape(detail) + "\\\"}");
+        }
+        llama_backend_init();
+        g_backend_ready = true;
+    }
             return json_string(env, std::string("{\"ok\":false,\"message\":\"")
                     + json_escape(detail) + "\"}");
         }
