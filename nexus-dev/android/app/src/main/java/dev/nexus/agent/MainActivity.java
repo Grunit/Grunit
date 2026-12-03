@@ -1,6 +1,10 @@
 package dev.nexus.agent;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import androidx.exifinterface.media.ExifInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -20,6 +24,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
@@ -35,28 +40,37 @@ import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public final class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 2404;
+    private static final int CAMERA_REQUEST = 2407;
     private static final int MODEL_PICKER_REQUEST = 2405;
     private static final int WORKSPACE_PICKER_REQUEST = 2406;
+    private static final int MMPROJ_PICKER_REQUEST = 2408;
+    private static final long MAX_MMPROJ_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final String WORKSPACE_PREFS = "nexus_workspace";
     private static final String PREFS = "nexus_model";
     private static final String DEFAULT_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
     private static final String DEFAULT_MODEL_FILE = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf";
     private static final long MIN_MODEL_BYTES = 100L * 1024L * 1024L;
     private static final long MAX_MODEL_BYTES = 10L * 1024L * 1024L * 1024L;
-    private static final long MIN_FREE_BYTES = 1350L * 1024L * 1024L;
     private volatile boolean modelDownloadInProgress = false;
+    private volatile boolean modelDownloadCancelled = false;
+    private volatile HttpURLConnection activeModelDownloadConnection;
+    private final Object modelDownloadLock = new Object();
+    private volatile boolean modelDownloadCommitted = false;
     private static final int WORKSPACE_MAX_DEPTH = 5;
     private static final int WORKSPACE_MAX_FILES = 200;
     private static final int WORKSPACE_MAX_FILE_BYTES = 128 * 1024;
     private static final int WORKSPACE_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
-    private WebView webView;
+    private volatile WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static boolean nativeLoaded;
+    private volatile boolean visionReadyInMemory = false;
     static {
         try {
             System.loadLibrary("nexus_native");
@@ -66,10 +80,17 @@ public final class MainActivity extends Activity {
         }
     }
     private static native String nativeInspectModel(int fileDescriptor);
-    private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize);
+    private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize, String mmprojPath);
+    private static native String nativeGenerateImage(byte[] imageBytes, String prompt, int maxTokens);
     private static native String nativeGenerate(String prompt, int maxTokens);
     private static native void nativeReleaseModel();
-    private final ExecutorService inferenceExecutor = Executors.newSingleThreadExecutor();
+    // Bound pending AI tasks so repeated UI/bridge calls cannot grow an unbounded queue.
+    private final ExecutorService inferenceExecutor = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8),
+            new ThreadPoolExecutor.AbortPolicy());
+    private final ExecutorService imageProcessingExecutor = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1),
+            new ThreadPoolExecutor.AbortPolicy());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -108,6 +129,53 @@ public final class MainActivity extends Activity {
 
     private final class AndroidBridge {
         @JavascriptInterface
+        public void openCamera() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(MainActivity.this, CameraActivity.class), CAMERA_REQUEST);
+                } catch (Exception error) {
+                    publishCameraResult(null, "Не удалось открыть камеру: " + error.getClass().getSimpleName());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void chooseMmproj() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivityForResult(intent, MMPROJ_PICKER_REQUEST);
+                } catch (android.content.ActivityNotFoundException error) {
+                    publishMmprojStatus(mmprojStatus("error", "Системный выбор mmproj недоступен"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getMmprojStatus() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String path = prefs.getString("mmproj_path", "");
+            File file = path.isEmpty() ? null : new File(path);
+            if (file == null || !file.isFile() || file.length() < 8) {
+                return mmprojStatus("missing", "Vision mmproj ещё не выбран").toString();
+            }
+            JSONObject status = mmprojStatus("selected",
+                    "mmproj скопирован в память приложения; совместимость с моделью ещё не проверена");
+            try {
+                status.put("name", prefs.getString("mmproj_name", file.getName()));
+                status.put("size", file.length());
+                status.put("sha256", prefs.getString("mmproj_sha256", ""));
+                status.put("inferenceReady", prefs.getBoolean("vision_ready", false) && visionReadyInMemory);
+                status.put("message", prefs.getString("vision_message",
+                        "mmproj скопирован; нажми «Загрузить в память» для проверки совместимости"));
+            } catch (JSONException ignored) { }
+            return status.toString();
+        }
+
+        @JavascriptInterface
         public void chooseWorkspace() {
             runOnUiThread(() -> {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
@@ -124,10 +192,30 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void scanWorkspace() {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try { publishWorkspaceScan(scanWorkspaceFiles()); }
                 catch (Exception error) { publishWorkspaceScan(workspaceScanError("Не удалось прочитать проект: " + error.getClass().getSimpleName())); }
-            });
+            })) publishWorkspaceScan(workspaceScanError("Обработчик задач уже остановлен"));
+        }
+
+        @JavascriptInterface
+        public void applyWorkspaceUpdates(String payload, boolean approved) {
+            if (!approved) {
+                publishWorkspaceApply(workspaceApplyResult(false, "Требуется явное подтверждение пользователя", 0, false));
+                return;
+            }
+            if (payload == null || payload.length() > 120000) {
+                publishWorkspaceApply(workspaceApplyResult(false, "Предложение превышает безопасный лимит", 0, false));
+                return;
+            }
+            if (!enqueueInference(() -> {
+                try {
+                    publishWorkspaceApply(applyWorkspaceUpdatesInternal(payload));
+                } catch (Exception error) {
+                    publishWorkspaceApply(workspaceApplyResult(false,
+                            "Изменения не применены: " + error.getMessage(), 0, false));
+                }
+            })) publishWorkspaceApply(workspaceApplyResult(false, "Обработчик задач уже остановлен", 0, false));
         }
 
         @JavascriptInterface
@@ -168,17 +256,49 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void downloadDefaultModel(String modelId) {
-            if (modelDownloadInProgress) {
-                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
-                return;
-            }
             if (!"fast".equals(modelId) && !"balanced".equals(modelId) && !"pro".equals(modelId)) {
                 publishModelDownloadStatus("error", 0, 0, 0, "Неизвестный вариант модели");
                 return;
             }
-            modelDownloadInProgress = true;
+            boolean alreadyRunning;
+            synchronized (modelDownloadLock) {
+                alreadyRunning = modelDownloadInProgress;
+                if (!alreadyRunning) {
+                    modelDownloadCancelled = false;
+                    modelDownloadCommitted = false;
+                    modelDownloadInProgress = true;
+                }
+            }
+            if (alreadyRunning) {
+                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
+                return;
+            }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
-            inferenceExecutor.execute(() -> downloadDefaultModelFile(modelId));
+            if (!enqueueInference(() -> downloadDefaultModelFile(modelId))) {
+                synchronized (modelDownloadLock) {
+                    modelDownloadInProgress = false;
+                    modelDownloadCancelled = false;
+                    modelDownloadCommitted = false;
+                }
+                publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
+            }
+        }
+
+        @JavascriptInterface
+        public void cancelModelDownload() {
+            boolean cancelling;
+            HttpURLConnection connection;
+            synchronized (modelDownloadLock) {
+                cancelling = modelDownloadInProgress && !modelDownloadCommitted;
+                if (cancelling) modelDownloadCancelled = true;
+                connection = activeModelDownloadConnection;
+            }
+            if (!cancelling) {
+                publishModelDownloadStatus("idle", 0, 0, 0, modelDownloadCommitted ? "Модель уже установлена" : "Сейчас нет активной загрузки");
+                return;
+            }
+            if (connection != null) connection.disconnect();
+            publishModelDownloadStatus("cancelling", 0, 0, 0, "Останавливаю загрузку и удаляю временный файл…");
         }
 
         @JavascriptInterface
@@ -198,7 +318,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void loadModel() {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
                 String path = prefs.getString("path", "");
                 String uriText = prefs.getString("uri", "");
@@ -212,29 +332,77 @@ public final class MainActivity extends Activity {
                 }
                 try (ParcelFileDescriptor descriptor = openStoredModelDescriptor(path, uriText)) {
                     if (descriptor == null) throw new IllegalStateException("Файл модели недоступен");
-                    String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
+                    String result = loadNativeModel(descriptor);
                     publishInferenceStatus(result);
                 } catch (Exception error) {
                     publishInferenceStatus(inferenceError("Ошибка загрузки: " + error.getClass().getSimpleName()));
                 }
-            });
+            })) publishInferenceStatus(inferenceError("Обработчик задач уже остановлен"));
         }
 
         @JavascriptInterface
         public void generate(String prompt) {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try {
                     String result = nativeGenerate(prompt, 256);
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
                 }
-            });
+            })) publishGenerated(inferenceError("Обработчик задач уже остановлен"));
+        }
+
+        @JavascriptInterface
+        public void analyzeImage(String dataUrl, String prompt) {
+            if (!nativeLoaded) {
+                publishVisionResult(inferenceError("Нативный движок недоступен"));
+                return;
+            }
+            if (!visionReadyInMemory) {
+                publishVisionResult(inferenceError("Vision-модель не загружена в текущем сеансе. Нажми «Загрузить в память» после выбора GGUF + mmproj"));
+                return;
+            }
+            if (dataUrl == null || dataUrl.length() > 2500000 || !dataUrl.startsWith("data:image/")) {
+                publishVisionResult(inferenceError("Изображение отсутствует или превышает лимит передачи"));
+                return;
+            }
+            if (prompt == null || prompt.trim().isEmpty()
+                    || prompt.getBytes(StandardCharsets.UTF_8).length > 10000) {
+                publishVisionResult(inferenceError("Введи вопрос к изображению (до 10 КБ)"));
+                return;
+            }
+            int comma = dataUrl.indexOf(',');
+            if (comma < 0) {
+                publishVisionResult(inferenceError("Некорректный формат изображения"));
+                return;
+            }
+            final byte[] imageBytes;
+            try {
+                imageBytes = android.util.Base64.decode(dataUrl.substring(comma + 1), android.util.Base64.DEFAULT);
+            } catch (IllegalArgumentException error) {
+                publishVisionResult(inferenceError("Не удалось декодировать JPEG"));
+                return;
+            }
+            if (imageBytes.length == 0 || imageBytes.length > 1800 * 1024) {
+                publishVisionResult(inferenceError("Размер изображения после декодирования превышает 1,8 МБ"));
+                return;
+            }
+            try {
+                inferenceExecutor.execute(() -> {
+                    try {
+                        publishVisionResult(nativeGenerateImage(imageBytes, prompt.trim(), 256));
+                    } catch (Exception error) {
+                        publishVisionResult(inferenceError("Ошибка анализа изображения: " + error.getClass().getSimpleName()));
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException error) {
+                publishVisionResult(inferenceError("Обработчик анализа изображения уже остановлен"));
+            }
         }
 
         @JavascriptInterface
         public void generateProposal(String prompt) {
-            inferenceExecutor.execute(() -> {
+            if (!enqueueInference(() -> {
                 try {
                     if (prompt == null || prompt.getBytes(StandardCharsets.UTF_8).length > 10000) {
                         publishGenerated(inferenceError("Запрос предложения превышает 10 КБ"));
@@ -245,7 +413,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
                 }
-            });
+            })) publishGenerated(inferenceError("Обработчик задач уже остановлен"));
         }
 
         @JavascriptInterface
@@ -297,6 +465,25 @@ public final class MainActivity extends Activity {
         return getContentResolver().openFileDescriptor(Uri.parse(uriText), "r");
     }
 
+    private boolean isValidGgufModelFile(File file) {
+        if (file == null || !file.isFile() ||
+                file.length() < MIN_MODEL_BYTES || file.length() > MAX_MODEL_BYTES) {
+            return false;
+        }
+        byte[] header = new byte[8];
+        try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(file))) {
+            input.readFully(header);
+        } catch (java.io.IOException error) {
+            return false;
+        }
+        long version = ((long) header[4] & 0xff)
+                | (((long) header[5] & 0xff) << 8)
+                | (((long) header[6] & 0xff) << 16)
+                | (((long) header[7] & 0xff) << 24);
+        return header[0] == 'G' && header[1] == 'G' && header[2] == 'U' && header[3] == 'F'
+                && version >= 2 && version <= 3;
+    }
+
     private void downloadDefaultModelFile(String modelId) {
         File partial = null;
         HttpURLConnection connection = null;
@@ -324,34 +511,53 @@ public final class MainActivity extends Activity {
             }
             File target = new File(modelDirectory, modelFileName);
             partial = new File(modelDirectory, modelFileName + ".part");
-            if (target.isFile() && target.length() >= MIN_MODEL_BYTES && target.length() <= MAX_MODEL_BYTES) {
-                byte[] existingHeader = new byte[8];
-                try (DataInputStream input = new DataInputStream(new java.io.FileInputStream(target))) {
-                    input.readFully(existingHeader);
+            File backup = new File(modelDirectory, modelFileName + ".bak");
+            // Recover only a backup that still passes the same GGUF checks as a download.
+            if (!target.exists() && backup.exists()) {
+                if (isValidGgufModelFile(backup)) {
+                    if (!backup.renameTo(target)) {
+                        throw new IllegalStateException("Не удалось восстановить предыдущую модель после прерванной замены");
+                    }
+                } else if (!backup.delete()) {
+                    throw new IllegalStateException("Не удалось удалить повреждённую резервную копию модели");
                 }
-                long existingVersion = ((long) existingHeader[4] & 0xff)
-                        | (((long) existingHeader[5] & 0xff) << 8)
-                        | (((long) existingHeader[6] & 0xff) << 16)
-                        | (((long) existingHeader[7] & 0xff) << 24);
-                if (existingHeader[0] == 'G' && existingHeader[1] == 'G'
-                        && existingHeader[2] == 'U' && existingHeader[3] == 'F'
-                        && existingVersion >= 2 && existingVersion <= 3) {
+            }
+            if (target.exists()) {
+                if (isValidGgufModelFile(target)) {
+                    String existingHash = sha256File(target);
+                    // A valid installed model wins over any stale backup.
+                    if (backup.exists() && !backup.delete()) {
+                        throw new IllegalStateException("Не удалось очистить устаревшую резервную копию модели");
+                    }
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
-                            .putString("name", modelFileName).putLong("size", target.length()).apply();
+                            .putString("name", modelFileName).putLong("size", target.length())
+                            .putString("sha256", existingHash).apply();
                     publishModelDownloadStatus("complete", 100, target.length(), target.length(),
                             "Модель уже установлена. Повторное скачивание не требуется.");
                     publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
                     if (nativeLoaded) {
                         try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
-                            publishInferenceStatus(nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048));
+                            publishInferenceStatus(loadNativeModel(descriptor));
                         }
                     } else {
                         publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен"));
                     }
                     return;
                 }
-                if (!target.delete()) throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
+                if (!target.delete()) {
+                    throw new IllegalStateException("Существующий файл модели повреждён и не удаляется");
+                }
+                // Restore a valid backup before downloading; never promote a truncated backup.
+                if (backup.exists()) {
+                    if (isValidGgufModelFile(backup)) {
+                        if (!backup.renameTo(target)) {
+                            throw new IllegalStateException("Не удалось восстановить резервную копию предыдущей модели");
+                        }
+                    } else if (!backup.delete()) {
+                        throw new IllegalStateException("Не удалось удалить повреждённую резервную копию модели");
+                    }
+                }
             }
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
             if (storage.getAvailableBytes() < minFree) {
@@ -359,6 +565,10 @@ public final class MainActivity extends Activity {
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(modelUrl).openConnection();
+            synchronized (modelDownloadLock) {
+                if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
+                activeModelDownloadConnection = connection;
+            }
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
@@ -385,10 +595,13 @@ public final class MainActivity extends Activity {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
+                    if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                        throw new java.io.IOException("Загрузка отменена");
+                    }
                     output.write(buffer, 0, count);
                     digest.update(buffer, 0, count);
                     received += count;
-                    if (received > MAX_MODEL_BYTES) throw new IllegalStateException("Файл превышает безопасный лимит 2 ГБ");
+                    if (received > MAX_MODEL_BYTES) throw new IllegalStateException("Файл превышает безопасный лимит 10 ГБ");
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastPublish >= 800) {
                         int percent = total > 0 ? (int) Math.min(99, received * 100 / total) : 0;
@@ -415,15 +628,34 @@ public final class MainActivity extends Activity {
             }
             StringBuilder hash = new StringBuilder();
             for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
-            if (target.exists() && !target.delete()) throw new IllegalStateException("Не удалось заменить старую модель");
-            if (!partial.renameTo(target)) throw new IllegalStateException("Не удалось сохранить скачанную модель");
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("path", target.getAbsolutePath())
-                    .putString("uri", "")
-                    .putString("name", DEFAULT_MODEL_FILE)
-                    .putLong("size", target.length())
-                    .putString("sha256", hash.toString())
-                    .apply();
+            synchronized (modelDownloadLock) {
+                if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                    throw new java.io.IOException("Загрузка отменена");
+                }
+                if (backup.exists() && !backup.delete()) {
+                    throw new IllegalStateException("Не удалось очистить резервную копию предыдущей модели");
+                }
+                boolean hadPreviousModel = target.exists();
+                if (hadPreviousModel && !target.renameTo(backup)) {
+                    throw new IllegalStateException("Не удалось сохранить предыдущую модель перед заменой");
+                }
+                if (!partial.renameTo(target)) {
+                    if (hadPreviousModel && !backup.renameTo(target)) {
+                        throw new IllegalStateException("Не удалось установить новую модель и восстановить предыдущую копию");
+                    }
+                    throw new IllegalStateException("Не удалось сохранить скачанную модель; предыдущая модель восстановлена");
+                }
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString("path", target.getAbsolutePath())
+                        .putString("uri", "")
+                        .putString("name", modelFileName)
+                        .putLong("size", target.length())
+                        .putString("sha256", hash.toString())
+                        .apply();
+                modelDownloadCommitted = true;
+                activeModelDownloadConnection = null;
+                if (hadPreviousModel) backup.delete();
+            }
             publishModelDownloadStatus("complete", 100, received, total, "Модель скачана, заголовок GGUF проверен. SHA-256: " + hash);
             JSONObject status = modelStatus("selected", "Выбранная модель установлена");
             status.put("name", modelFileName);
@@ -433,7 +665,7 @@ public final class MainActivity extends Activity {
             publishModelStatus(status);
             if (nativeLoaded) {
                 try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)) {
-                    String loadResult = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048);
+                    String loadResult = loadNativeModel(descriptor);
                     publishInferenceStatus(loadResult);
                 }
             } else {
@@ -441,11 +673,20 @@ public final class MainActivity extends Activity {
             }
         } catch (Exception error) {
             if (partial != null && partial.exists()) partial.delete();
-            publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
-            publishModelStatus(modelStatus("error", "Установка модели не завершена"));
+            if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
+                publishModelDownloadStatus("cancelled", 0, 0, 0, "Загрузка отменена. Временный файл удалён.");
+            } else {
+                publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
+                publishModelStatus(modelStatus("error", "Установка модели не завершена"));
+            }
         } finally {
             if (connection != null) connection.disconnect();
-            modelDownloadInProgress = false;
+            synchronized (modelDownloadLock) {
+                if (activeModelDownloadConnection == connection) activeModelDownloadConnection = null;
+                modelDownloadInProgress = false;
+                modelDownloadCancelled = false;
+                modelDownloadCommitted = false;
+            }
         }
     }
 
@@ -455,7 +696,6 @@ public final class MainActivity extends Activity {
     }
 
     private void publishModelDownloadStatus(String state, int percent, long received, long total, String message) {
-        if (webView == null) return;
         JSONObject status = new JSONObject();
         try {
             status.put("state", state);
@@ -464,8 +704,7 @@ public final class MainActivity extends Activity {
             status.put("total", total);
             status.put("message", message);
         } catch (JSONException ignored) { }
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")", null));
+        postWebViewJavascript("window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")");
     }
 
     private JSONObject workspaceStatus(String state, String message) {
@@ -478,11 +717,333 @@ public final class MainActivity extends Activity {
     }
 
     private void publishWorkspaceStatus(JSONObject status) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")", null));
+        postWebViewJavascript("window.onNexusWorkspaceStatus && window.onNexusWorkspaceStatus(" + status.toString() + ")");
     }
 
+
+    private static final class WorkspaceUpdate {
+        final Uri uri;
+        final String path;
+        final byte[] before;
+        final byte[] after;
+        final boolean created;
+        final String parentPath;
+        WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after) {
+            this(uri, path, before, after, false, "");
+        }
+        WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after, boolean created) {
+            this(uri, path, before, after, created, "");
+        }
+        WorkspaceUpdate(Uri uri, String path, byte[] before, byte[] after, boolean created, String parentPath) {
+            this.uri = uri; this.path = path; this.before = before; this.after = after;
+            this.created = created; this.parentPath = parentPath == null ? "" : parentPath;
+        }
+    }
+
+    private static final class WorkspaceDirectoryCreation {
+        final Uri uri;
+        final String path;
+        WorkspaceDirectoryCreation(Uri uri, String path) { this.uri = uri; this.path = path; }
+    }
+
+    private JSONObject workspaceApplyResult(boolean ok, String message, int applied, boolean rollbackComplete) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("ok", ok); result.put("message", message);
+            result.put("applied", applied); result.put("rollbackComplete", rollbackComplete);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishWorkspaceApply(JSONObject result) {
+        postWebViewJavascript("window.onNexusWorkspaceApply && window.onNexusWorkspaceApply(" + result.toString() + ")");
+    }
+
+    private JSONObject applyWorkspaceUpdatesInternal(String payload) throws Exception {
+        String stored = getSharedPreferences(WORKSPACE_PREFS, MODE_PRIVATE).getString("uri", "");
+        if (stored.isEmpty()) throw new SecurityException("Сначала выбери рабочую папку");
+        JSONObject request = new JSONObject(payload);
+        org.json.JSONArray operations = request.optJSONArray("operations");
+        if (operations == null || operations.length() < 1 || operations.length() > 20)
+            throw new IllegalArgumentException("Разрешено от 1 до 20 изменений за один раз");
+        Uri treeUri = Uri.parse(stored);
+        ArrayList<WorkspaceUpdate> prepared = new ArrayList<>();
+        Set<String> paths = new HashSet<>();
+        for (int i = 0; i < operations.length(); i++) {
+            JSONObject op = operations.getJSONObject(i);
+            String type = op.optString("type", "");
+            if (!"update".equals(type) && !"create".equals(type))
+                throw new SecurityException("Удаление файлов пока запрещено");
+            String path = op.optString("path", "");
+            String content = op.optString("content", null);
+            String expectedHash = op.optString("expectedSha256", "");
+            if (!isSafeWorkspaceUpdatePath(path) || !paths.add(path))
+                throw new SecurityException("Недопустимый или повторяющийся путь: " + path);
+            if (content == null || content.length() > 20000 || content.indexOf(0) >= 0)
+                throw new IllegalArgumentException("Содержимое файла превышает лимит или содержит NUL");
+            if ("create".equals(type)) {
+                if (!expectedHash.isEmpty()) throw new SecurityException("Для нового файла контрольная сумма не допускается");
+                if (findWorkspaceFileUri(treeUri, path) != null
+                        || findWorkspaceDirectoryUri(treeUri, path) != null)
+                    throw new IllegalStateException("Файл или папка уже существуют, перезапись запрещена: " + path);
+                int slash = path.lastIndexOf('/');
+                String parentPath = slash < 0 ? "" : path.substring(0, slash);
+                String name = slash < 0 ? path : path.substring(slash + 1);
+                Uri parentUri = findWorkspaceDirectoryUri(treeUri, parentPath);
+                prepared.add(new WorkspaceUpdate(parentUri, path, new byte[0],
+                        content.getBytes(StandardCharsets.UTF_8), true, parentPath));
+                continue;
+            }
+            if (!expectedHash.matches("(?i)[0-9a-f]{64}"))
+                throw new SecurityException("Отсутствует контрольная сумма исходного файла");
+            Uri fileUri = findWorkspaceFileUri(treeUri, path);
+            if (fileUri == null) throw new IllegalStateException("Файл не найден: " + path);
+            byte[] before;
+            try (InputStream input = getContentResolver().openInputStream(fileUri)) {
+                if (input == null) throw new IllegalStateException("Не удалось открыть: " + path);
+                before = readBounded(input, WORKSPACE_MAX_FILE_BYTES);
+            }
+            if (before.length > WORKSPACE_MAX_FILE_BYTES)
+                throw new IllegalArgumentException("Файл слишком большой: " + path);
+            if (!sha256(before).equalsIgnoreCase(expectedHash))
+                throw new IllegalStateException("Файл изменился после просмотра diff. Просканируй проект заново: " + path);
+            byte[] after = content.getBytes(StandardCharsets.UTF_8);
+            prepared.add(new WorkspaceUpdate(fileUri, path, before, after));
+        }
+
+        ArrayList<WorkspaceUpdate> applied = new ArrayList<>();
+        ArrayList<WorkspaceDirectoryCreation> createdDirectories = new ArrayList<>();
+        try {
+            for (WorkspaceUpdate update : prepared) {
+                if (update.created) {
+                    String name = update.path.substring(update.path.lastIndexOf('/') + 1);
+                    Uri parentUri = update.uri != null ? update.uri
+                            : ensureWorkspaceDirectoryUri(treeUri, update.parentPath, createdDirectories);
+                    if (parentUri == null) throw new IllegalStateException("Не удалось подготовить папку: " + update.parentPath);
+                    Uri createdUri = DocumentsContract.createDocument(getContentResolver(), parentUri,
+                            mimeTypeForWorkspaceFile(name), name);
+                    if (createdUri == null) throw new IllegalStateException("Не удалось создать файл: " + update.path);
+                    WorkspaceUpdate created = new WorkspaceUpdate(createdUri, update.path, update.before, update.after, true);
+                    applied.add(created);
+                    String actualName = readWorkspaceDocumentName(createdUri);
+                    if (!name.equals(actualName))
+                        throw new IllegalStateException("Хранилище изменило имя нового файла: ожидалось "
+                                + name + ", получено " + actualName);
+                    try (java.io.OutputStream output = getContentResolver().openOutputStream(createdUri, "w")) {
+                        if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
+                        output.write(update.after); output.flush();
+                    }
+                } else {
+                    byte[] current;
+                    try (InputStream input = getContentResolver().openInputStream(update.uri)) {
+                        if (input == null) throw new IllegalStateException("Не удалось повторно проверить: " + update.path);
+                        current = readBounded(input, WORKSPACE_MAX_FILE_BYTES);
+                    }
+                    if (!sha256(current).equals(sha256(update.before)))
+                        throw new IllegalStateException("Файл был изменён параллельно: " + update.path);
+                    applied.add(update);
+                    try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
+                        if (output == null) throw new IllegalStateException("Нет доступа на запись: " + update.path);
+                        output.write(update.after); output.flush();
+                    }
+                }
+            }
+        } catch (Exception failure) {
+            boolean rollbackComplete = true;
+            for (int i = applied.size() - 1; i >= 0; i--) {
+                WorkspaceUpdate update = applied.get(i);
+                try {
+                    if (update.created) {
+                        if (!DocumentsContract.deleteDocument(getContentResolver(), update.uri))
+                            throw new IllegalStateException("created file could not be removed");
+                    } else {
+                        try (java.io.OutputStream output = getContentResolver().openOutputStream(update.uri, "wt")) {
+                            if (output == null) throw new IllegalStateException("rollback stream unavailable");
+                            output.write(update.before); output.flush();
+                        }
+                    }
+                } catch (Exception rollbackError) { rollbackComplete = false; }
+            }
+            for (int i = createdDirectories.size() - 1; i >= 0; i--) {
+                WorkspaceDirectoryCreation directory = createdDirectories.get(i);
+                try {
+                    if (!isWorkspaceDirectoryEmpty(treeUri, directory.uri)
+                            || !DocumentsContract.deleteDocument(getContentResolver(), directory.uri))
+                        throw new IllegalStateException("created directory is no longer empty");
+                } catch (Exception rollbackError) { rollbackComplete = false; }
+            }
+            throw new IllegalStateException(failure.getMessage()
+                    + (rollbackComplete ? " (предыдущие изменения восстановлены)" : " (ОШИБКА ОТКАТА: проверь файлы вручную)"));
+        }
+        return workspaceApplyResult(true, "Изменения записаны. Просканируй проект повторно перед тестированием.",
+                applied.size(), true);
+    }
+
+    private boolean isSafeWorkspaceUpdatePath(String path) {
+        if (path == null || path.isEmpty() || path.length() > 240 || path.startsWith("/")
+                || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0
+                || containsControlCharacter(path)
+                || path.matches("(?i).*(^|/)(\\.env(?:\\..*)?|id_rsa|id_ed25519|credentials(?:\\.json)?|secrets?\\.json)(/|$).*"))
+            return false;
+        String[] parts = path.split("/", -1);
+        if (parts.length > 32) return false;
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            if (part.isEmpty() || part.equals(".") || part.equals("..") || part.startsWith(".")) return false;
+            if (i < parts.length - 1 && isIgnoredDirectory(part.toLowerCase(Locale.ROOT))) return false;
+        }
+        return isAllowedWorkspaceFile(parts[parts.length - 1]);
+    }
+
+    private boolean containsControlCharacter(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch == 0x7f) return true;
+        }
+        return false;
+    }
+
+    private String mimeTypeForWorkspaceFile(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".xml")) return "application/xml";
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".js") || lower.endsWith(".ts") || lower.endsWith(".txt")
+                || lower.endsWith(".md") || lower.endsWith(".java") || lower.endsWith(".kt")
+                || lower.endsWith(".py") || lower.endsWith(".yml") || lower.endsWith(".yaml")
+                || lower.endsWith(".gradle") || lower.endsWith(".kts") || lower.endsWith(".cmake")
+                || lower.endsWith(".properties") || lower.endsWith(".sh") || lower.endsWith(".sql")
+                || lower.endsWith(".toml") || lower.endsWith(".c") || lower.endsWith(".h")
+                || lower.endsWith(".cc") || lower.endsWith(".cpp") || lower.endsWith(".hpp")
+                || lower.endsWith(".swift") || lower.endsWith(".dart") || lower.endsWith(".go")
+                || lower.endsWith(".rs") || lower.endsWith(".scss") || lower.endsWith(".vue")
+                || lower.endsWith(".svelte"))
+            return "text/plain";
+        return "application/octet-stream";
+    }
+
+    private String readWorkspaceDocumentName(Uri documentUri) throws Exception {
+        try (Cursor cursor = getContentResolver().query(documentUri,
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            int column = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            return column >= 0 ? cursor.getString(column) : null;
+        }
+    }
+
+    private Uri ensureWorkspaceDirectoryUri(Uri treeUri, String relativePath,
+                                             ArrayList<WorkspaceDirectoryCreation> created) throws Exception {
+        Uri currentUri = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri, DocumentsContract.getTreeDocumentId(treeUri));
+        String currentPath = "";
+        if (relativePath == null || relativePath.isEmpty()) return currentUri;
+        for (String part : relativePath.split("/")) {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    treeUri, DocumentsContract.getDocumentId(currentUri));
+            String foundId = null;
+            boolean conflictingFile = false;
+            try (Cursor cursor = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+                if (cursor == null) throw new IllegalStateException("Не удалось прочитать содержимое папки " + currentPath);
+                while (cursor.moveToNext()) {
+                    if (part.equals(cursor.getString(1))) {
+                        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))
+                            foundId = cursor.getString(0);
+                        else conflictingFile = true;
+                        break;
+                    }
+                }
+            }
+            if (conflictingFile) throw new IllegalStateException("На месте папки уже существует файл: " + part);
+            if (foundId != null) {
+                currentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, foundId);
+            } else {
+                Uri directoryUri = DocumentsContract.createDocument(getContentResolver(), currentUri,
+                        DocumentsContract.Document.MIME_TYPE_DIR, part);
+                if (directoryUri == null) throw new IllegalStateException("Не удалось создать папку: " + part);
+                String actualName = readWorkspaceDocumentName(directoryUri);
+                if (!part.equals(actualName)) {
+                    try { DocumentsContract.deleteDocument(getContentResolver(), directoryUri); }
+                    catch (Exception ignored) { }
+                    throw new IllegalStateException("Хранилище изменило имя папки: " + part);
+                }
+                currentUri = directoryUri;
+                created.add(new WorkspaceDirectoryCreation(directoryUri,
+                        currentPath.isEmpty() ? part : currentPath + "/" + part));
+            }
+            currentPath = currentPath.isEmpty() ? part : currentPath + "/" + part;
+        }
+        return currentUri;
+    }
+
+    private boolean isWorkspaceDirectoryEmpty(Uri treeUri, Uri directoryUri) throws Exception {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                treeUri, DocumentsContract.getDocumentId(directoryUri));
+        try (Cursor cursor = getContentResolver().query(children,
+                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+            if (cursor == null) return false;
+            return !cursor.moveToFirst();
+        }
+    }
+
+    private Uri findWorkspaceDirectoryUri(Uri treeUri, String relativePath) throws Exception {
+        String parentId = DocumentsContract.getTreeDocumentId(treeUri);
+        if (relativePath == null || relativePath.isEmpty())
+            return DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+        for (String part : relativePath.split("/")) {
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+            String found = null;
+            try (Cursor cursor = getContentResolver().query(children,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+                if (cursor == null) return null;
+                while (cursor.moveToNext()) {
+                    if (part.equals(cursor.getString(1))
+                            && DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                        found = cursor.getString(0); break;
+                    }
+                }
+            }
+            if (found == null) return null;
+            parentId = found;
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+    }
+
+    private Uri findWorkspaceFileUri(Uri treeUri, String relativePath) throws Exception {
+        String[] parts = relativePath.split("/");
+        String parentId = DocumentsContract.getTreeDocumentId(treeUri);
+        for (int i = 0; i < parts.length; i++) {
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+            String foundId = null, foundMime = null;
+            String[] projection = new String[] {
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            try (Cursor cursor = getContentResolver().query(childrenUri, projection, null, null, null)) {
+                if (cursor == null) return null;
+                int idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+                int nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                int mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
+                while (cursor.moveToNext()) {
+                    if (parts[i].equals(cursor.getString(nameColumn))) {
+                        foundId = cursor.getString(idColumn); foundMime = cursor.getString(mimeColumn); break;
+                    }
+                }
+            }
+            if (foundId == null) return null;
+            boolean directory = DocumentsContract.Document.MIME_TYPE_DIR.equals(foundMime);
+            if (i < parts.length - 1 && !directory) return null;
+            if (i == parts.length - 1 && directory) return null;
+            parentId = foundId;
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId);
+    }
 
     private JSONObject workspaceScanError(String message) {
         JSONObject result = new JSONObject();
@@ -492,9 +1053,7 @@ public final class MainActivity extends Activity {
     }
 
     private void publishWorkspaceScan(JSONObject result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusWorkspaceScan && window.onNexusWorkspaceScan(" + result.toString() + ")", null));
+        postWebViewJavascript("window.onNexusWorkspaceScan && window.onNexusWorkspaceScan(" + result.toString() + ")");
     }
 
     private JSONObject scanWorkspaceFiles() throws Exception {
@@ -618,6 +1177,18 @@ public final class MainActivity extends Activity {
         return hex.toString();
     }
 
+    private String sha256File(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        StringBuilder hex = new StringBuilder(64);
+        for (byte value : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return hex.toString();
+    }
+
     private boolean isIgnoredDirectory(String name) {
         return name.equals(".git") || name.equals("node_modules") || name.equals("build")
                 || name.equals(".gradle") || name.equals(".idea") || name.equals(".expo")
@@ -686,16 +1257,52 @@ public final class MainActivity extends Activity {
         return result.toString();
     }
 
+    private String loadNativeModel(ParcelFileDescriptor descriptor) throws Exception {
+        visionReadyInMemory = false;
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String mmprojPath = prefs.getString("mmproj_path", "");
+        File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
+        if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
+        String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
+        JSONObject loadStatus = new JSONObject(result);
+        visionReadyInMemory = loadStatus.optBoolean("ok", false) && loadStatus.optBoolean("visionReady", false);
+        prefs.edit().putBoolean("vision_ready", visionReadyInMemory)
+                .putString("vision_message", loadStatus.optString("visionMessage", "Vision-модуль не активирован")).apply();
+        return result;
+    }
+
+    private boolean enqueueInference(Runnable task) {
+        try {
+            inferenceExecutor.execute(task);
+            return true;
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            return false;
+        }
+    }
+
+    private void postWebViewJavascript(String javascript) {
+        WebView target = webView;
+        if (target == null) return;
+        target.post(() -> {
+            if (webView != target) return;
+            try {
+                target.evaluateJavascript(javascript, null);
+            } catch (IllegalStateException ignored) {
+                // The WebView may be tearing down while a background task completes.
+            }
+        });
+    }
+
     private void publishInferenceStatus(String result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")", null));
+        postWebViewJavascript("window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")");
     }
 
     private void publishGenerated(String result) {
-        if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusGenerated && window.onNexusGenerated(" + JSONObject.quote(result) + ")", null));
+        postWebViewJavascript("window.onNexusGenerated && window.onNexusGenerated(" + JSONObject.quote(result) + ")");
+    }
+
+    private void publishVisionResult(String result) {
+        postWebViewJavascript("window.onNexusVisionResult && window.onNexusVisionResult(" + result + ")");
     }
 
     private JSONObject inspectNativeModel(Uri uri) {
@@ -839,13 +1446,234 @@ public final class MainActivity extends Activity {
     }
 
     private void publishModelStatus(JSONObject status) {
+        postWebViewJavascript("window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")");
+    }
+
+    private JSONObject mmprojStatus(String state, String message) {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("state", state);
+            result.put("message", message);
+            result.put("inferenceReady", false);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private void publishMmprojStatus(JSONObject status) {
+        postWebViewJavascript("window.onNexusMmprojStatus && window.onNexusMmprojStatus(" + status.toString() + ")");
+    }
+
+    private void handleMmprojResult(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            publishMmprojStatus(mmprojStatus("missing", "Выбор mmproj отменён"));
+            return;
+        }
+        Uri uri = data.getData();
+        File temporary = null;
+        try {
+            if (!"content".equalsIgnoreCase(uri.getScheme()))
+                throw new IllegalArgumentException("Поддерживаются только документы Android");
+            String name = queryDisplayName(uri);
+            if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".gguf"))
+                throw new IllegalArgumentException("Выбери projector-файл с расширением .gguf");
+            long declaredSize = querySize(uri);
+            if (declaredSize > MAX_MMPROJ_BYTES)
+                throw new IllegalArgumentException("mmproj превышает лимит 2 ГБ");
+            StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+            if (declaredSize > 0 && storage.getAvailableBytes() < declaredSize + 64L * 1024L * 1024L)
+                throw new IllegalStateException("Недостаточно свободного места для копии mmproj");
+            File directory = new File(getFilesDir(), "models");
+            if (!directory.exists() && !directory.mkdirs())
+                throw new IllegalStateException("Не удалось создать каталог моделей");
+            temporary = new File(directory, "vision-mmproj.gguf.part");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long total = 0;
+            byte[] header = new byte[8];
+            int headerCount = 0;
+            try (InputStream input = getContentResolver().openInputStream(uri);
+                 FileOutputStream output = new FileOutputStream(temporary, false)) {
+                if (input == null) throw new IllegalStateException("Не удалось открыть mmproj");
+                byte[] buffer = new byte[256 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    if (total > MAX_MMPROJ_BYTES)
+                        throw new IllegalArgumentException("mmproj превышает лимит 2 ГБ");
+                    if (headerCount < header.length) {
+                        int copy = Math.min(count, header.length - headerCount);
+                        System.arraycopy(buffer, 0, header, headerCount, copy);
+                        headerCount += copy;
+                    }
+                    digest.update(buffer, 0, count);
+                    output.write(buffer, 0, count);
+                }
+                output.flush();
+                output.getFD().sync();
+            }
+            long formatVersion = ((long) header[4] & 0xff)
+                    | (((long) header[5] & 0xff) << 8)
+                    | (((long) header[6] & 0xff) << 16)
+                    | (((long) header[7] & 0xff) << 24);
+            if (total < 8 || headerCount != 8 || header[0] != 'G' || header[1] != 'G'
+                    || header[2] != 'U' || header[3] != 'F' || formatVersion < 2 || formatVersion > 3)
+                throw new IllegalArgumentException("Файл не прошёл проверку сигнатуры/версии GGUF");
+            File target = new File(directory, "vision-mmproj.gguf");
+            File backup = new File(directory, "vision-mmproj.gguf.bak");
+            if (backup.exists() && !backup.delete())
+                throw new IllegalStateException("Не удалось очистить резервную копию mmproj");
+            boolean backedUp = target.exists();
+            if (backedUp && !target.renameTo(backup))
+                throw new IllegalStateException("Не удалось сохранить предыдущий mmproj");
+            if (!temporary.renameTo(target)) {
+                if (backedUp) backup.renameTo(target);
+                throw new IllegalStateException("Не удалось сохранить mmproj в памяти приложения");
+            }
+            if (backedUp) backup.delete();
+            StringBuilder hash = new StringBuilder(64);
+            for (byte value : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            visionReadyInMemory = false;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("mmproj_path", target.getAbsolutePath())
+                    .putString("mmproj_name", name)
+                    .putLong("mmproj_size", total)
+                    .putString("mmproj_sha256", hash.toString())
+                    .putBoolean("vision_ready", false)
+                    .putString("vision_message", "mmproj сохранён. Нажми «Загрузить в память», чтобы проверить совместимость с текстовой моделью")
+                    .apply();
+            JSONObject status = mmprojStatus("selected",
+                    "mmproj сохранён. Нажми «Загрузить в память», чтобы проверить совместимость с текстовой моделью");
+            status.put("name", name);
+            status.put("size", total);
+            status.put("sha256", hash.toString());
+            publishMmprojStatus(status);
+        } catch (Exception error) {
+            if (temporary != null && temporary.exists()) temporary.delete();
+            publishMmprojStatus(mmprojStatus("error", "Не удалось установить mmproj: " + error.getMessage()));
+        }
+    }
+
+    private void deleteCameraPhotoIfOwned(String photoPath) {
+        if (photoPath == null || photoPath.trim().isEmpty()) return;
+        try {
+            File photo = new File(photoPath).getAbsoluteFile();
+            File canonicalPhoto = photo.getCanonicalFile();
+            File pictures = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+            File cache = getCacheDir();
+            boolean owned = isDirectChildOf(photo, pictures) || isDirectChildOf(photo, cache);
+            boolean canonicalOwned = isDirectChildOf(canonicalPhoto, pictures) || isDirectChildOf(canonicalPhoto, cache);
+            if (owned && canonicalOwned && photo.isFile()) photo.delete();
+        } catch (java.io.IOException ignored) {
+            // Leave an unverified path untouched rather than deleting outside app storage.
+        }
+    }
+
+    private boolean isDirectChildOf(File candidate, File parent) throws java.io.IOException {
+        if (candidate == null || parent == null) return false;
+        File canonicalParent = parent.getCanonicalFile();
+        File absoluteParent = candidate.getAbsoluteFile().getParentFile();
+        return absoluteParent != null && absoluteParent.getCanonicalFile().equals(canonicalParent);
+    }
+
+    private byte[] compressCameraPhoto(File photo) throws java.io.IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new java.io.IOException("Не удалось определить размер снимка");
+        }
+
+        int sampleSize = 1;
+        while (Math.max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 1600) {
+            sampleSize *= 2;
+        }
+        final int maxBytes = 1800 * 1024;
+        final int[] qualities = {82, 72, 62, 52};
+        final int rotationDegrees = new ExifInterface(photo.getAbsolutePath()).getRotationDegrees();
+
+        for (int attempt = 0; attempt < 6; attempt++) {
+            BitmapFactory.Options decode = new BitmapFactory.Options();
+            decode.inSampleSize = sampleSize;
+            decode.inPreferredConfig = Bitmap.Config.RGB_565;
+            Bitmap bitmap = BitmapFactory.decodeFile(photo.getAbsolutePath(), decode);
+            if (bitmap == null) {
+                throw new java.io.IOException("Не удалось декодировать снимок");
+            }
+            Bitmap orientedBitmap = bitmap;
+            try {
+                if (rotationDegrees != 0) {
+                    Matrix rotation = new Matrix();
+                    rotation.postRotate(rotationDegrees);
+                    orientedBitmap = Bitmap.createBitmap(bitmap, 0, 0,
+                            bitmap.getWidth(), bitmap.getHeight(), rotation, true);
+                }
+                for (int quality : qualities) {
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    if (!orientedBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                        throw new java.io.IOException("Не удалось сжать снимок в JPEG");
+                    }
+                    byte[] bytes = output.toByteArray();
+                    if (bytes.length > 0 && bytes.length <= maxBytes) return bytes;
+                }
+            } finally {
+                if (orientedBitmap != bitmap) orientedBitmap.recycle();
+                bitmap.recycle();
+            }
+            sampleSize *= 2;
+        }
+        throw new java.io.IOException("Не удалось уменьшить снимок до безопасного размера");
+    }
+
+    private void publishCameraResult(String imageData, String error) {
         if (webView == null) return;
-        webView.post(() -> webView.evaluateJavascript(
-                "window.onNexusModelStatus && window.onNexusModelStatus(" + status.toString() + ")", null));
+        try {
+            JSONObject result = new JSONObject();
+            result.put("dataUrl", imageData == null ? JSONObject.NULL : imageData);
+            result.put("error", error == null ? JSONObject.NULL : error);
+            postWebViewJavascript("window.onNexusCameraResult && window.onNexusCameraResult(" + result.toString() + ")");
+        } catch (JSONException ignored) { }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == CAMERA_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                String photoPath = data.getStringExtra(CameraActivity.EXTRA_IMAGE_PATH);
+                try {
+                    imageProcessingExecutor.execute(() -> {
+                        File photo = null;
+                        try {
+                            if (photoPath == null) throw new java.io.IOException("Путь к снимку не получен");
+                            photo = new File(photoPath);
+                            long length = photo.length();
+                            if (!photo.isFile() || length <= 0 || length > 20L * 1024L * 1024L) {
+                                throw new java.io.IOException("Снимок пустой или превышает лимит 20 МБ");
+                            }
+                            byte[] jpeg = compressCameraPhoto(photo);
+                            String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+                            publishCameraResult("data:image/jpeg;base64," + encoded, null);
+                        } catch (Exception error) {
+                            publishCameraResult(null, "Не удалось прочитать снимок: " + error.getMessage());
+                        } finally {
+                            if (photo != null && photo.exists()) photo.delete();
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException error) {
+                    deleteCameraPhotoIfOwned(photoPath);
+                    publishCameraResult(null, "Обработка снимка уже остановлена");
+                }
+            } else {
+                publishCameraResult(null, "Съёмка отменена");
+            }
+            return;
+        }
+        if (requestCode == MMPROJ_PICKER_REQUEST) {
+            try {
+                inferenceExecutor.execute(() -> handleMmprojResult(resultCode, data));
+            } catch (java.util.concurrent.RejectedExecutionException error) {
+                publishMmprojStatus(mmprojStatus("error", "Обработчик моделей уже остановлен. Повтори выбор после перезапуска приложения"));
+            }
+            return;
+        }
         if (requestCode == WORKSPACE_PICKER_REQUEST) {
             handleWorkspaceResult(resultCode, data);
             return;
@@ -878,10 +1706,24 @@ public final class MainActivity extends Activity {
             filePathCallback = null;
         }
         inferenceExecutor.shutdownNow();
-        if (nativeLoaded) nativeReleaseModel();
+        imageProcessingExecutor.shutdownNow();
+        visionReadyInMemory = false;
         if (webView != null) {
             webView.destroy();
             webView = null;
+        }
+        // Native inference may still be unwinding after shutdownNow(). Never wait for
+        // the JNI mutex on Android's main thread while releasing the model.
+        if (nativeLoaded) {
+            Thread releaseThread = new Thread(() -> {
+                try {
+                    nativeReleaseModel();
+                } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+                    // Activity teardown must not crash if the native runtime is unavailable.
+                }
+            }, "NexusNativeRelease");
+            releaseThread.setDaemon(true);
+            releaseThread.start();
         }
         super.onDestroy();
     }

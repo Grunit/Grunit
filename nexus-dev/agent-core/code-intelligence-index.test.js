@@ -6,7 +6,7 @@ const index = buildCodeIndex([
   { path: "src/util.js", content: "export function helper() {}" },
 ]);
 assert.equal(index.files, 2);
-assert.equal(index.symbols, 4);
+assert.equal(index.symbols, 3);
 assert.deepEqual(index.edges, [{ from: "src/main.js", to: "src/util.js" }]);
 assert.throws(() => buildCodeIndex([{ path: "../escape.js", content: "" }]), /Unsafe/);
 assert.throws(() => buildCodeIndex([{ path: "a.js", content: "" }, { path: "a.js", content: "" }]), /Duplicate/);

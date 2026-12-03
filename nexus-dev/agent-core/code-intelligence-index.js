@@ -10,10 +10,10 @@ function normalizePath(path) {
 
 function collectSymbols(content) {
   const patterns = [
-    /\\bclass\\s+([A-Za-z_$][\\w$]*)/g,
-    /\\binterface\\s+([A-Za-z_$][\\w$]*)/g,
-    /\\b(?:function|fun)\\s+([A-Za-z_$][\\w$]*)/g,
-    /\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:function|\\([^)]*\\)\\s*=>)/g,
+    /\bclass\s+([A-Za-z_$][\w$]*)/g,
+    /\binterface\s+([A-Za-z_$][\w$]*)/g,
+    /\b(?:function|fun)\s+([A-Za-z_$][\w$]*)/g,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function|\([^)]*\)\s*=>)/g,
   ];
   const symbols = new Set();
   for (const pattern of patterns) {
@@ -25,9 +25,9 @@ function collectSymbols(content) {
 function collectImports(path, content) {
   const imports = new Set();
   const patterns = [
-    /\\bfrom\\s+["']([^"']+)["']/g,
-    /\\bimport\\s+["']([^"']+)["']/g,
-    /\\bimport\\s*\\([^)]*?["']([^"']+)["']\\s*\\)/g,
+    /\bfrom\s+["']([^"']+)["']/g,
+    /\bimport\s+["']([^"']+)["']/g,
+    /\bimport\s*\([^)]*?["']([^"']+)["']\s*\)/g,
   ];
   for (const pattern of patterns) {
     for (const match of content.matchAll(pattern)) {

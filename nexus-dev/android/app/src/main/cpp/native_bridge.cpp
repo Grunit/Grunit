@@ -9,21 +9,26 @@
 #include <chrono>
 #include <string>
 #include <vector>
+#include <memory>
 
 #if NEXUS_HAS_LLAMA
 #include "llama.h"
 #include "ggml-backend.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 #endif
 
 namespace {
 std::mutex g_mutex;
 #if NEXUS_HAS_LLAMA
 llama_model * g_model = nullptr;
+mtmd_context * g_mtmd = nullptr;
 llama_context * g_context = nullptr;
 FILE * g_model_file = nullptr;
 bool g_backend_ready = false;
 
 void release_model_locked() {
+    if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     if (g_model_file) { std::fclose(g_model_file); g_model_file = nullptr; }
@@ -92,7 +97,7 @@ Java_dev_nexus_agent_MainActivity_nativeInspectModel(JNIEnv* env, jclass, jint f
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_nexus_agent_MainActivity_nativeLoadModel(
-        JNIEnv *env, jclass, jint fd, jstring native_lib_dir, jint requested_context) {
+        JNIEnv *env, jclass, jint fd, jstring native_lib_dir, jint requested_context, jstring mmproj_path) {
 #if NEXUS_HAS_LLAMA
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model_locked();
@@ -137,13 +142,32 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     g_model = model;
     g_context = context;
     g_model_file = file;
+    bool vision_ready = false;
+    std::string vision_message = "Vision-модуль не выбран";
+    const char * projector_path = mmproj_path ? env->GetStringUTFChars(mmproj_path, nullptr) : nullptr;
+    if (projector_path && projector_path[0] != '\0') {
+        auto mtmd_params = mtmd_context_params_default();
+        mtmd_params.use_gpu = false;
+        mtmd_params.n_threads = 4;
+        mtmd_params.warmup = false;
+        g_mtmd = mtmd_init_from_file(projector_path, g_model, mtmd_params);
+        if (g_mtmd && mtmd_support_vision(g_mtmd)) {
+            vision_ready = true;
+            vision_message = "Vision-проектор загружен и совместим с текстовой моделью";
+        } else {
+            if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; }
+            vision_message = "mmproj не удалось загрузить для этой модели. Проверь совместимость пары GGUF";
+        }
+    }
+    if (projector_path) env->ReleaseStringUTFChars(mmproj_path, projector_path);
     char desc[128] = {};
     llama_model_desc(g_model, desc, sizeof(desc));
-    char output[320];
-    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\"}", json_escape(desc).c_str(), context_size);
+    char output[640];
+    std::snprintf(output, sizeof(output), "{\"ok\":true,\"model\":\"%s\",\"context\":%d,\"runtime\":\"llama.cpp\",\"visionReady\":%s,\"visionMessage\":\"%s\"}",
+            json_escape(desc).c_str(), context_size, vision_ready ? "true" : "false", json_escape(vision_message).c_str());
     return env->NewStringUTF(output);
 #else
-    (void) fd; (void) native_lib_dir; (void) requested_context;
+    (void) fd; (void) native_lib_dir; (void) requested_context; (void) mmproj_path;
     return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
 #endif
 }
@@ -167,7 +191,7 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     std::string formatted_prompt = prompt;
     bool template_applied = false;
     const char * chat_template = llama_model_chat_template(g_model, nullptr);
-    if (chat_template && chat_template[0] != '\\0') {
+    if (chat_template && chat_template[0] != '\0') {
         const llama_chat_message messages[] = {
             {"system", "You are NEXUS DEV, an offline software development assistant. Reply in Russian unless asked otherwise. Be precise. Never claim to have edited files, run commands, or tested code unless the host explicitly reports that result."},
             {"user", prompt.c_str()}
@@ -245,6 +269,140 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
             + ",\"generation_ms\":" + std::to_string(generation_ms) + "}");
 #else
     (void) jprompt; (void) max_tokens;
+    return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
+#endif
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_nexus_agent_MainActivity_nativeGenerateImage(
+        JNIEnv *env, jclass, jbyteArray image_bytes, jstring jprompt, jint max_tokens) {
+#if NEXUS_HAS_LLAMA
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_context) return json_string(env, "{\"ok\":false,\"message\":\"Сначала загрузи текстовую модель\"}");
+    if (!g_mtmd || !mtmd_support_vision(g_mtmd)) return json_string(env, "{\"ok\":false,\"message\":\"Vision-проектор не загружен или несовместим с моделью. Выбери mmproj и перезагрузи модель\"}");
+    if (!image_bytes || !jprompt) return json_string(env, "{\"ok\":false,\"message\":\"Не передано изображение или описание задачи\"}");
+
+    const jsize image_size = env->GetArrayLength(image_bytes);
+    if (image_size <= 0 || image_size > 1800 * 1024) return json_string(env, "{\"ok\":false,\"message\":\"Размер JPEG должен быть от 1 байта до 1,8 МБ\"}");
+    std::vector<unsigned char> image(static_cast<size_t>(image_size));
+    env->GetByteArrayRegion(image_bytes, 0, image_size, reinterpret_cast<jbyte *>(image.data()));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return json_string(env, "{\"ok\":false,\"message\":\"Не удалось прочитать JPEG из Android\"}");
+    }
+
+    const char * raw_prompt = env->GetStringUTFChars(jprompt, nullptr);
+    if (!raw_prompt) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось прочитать вопрос к изображению\"}");
+    std::string prompt(raw_prompt);
+    env->ReleaseStringUTFChars(jprompt, raw_prompt);
+    if (prompt.empty() || prompt.size() > 10000) return json_string(env, "{\"ok\":false,\"message\":\"Вопрос пустой или превышает 10 КБ\"}");
+
+    const std::string user_content = prompt + "\n" + mtmd_get_marker(g_mtmd);
+    std::string formatted_prompt = user_content;
+    bool template_applied = false;
+    const char * chat_template = llama_model_chat_template(g_model, nullptr);
+    if (chat_template && chat_template[0] != '\0') {
+        const llama_chat_message messages[] = {
+            {"system", "You are NEXUS DEV, an offline visual software development assistant. Reply in Russian unless asked otherwise. Describe only visible evidence. If the image is a screenshot or code, explain relevant details accurately."},
+            {"user", user_content.c_str()}
+        };
+        const size_t suggested = user_content.size() * 2 + 2048;
+        std::vector<char> rendered(suggested);
+        const int32_t rendered_size = llama_chat_apply_template(
+                chat_template, messages, sizeof(messages) / sizeof(messages[0]),
+                true, rendered.data(), static_cast<int32_t>(rendered.size()));
+        if (rendered_size > 0 && static_cast<size_t>(rendered_size) < rendered.size()) {
+            formatted_prompt.assign(rendered.data(), static_cast<size_t>(rendered_size));
+            template_applied = true;
+        }
+    }
+    if (formatted_prompt.empty() || formatted_prompt.size() > 24000) {
+        return json_string(env, "{\"ok\":false,\"message\":\"Подготовленный запрос к изображению превышает безопасный лимит\"}");
+    }
+
+    mtmd_helper_init_opt bitmap_options = mtmd_helper_init_opt_default();
+    mtmd_helper_bitmap_wrapper wrapper = mtmd_helper_bitmap_init_from_buf(
+            g_mtmd, image.data(), image.size(), false, bitmap_options);
+    std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> bitmap(wrapper.bitmap, &mtmd_bitmap_free);
+    std::unique_ptr<mtmd_helper_video, decltype(&mtmd_helper_video_free)> video(wrapper.video_ctx, &mtmd_helper_video_free);
+    if (!bitmap) return json_string(env, "{\"ok\":false,\"message\":\"Vision-модуль не смог декодировать изображение. Проверь формат JPEG\"}");
+
+    std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(
+            mtmd_input_chunks_init(), &mtmd_input_chunks_free);
+    if (!chunks) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать контейнер vision-токенов\"}");
+    mtmd_input_text text_input = {
+        formatted_prompt.c_str(), formatted_prompt.size(), !template_applied, true
+    };
+    const mtmd_bitmap * bitmaps[] = { bitmap.get() };
+    const int32_t tokenize_result = mtmd_tokenize(g_mtmd, chunks.get(), &text_input, bitmaps, 1);
+    if (tokenize_result != 0) {
+        return json_string(env, "{\"ok\":false,\"message\":\"Не удалось подготовить изображение для этой vision-модели\"}");
+    }
+
+    llama_memory_clear(llama_get_memory(g_context), true);
+    llama_pos new_n_past = 0;
+    const int32_t eval_result = mtmd_helper_eval_chunks(
+            g_mtmd, g_context, chunks.get(), 0, 0, 512, true, &new_n_past);
+    if (eval_result != 0) {
+        llama_memory_clear(llama_get_memory(g_context), true);
+        return json_string(env, "{\"ok\":false,\"message\":\"Vision-модель не смогла обработать изображение. Проверь совместимость и доступную память\"}");
+    }
+    if (new_n_past + 8 >= static_cast<llama_pos>(llama_n_ctx(g_context))) {
+        llama_memory_clear(llama_get_memory(g_context), true);
+        return json_string(env, "{\"ok\":false,\"message\":\"Изображение и запрос не помещаются в контекст модели\"}");
+    }
+
+    llama_batch_ext * batch = llama_batch_ext_init(g_context);
+    if (!batch) {
+        llama_memory_clear(llama_get_memory(g_context), true);
+        return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать пакет генерации\"}");
+    }
+    auto sampler_params = llama_sampler_chain_default_params();
+    llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
+    if (!sampler) {
+        llama_batch_ext_free(batch);
+        llama_memory_clear(llama_get_memory(g_context), true);
+        return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать сэмплер генерации\"}");
+    }
+    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    std::string output;
+    const int limit = max_tokens < 1 ? 1 : (max_tokens > 384 ? 384 : max_tokens);
+    llama_pos position = new_n_past;
+    int generated_tokens = 0;
+    bool decode_failed = false;
+    const auto generation_start = std::chrono::steady_clock::now();
+    for (int i = 0; i < limit; ++i) {
+        const llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        if (llama_vocab_is_eog(llama_model_get_vocab(g_model), token)) break;
+        char piece[256];
+        const int32_t piece_size = llama_token_to_piece(llama_model_get_vocab(g_model), token, piece, sizeof(piece), 0, false);
+        if (piece_size > 0) output.append(piece, static_cast<size_t>(piece_size));
+        llama_sampler_accept(sampler, token);
+        llama_batch_ext_clear(batch);
+        const int32_t idx = llama_batch_ext_add_token(batch, 0, token);
+        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &position)
+                || !llama_batch_ext_set_output_logits(batch, idx, true)
+                || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            decode_failed = true;
+            break;
+        }
+        ++position;
+        ++generated_tokens;
+    }
+    const auto generation_end = std::chrono::steady_clock::now();
+    const auto generation_ms = std::chrono::duration_cast<std::chrono::milliseconds>(generation_end - generation_start).count();
+    llama_sampler_free(sampler);
+    llama_batch_ext_free(batch);
+    llama_memory_clear(llama_get_memory(g_context), true);
+    if (decode_failed) {
+        return json_string(env, std::string("{\"ok\":false,\"message\":\"Ошибка декодирования ответа vision-модели\",\"generated_tokens\":")
+                + std::to_string(generated_tokens) + "}");
+    }
+    return json_string(env, std::string("{\"ok\":true,\"text\":\"") + json_escape(output)
+            + "\",\"generated_tokens\":" + std::to_string(generated_tokens)
+            + ",\"generation_ms\":" + std::to_string(generation_ms) + "}");
+#else
+    (void) image_bytes; (void) jprompt; (void) max_tokens;
     return json_string(env, "{\"ok\":false,\"message\":\"Эта сборка не содержит llama.cpp\"}");
 #endif
 }

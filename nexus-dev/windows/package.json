@@ -1,0 +1,58 @@
+{
+  "name": "nexus-dev-desktop",
+  "version": "0.1.0",
+  "description": "NEXUS DEV desktop application for Windows",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "dev.nexus.desktop",
+    "productName": "NEXUS DEV",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "build-policy.cjs",
+      "workspace-snapshot.cjs",
+      "workspace-atomic-write.cjs",
+      "sandbox-capability.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "../android/app/src/main/assets",
+        "to": "app-ui",
+        "filter": [
+          "index.html",
+          "*.js",
+          "*.css"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "NEXUS-DEV-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NEXUS DEV",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

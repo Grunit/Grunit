@@ -6,8 +6,25 @@ import {createProjectVerifier} from "./project-verifier.js";
 export function createNodeAgentHost(workspaceRoot,{approval,commandLimits={}}={}){
  if(typeof approval!=="function")throw new TypeError("approval callback required");
  const workspace=createNodeAgentWorkspace(workspaceRoot,{approval});
- const commandHost=createNodeCommandHost(workspaceRoot,commandLimits);
- const runCommand=createCommandRunner({hostRun:commandHost.run,approval,limits:commandLimits});
+ const pendingApprovals=new Map();
+ const fingerprint=request=>JSON.stringify([request.executable,request.args,request.timeoutMs]);
+ // A one-use ticket binds approval to the exact command; raw host access fails closed.
+ const commandHost=createNodeCommandHost(workspaceRoot,{
+  ...commandLimits,
+  authorizeCommand:async request=>{
+   const key=fingerprint(request),count=pendingApprovals.get(key)||0;
+   if(count<1)return false;
+   if(count===1)pendingApprovals.delete(key);else pendingApprovals.set(key,count-1);
+   return true;
+  }
+ });
+ const approveAndTicket=async command=>{
+  if(await approval(command)!==true)return false;
+  const key=fingerprint(command);
+  pendingApprovals.set(key,(pendingApprovals.get(key)||0)+1);
+  return true;
+ };
+ const runCommand=createCommandRunner({hostRun:commandHost.run,approval:approveAndTicket,limits:commandLimits});
  const verifyProject=createProjectVerifier(runCommand);
  return Object.freeze({workspace,commandHost,runCommand,verifyProject});
 }

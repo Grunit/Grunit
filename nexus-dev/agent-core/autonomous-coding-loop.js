@@ -1,7 +1,7 @@
 // Deterministic orchestration state machine. Adapters (LLM, filesystem, tests) are injected elsewhere.
 const MAX_STEPS=40,MAX_ATTEMPTS=3,MAX_TEXT=4000;
 const text=(v,n=MAX_TEXT)=>String(v??"").slice(0,n);
-const allowed=new Set(["plan","scan","select","generate","review","apply","test","diagnose","repair","checkpoint","complete","paused","failed"]);
+const allowed=new Set(["created","plan","scan","select","generate","review","apply","test","diagnose","repair","checkpoint","complete","paused","failed"]);
 const transitions={
  created:["plan","paused"],plan:["scan","paused","failed"],scan:["select","paused","failed"],
  select:["generate","paused","failed"],generate:["review","paused","failed"],
@@ -20,12 +20,12 @@ export function createCodingSession(input={}){
 export function transitionCodingSession(session,event={}){
  if(!session||!allowed.has(session.status))throw new Error("Invalid session");
  const next=text(event.to,40),current=session.status;
+ if(next==="repair"&&session.attempts>=MAX_ATTEMPTS)throw new Error("Repair attempt limit reached");
  if(!allowed.has(next)||!transitions[current]?.includes(next))throw new Error(`Invalid transition: ${current} -> ${next}`);
  const stepCount=session.stepCount+1;
  if(stepCount>MAX_STEPS)throw new Error("Workflow step limit reached");
  if(next==="apply"&&!event.approved)throw new Error("Change approval is required before apply");
  if(next==="test"&&!event.applied)throw new Error("Changes must be applied before testing");
- if(next==="repair"&&session.attempts>=MAX_ATTEMPTS)throw new Error("Repair attempt limit reached");
  const attempts=session.attempts+(next==="repair"?1:0);
  const record={from:current,to:next,note:text(event.note,500),at:event.at??null,step:stepCount};
  const history=[...session.history,record].slice(-MAX_STEPS);
