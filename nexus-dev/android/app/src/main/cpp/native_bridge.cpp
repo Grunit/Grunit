@@ -155,8 +155,8 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
                     + lib_dir + "; libggml-cpu.so должен быть доступен для dlopen. "
                     + "Зарегистрировано backend: " + std::to_string(backend_count);
             env->ReleaseStringUTFChars(native_lib_dir, lib_dir);
-            return json_string(env, std::string("{\\"ok\\":false,\\"message\\":\\\"")
-                    + json_escape(detail) + "\\"}");
+            return json_string(env, std::string("{\"ok\":false,\"message\":\"")
+                    + json_escape(detail) + "\"}");
         }
         llama_backend_init();
         g_backend_ready = true;
