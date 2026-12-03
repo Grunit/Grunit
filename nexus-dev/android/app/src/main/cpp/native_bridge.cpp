@@ -150,7 +150,7 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
                     "Проверь прямую зависимость nexus_native от ggml-cpu. Зарегистрировано backend: "
                     + std::to_string(backend_count);
             return json_string(env, std::string(R"({"ok":false,"message":")")
-                    + json_escape(detail) + "\\"}");
+                    + json_escape(detail) + "\"}");
         }
         llama_backend_init();
         g_backend_ready = true;
