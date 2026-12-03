@@ -134,10 +134,24 @@ jobs:
           cmake --build (Join-Path $source "build") --config Release --target llama-cli --parallel
           $cli = Get-ChildItem (Join-Path $source "build") -Recurse -Filter "llama-cli.exe" | Select-Object -First 1
           if ($null -eq $cli) { throw "llama-cli.exe was not produced by the pinned llama.cpp build" }
-          # Smoke-test the executable before packaging; fail the build if the
-          # runner cannot start it or reports a missing runtime dependency.
-          & $cli.FullName --version
-          if ($LASTEXITCODE -ne 0) { throw "llama-cli.exe failed its --version startup check (exit $LASTEXITCODE)" }
+          # Print direct imports so missing app-local dependencies can be diagnosed.
+          $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          if ($dumpbin) {
+            Write-Host "llama-cli.exe direct DLL dependencies:"
+            & $dumpbin.Source /dependents $cli.FullName
+          } else {
+            Write-Warning "dumpbin.exe is unavailable; using clean-PATH startup check."
+          }
+          # Smoke-test with only Windows system folders on PATH so runner tools
+          # cannot mask a missing dependency.
+          $savedPath = $env:PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          try {
+            & $cli.FullName --version
+            if ($LASTEXITCODE -ne 0) { throw "llama-cli.exe failed its clean-PATH startup check (exit $LASTEXITCODE)" }
+          } finally {
+            $env:PATH = $savedPath
+          }
           $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Copy-Item $cli.FullName $destination
