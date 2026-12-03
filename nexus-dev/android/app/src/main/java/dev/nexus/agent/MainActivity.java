@@ -1,6 +1,8 @@
 package dev.nexus.agent;
 
 import android.app.Activity;
+import android.content.Context;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -274,6 +276,23 @@ public final class MainActivity extends Activity {
                 return;
             }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
+            try {
+                Intent serviceIntent = new Intent(MainActivity.this, ModelDownloadService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent);
+                } else {
+                    startService(serviceIntent);
+                }
+            } catch (RuntimeException serviceError) {
+                synchronized (modelDownloadLock) {
+                    modelDownloadInProgress = false;
+                    modelDownloadCancelled = false;
+                    modelDownloadCommitted = false;
+                }
+                publishModelDownloadStatus("error", 0, 0, 0,
+                        "Не удалось запустить фоновую загрузку: " + serviceError.getMessage());
+                return;
+            }
             if (!enqueueInference(() -> downloadDefaultModelFile(modelId))) {
                 synchronized (modelDownloadLock) {
                     modelDownloadInProgress = false;
@@ -281,6 +300,7 @@ public final class MainActivity extends Activity {
                     modelDownloadCommitted = false;
                 }
                 publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
+                getApplicationContext().stopService(new Intent(getApplicationContext(), ModelDownloadService.class));
             }
         }
 
@@ -717,6 +737,7 @@ public final class MainActivity extends Activity {
                 modelDownloadCancelled = false;
                 modelDownloadCommitted = false;
             }
+            getApplicationContext().stopService(new Intent(getApplicationContext(), ModelDownloadService.class));
         }
     }
 
@@ -1746,7 +1767,8 @@ public final class MainActivity extends Activity {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
         }
-        inferenceExecutor.shutdownNow();
+        // A foreground download must keep its executor alive when the WebView Activity is recreated.
+        if (!modelDownloadInProgress) inferenceExecutor.shutdownNow();
         imageProcessingExecutor.shutdownNow();
         visionReadyInMemory = false;
         if (webView != null) {
