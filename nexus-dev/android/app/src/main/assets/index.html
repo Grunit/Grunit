@@ -837,5 +837,61 @@ if(scaffoldButton){
  update();
 })();
 </script>
+<script type="module">
+import { createTaskTestCoordinator } from './task-test-coordinator.js';
+(function(){
+ const shell=document.querySelector('#creationWorkflow'); if(!shell)return;
+ const panel=document.createElement('section');
+ panel.className='card'; panel.id='taskTestEnginePanel'; panel.style.marginTop='14px';
+ panel.innerHTML='<div class="creation-workflow-title">Task Engine + Test Engine</div><p class="muted">Координатор этапов и проверка сгенерированного Android-проекта. Проверки выполняются по зависимостям; сборка и запись файлов остаются отдельными подтверждаемыми действиями.</p><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0"><div class="tag">Task Engine · план и зависимости</div><div class="tag">Test Engine · проверка проекта</div><div class="tag">Repair · повторная проверка</div></div><div class="actions"><button class="btn" id="runTaskTestEngine" type="button">Запустить проверку этапов</button><button class="btn secondary" id="clearTaskTestEngine" type="button">Очистить результат</button></div><div class="notice" id="taskTestEngineStatus" role="status" aria-live="polite">Ожидает предпросмотра проекта.</div><div class="terminal" id="taskTestEngineLog" aria-live="polite">Task Engine готов к запуску.</div>';
+ shell.append(panel);
+ const runButton=panel.querySelector('#runTaskTestEngine'), clearButton=panel.querySelector('#clearTaskTestEngine');
+ const status=panel.querySelector('#taskTestEngineStatus'), log=panel.querySelector('#taskTestEngineLog');
+ const write=(line)=>{log.textContent=(log.textContent+'\n'+line).split('\n').slice(-20).join('\n');log.scrollTop=log.scrollHeight;};
+ const checkProposal=()=>{
+  const proposal=window.scaffoldProposal;
+  if(!proposal||!proposal.files)throw new Error('Сначала сгенерируй предпросмотр Android-проекта.');
+  const files=proposal.files, names=Object.keys(files);
+  const required=['settings.gradle','build.gradle','app/build.gradle','app/src/main/AndroidManifest.xml'];
+  const missing=required.filter(name=>!Object.prototype.hasOwnProperty.call(files,name));
+  if(missing.length)throw new Error('Не найдены обязательные файлы: '+missing.join(', '));
+  if(names.length<6||names.length>20)throw new Error('Недопустимое количество файлов: '+names.length);
+  const total=names.reduce((sum,name)=>sum+String(files[name]).length,0);
+  if(total>5*1024*1024)throw new Error('Размер исходников превышает лимит 5 МБ.');
+  for(const name of names){
+   if(name.startsWith('/')||name.split(/[\\/]/).includes('..')||name.includes('\\\\'))throw new Error('Небезопасный путь: '+name);
+   if(typeof files[name]!=='string')throw new Error('Содержимое файла должно быть текстом: '+name);
+  }
+  const gradle=String(files['app/build.gradle']||'');
+  const manifest=String(files['app/src/main/AndroidManifest.xml']||'');
+  if(!/applicationId\\s+['"][a-zA-Z][\\w]*(?:\\.[a-zA-Z][\\w]*)+['"]/.test(gradle))throw new Error('Не найден корректный applicationId.');
+  if(!/android:name=/.test(manifest)||!/android.intent.action.MAIN/.test(manifest)||!/android.intent.category.LAUNCHER/.test(manifest))throw new Error('Не найдена launcher Activity.');
+  return {files:names,total,packageName:proposal.packageName||'не указан'};
+ };
+ const coordinator=createTaskTestCoordinator({
+  execute:async task=>{write('▶ '+task.title);return checkProposal();},
+  verify:async(task,result)=>{
+   const passed=!!result&&result.files.length>=6&&result.total<=5*1024*1024;
+   write((passed?'✓ ':'✗ ')+task.title+(passed?' — успешно':' — ошибка'));
+   return {passed,summary:passed?'Структура и обязательные Android-файлы проверены':'Проверка структуры не пройдена'};
+  }
+ });
+ runButton.addEventListener('click',async()=>{
+  runButton.disabled=true;log.textContent='Запуск Task Engine…';status.textContent='Проверяю сгенерированный проект.';
+  try{
+   const result=await coordinator.run([
+    {id:'paths',title:'Проверка путей и содержимого'},
+    {id:'android-files',title:'Проверка обязательных Android-файлов',dependsOn:['paths']},
+    {id:'launcher',title:'Проверка package и launcher Activity',dependsOn:['android-files']}
+   ],{parallel:1,maxRepairs:0});
+   status.textContent='Итог: '+result.totals.done+'/'+result.totals.total+' этапов успешно; ошибок: '+result.totals.failed+'.';
+   write('Итог Task Engine: '+result.status);
+   if(result.status==='completed')write('Проект прошёл структурную проверку. Теперь можно отдельно подтвердить создание файлов или сборку APK.');
+  }catch(error){status.textContent='Проверка остановлена: '+(error.message||String(error));write('ОШИБКА: '+(error.message||String(error)));}
+  finally{runButton.disabled=false;}
+ });
+ clearButton.addEventListener('click',()=>{log.textContent='Результат очищен.';status.textContent='Ожидает предпросмотра проекта.';});
+})();
+</script>
 <script src="windows-workspace.js"></script>
 </body></html>
