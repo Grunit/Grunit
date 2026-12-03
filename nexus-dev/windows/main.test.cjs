@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 18)
+  assert.equal(handlers.length, 19)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -178,17 +178,21 @@ test("build policy is packaged but remains a pure decision module", () => {
 });
 
 test("local model IPC is narrow, sender-validated and exposes bounded offline inference", () => {
-  for (const channel of ["nexus:model-select-gguf", "nexus:model-select-runtime", "nexus:model-load", "nexus:model-generate", "nexus:model-unload", "nexus:model-status"]) {
+  for (const channel of ["nexus:model-select-gguf", "nexus:model-select-runtime", "nexus:model-load", "nexus:model-generate", "nexus:model-cancel", "nexus:model-unload", "nexus:model-status"]) {
     assert.ok(main.includes('ipcMain.handle("' + channel + '"'));
     assert.ok(preload.includes('ipcRenderer.invoke("' + channel + '"'));
   }
   assert.match(main, /createWindowsLlamaRuntime\(/);
   assert.match(main, /path\.extname\(candidate\)\.toLowerCase\(\) !== "\.exe"/);
   assert.match(main, /prompt\.length > 12000/);
+  assert.match(main, /activeGenerationController\.abort\(\)/);
   assert.match(preload, /generateLocalModel: \(prompt\)/);
   assert.ok(pkg.build.files.includes("local-model-runtime.cjs"));
   const runtime = fs.readFileSync(path.join(root, "local-model-runtime.cjs"), "utf8");
   assert.match(runtime, /shell: false/);
   assert.match(runtime, /maxTimeoutMs: 180000/);
   assert.match(runtime, /networkAllowed: false/);
+  assert.match(runtime, /"--offline"/);
+  assert.match(runtime, /"-p", prompt/);
+  assert.match(runtime, /"-st"/);
 });
