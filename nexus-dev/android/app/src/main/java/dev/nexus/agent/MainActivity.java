@@ -633,8 +633,20 @@ public final class MainActivity extends Activity {
             if (resumeOffset > 0) connection.setRequestProperty("Range", "bytes=" + resumeOffset + "-");
             int response = connection.getResponseCode();
             boolean appendPartial = resumeOffset > 0 && response == HttpURLConnection.HTTP_PARTIAL;
+            if (response == HttpURLConnection.HTTP_PARTIAL && !appendPartial) {
+                throw new IllegalStateException("Сервер вернул частичный ответ без запрошенного смещения");
+            }
+            if (appendPartial) {
+                String contentRange = connection.getHeaderField("Content-Range");
+                String expectedPrefix = "bytes " + resumeOffset + "-";
+                if (contentRange == null || !contentRange.startsWith(expectedPrefix)) {
+                    throw new IllegalStateException("Сервер возобновил загрузку с неверного смещения: "
+                            + (contentRange == null ? "Content-Range отсутствует" : contentRange));
+                }
+            }
             if (response != HttpURLConnection.HTTP_OK && !appendPartial) {
                 if (resumeOffset > 0 && response == HttpURLConnection.HTTP_OK) {
+                    // The server ignored Range. Start a fresh file instead of appending a full response.
                     resumeOffset = 0L;
                 } else {
                     throw new IllegalStateException("Сервер модели ответил HTTP " + response);
