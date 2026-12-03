@@ -138,29 +138,23 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model_locked();
     (void) native_lib_dir;
+
+    // The CPU backend is linked as a direct dependency of nexus_native.
+    // Android's linker loads DT_NEEDED dependencies before JNI_OnLoad/JNI calls,
+    // so the GGML backend registration constructor runs without plugin dlopen.
     if (!g_backend_ready) {
-        // Android uses a statically registered GGML CPU backend. Avoid runtime
-        // dlopen: Android linker namespaces can reject plugin loading even when
-        // the .so is packaged in nativeLibraryDir. CMake links ggml-cpu directly.
         ggml_backend_reg_t cpu_backend = ggml_backend_reg_by_name("CPU");
         const size_t backend_count = ggml_backend_reg_count();
         if (!cpu_backend || backend_count == 0) {
-            const std::string detail = "Статически связанный CPU backend GGML не зарегистрирован. "
-                    "Проверь GGML_BACKEND_DL=OFF, GGML_CPU=ON и связь ggml с ggml-cpu. "
-                    "Зарегистрировано backend: " + std::to_string(backend_count);
-            return json_string(env, std::string("{\\\"ok\\\":false,\\\"message\\\":\\\"")
-                    + json_escape(detail) + "\\\"}");
+            const std::string detail = "CPU backend GGML не зарегистрирован после загрузки нативных зависимостей. "
+                    "Проверь прямую зависимость nexus_native от ggml-cpu. Зарегистрировано backend: "
+                    + std::to_string(backend_count);
+            return json_string(env, std::string("{\\"ok\\":false,\\"message\\":\\"")
+                    + json_escape(detail) + "\\"}");
         }
         llama_backend_init();
         g_backend_ready = true;
     }
-            return json_string(env, std::string("{\"ok\":false,\"message\":\"")
-                    + json_escape(detail) + "\"}");
-        }
-        llama_backend_init();
-        g_backend_ready = true;
-    }
-    env->ReleaseStringUTFChars(native_lib_dir, lib_dir);
 
     const int duplicate_fd = dup(fd);
     if (duplicate_fd < 0) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось дублировать файловый дескриптор\"}");
