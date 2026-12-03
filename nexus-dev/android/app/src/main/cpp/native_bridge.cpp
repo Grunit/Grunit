@@ -1,4 +1,6 @@
 #include <jni.h>
+#include <android/log.h>
+#include <atomic>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
@@ -28,10 +30,13 @@ FILE * g_model_file = nullptr;
 bool g_backend_ready = false;
 
 std::string g_model_load_log;
+std::mutex g_model_load_log_mutex;
+std::atomic<unsigned int> g_model_load_log_count{0};
 
 void capture_model_load_log(enum ggml_log_level level, const char * message, void * user_data) {
     if (!message || !user_data) return;
     auto * output = static_cast<std::string *>(user_data);
+    g_model_load_log_count.fetch_add(1, std::memory_order_relaxed);
     constexpr size_t max_log_bytes = 8192;
     const char * level_name = "LOG";
     switch (level) {
@@ -42,6 +47,11 @@ void capture_model_load_log(enum ggml_log_level level, const char * message, voi
         default: break;
     }
     std::string entry = std::string("[") + level_name + "] " + message;
+    const int android_level = level == GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR
+            : (level == GGML_LOG_LEVEL_WARN ? ANDROID_LOG_WARN
+            : (level == GGML_LOG_LEVEL_DEBUG ? ANDROID_LOG_DEBUG : ANDROID_LOG_INFO));
+    __android_log_write(android_level, "NEXUS_LLAMA", entry.c_str());
+    std::lock_guard<std::mutex> lock(g_model_load_log_mutex);
     const size_t incoming = entry.size();
     if (incoming >= max_log_bytes) {
         output->assign(entry.data() + incoming - max_log_bytes, max_log_bytes);
@@ -145,7 +155,11 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     }
     std::rewind(file);
     auto model_params = llama_model_default_params();
-    g_model_load_log.clear();
+    {
+        std::lock_guard<std::mutex> log_lock(g_model_load_log_mutex);
+        g_model_load_log.clear();
+    }
+    g_model_load_log_count.store(0, std::memory_order_relaxed);
     ggml_log_callback previous_log_callback = nullptr;
     void * previous_log_user_data = nullptr;
     ggml_log_get(&previous_log_callback, &previous_log_user_data);
@@ -154,9 +168,16 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     ggml_log_set(previous_log_callback, previous_log_user_data);
     if (!model) {
         std::fclose(file);
-        const std::string detail = g_model_load_log.empty()
-                ? "llama.cpp не сообщил подробности; проверь совместимость архитектуры GGUF и свободную RAM"
-                : g_model_load_log;
+        std::string detail;
+        {
+            std::lock_guard<std::mutex> log_lock(g_model_load_log_mutex);
+            detail = g_model_load_log;
+        }
+        if (detail.empty()) {
+            detail = "llama.cpp вернул nullptr без сообщений GGML (callback="
+                    + std::to_string(g_model_load_log_count.load(std::memory_order_relaxed))
+                    + "). Проверь Logcat с тегом NEXUS_LLAMA; также возможны нехватка RAM, неподдерживаемый тип тензора или ошибка чтения файла.";
+        }
         return json_string(env, std::string("{\"ok\":false,\"message\":\"Не удалось загрузить GGUF: ")
                 + json_escape(detail) + "\"}");
     }
