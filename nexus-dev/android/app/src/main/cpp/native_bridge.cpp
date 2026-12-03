@@ -163,8 +163,15 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     ggml_log_callback previous_log_callback = nullptr;
     void * previous_log_user_data = nullptr;
     ggml_log_get(&previous_log_callback, &previous_log_user_data);
+    ggml_log_callback previous_llama_log_callback = nullptr;
+    void * previous_llama_log_user_data = nullptr;
+    llama_log_get(&previous_llama_log_callback, &previous_llama_log_user_data);
+    // llama.cpp and GGML expose separate global logging callbacks. Capture both:
+    // model-loading diagnostics are often emitted by llama.cpp itself.
     ggml_log_set(capture_model_load_log, &g_model_load_log);
+    llama_log_set(capture_model_load_log, &g_model_load_log);
     llama_model * model = llama_model_load_from_file_ptr(file, model_params);
+    llama_log_set(previous_llama_log_callback, previous_llama_log_user_data);
     ggml_log_set(previous_log_callback, previous_log_user_data);
     if (!model) {
         std::fclose(file);
