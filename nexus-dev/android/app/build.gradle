@@ -13,6 +13,7 @@ dependencies {
 
 // Release identity is stable across CI builds. Local builds without the
 // protected CI keystore continue to use Android's normal local debug key.
+def nexusCiVersionCode = providers.environmentVariable('GITHUB_RUN_NUMBER').orElse('2').get().toInteger()
 def nexusKeystorePath = System.getenv('NEXUS_KEYSTORE_PATH')
 def nexusSigningReady = nexusKeystorePath && file(nexusKeystorePath).exists()
 
@@ -26,8 +27,8 @@ android {
         targetSdk 35
         // GitHub Actions run_number increases for every workflow run, so
         // Android always sees a newer versionCode for subsequent updates.
-        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '2').toInteger()
-        versionName "0.1.${System.getenv('GITHUB_RUN_NUMBER') ?: '2'}"
+        versionCode nexusCiVersionCode
+        versionName "0.1.${nexusCiVersionCode}"
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         externalNativeBuild {
             cmake {
