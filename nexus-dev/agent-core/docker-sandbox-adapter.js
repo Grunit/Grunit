@@ -140,7 +140,7 @@ function createDockerSandboxAdapter(options = {}) {
           "--pids-limit=128",
           "--memory=4g",
           "--cpus=2",
-          "--tmpfs", "/tmp:rw,noexec,nosuid,size=2g",
+          "--tmpfs", "/tmp:rw,nosuid,size=2g",
           "--mount", "type=bind,source=" + mountSource + ",target=/workspace",
           "--workdir", "/workspace",
           "--env", "GRADLE_USER_HOME=/tmp/gradle-home",
