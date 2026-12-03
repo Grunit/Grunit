@@ -601,8 +601,21 @@ function createWindow() {
         const banner = document.createElement("div");
         banner.setAttribute("role", "status");
         banner.style.cssText = "position:sticky;top:0;z-index:99999;padding:9px 16px;background:#102b43;border-bottom:1px solid #20c9f5;color:#dff8ff;font:12px system-ui;text-align:center";
-        banner.textContent = "Windows preview · настольная оболочка активна. Локальный AI-движок, камера и полный файловый исполнитель будут подключаться отдельными проверенными этапами.";
+        banner.textContent = "Windows preview · настольная оболочка активна. Локальный AI-движок и инструменты разработки подключаются отдельными проверенными этапами.";
         document.body.prepend(banner);
+        document.body.dataset.nexusPlatform = "windows";
+        // The shared Android renderer contains camera/Vision controls. Remove the
+        // complete camera section from the Windows UI after its Android-only
+        // handlers have initialized; desktop permissions are denied separately.
+        const cameraPanel = document.getElementById("cameraPanel");
+        if (cameraPanel) {
+          const cameraHeading = cameraPanel.previousElementSibling;
+          cameraPanel.remove();
+          if (cameraHeading?.classList.contains("section") &&
+              cameraHeading.textContent.trim() === "Камера и визуальный ввод") {
+            cameraHeading.remove();
+          }
+        }
       })();
     `).catch(() => {});
   });
