@@ -123,9 +123,8 @@ test("reports missing runtime executable rather than claiming success", async ()
     const runtime = createWindowsLlamaRuntime({
       modelPath, executable: "nexus-llama-binary-that-does-not-exist.exe"
     });
-    await runtime.loadModel();
-    await assert.rejects(runtime.generate("hello"), /ENOENT/);
-    assert.equal(runtime.getStatus().ready, true);
+    await assert.rejects(runtime.loadModel(), /Не удалось запустить llama\\.cpp/);
+    assert.equal(runtime.getStatus().ready, false);
   });
 });
 
