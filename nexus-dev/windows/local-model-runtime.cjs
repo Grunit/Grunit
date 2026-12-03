@@ -76,9 +76,61 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
   let activeChild = null;
   let activeAbort = null;
 
+  function runtimeEnvironment() {
+    const runtimeDirectory = path.dirname(path.resolve(executable));
+    const inheritedPath = process.env.PATH || "";
+    return {
+      PATH: runtimeDirectory + path.delimiter + inheritedPath,
+      SystemRoot: process.env.SystemRoot || "C:\\\\Windows",
+      TEMP: process.env.TEMP || "",
+      TMP: process.env.TMP || "",
+      USERPROFILE: process.env.USERPROFILE || ""
+    };
+  }
+
+  async function verifyRuntimeStartup() {
+    const runtimeDirectory = path.dirname(path.resolve(executable));
+    const child = spawnProcess(executable, ["--version"], {
+      shell: false,
+      windowsHide: true,
+      cwd: runtimeDirectory,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: runtimeEnvironment()
+    });
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let stdout = "";
+      let stderr = "";
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve();
+      };
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch (_) { /* process may have exited */ }
+        finish(new Error("llama.cpp не прошёл проверку запуска --version за 15 секунд"));
+      }, 15000);
+      timer.unref?.();
+      child.stdout?.on("data", chunk => { stdout = (stdout + chunk.toString("utf8")).slice(-2048); });
+      child.stderr?.on("data", chunk => { stderr = (stderr + chunk.toString("utf8")).slice(-2048); });
+      child.on("error", error => finish(new Error("Не удалось запустить llama.cpp: " + error.message)));
+      child.on("close", code => {
+        if (code !== 0) {
+          const detail = stderr.trim() || stdout.trim();
+          finish(new Error("llama.cpp не запускается (код " + code + ")" + (detail ? ": " + detail : "") +
+            ". Проверь комплект DLL рядом с llama-cli.exe."));
+        } else finish();
+      });
+    });
+  }
+
   async function loadModel() {
     if (activeChild) throw new Error("Нельзя сменить модель во время генерации");
-    model = await inspectGgufModel(config.modelPath);
+    const inspectedModel = await inspectGgufModel(config.modelPath);
+    await verifyRuntimeStartup();
+    model = inspectedModel;
     return { ready: true, ...model };
   }
 
