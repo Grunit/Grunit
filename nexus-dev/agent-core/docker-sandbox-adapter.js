@@ -144,10 +144,12 @@ function createDockerSandboxAdapter(options = {}) {
           "--mount", "type=bind,source=" + mountSource + ",target=/workspace",
           "--workdir", "/workspace",
           "--env", "GRADLE_USER_HOME=/tmp/gradle-home",
+          "--env", "HOME=/tmp/home",
+          "--env", "ANDROID_USER_HOME=/tmp/android-home",
           "--entrypoint", "sh",
           image,
           "-lc",
-          "mkdir -p /tmp/gradle-home && " +
+          "mkdir -p /tmp/gradle-home /tmp/home /tmp/android-home && " +
           "if [ -d /opt/nexus-gradle-cache ]; then cp -a /opt/nexus-gradle-cache/. /tmp/gradle-home/; fi && " +
           "gradle --no-daemon --offline assembleDebug"
         ];
