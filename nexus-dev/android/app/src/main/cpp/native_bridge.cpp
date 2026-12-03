@@ -206,8 +206,14 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     context_params.n_ctx = static_cast<uint32_t>(context_size);
     context_params.n_batch = 512;
     context_params.n_ubatch = 512;
-    context_params.n_threads = 4;
-    context_params.n_threads_batch = 4;
+    // Leave one logical CPU available for Android/UI work on larger devices.
+    // Small devices still get at least two inference workers when possible.
+    const long online_cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    const int cpu_count = online_cpus > 0 ? static_cast<int>(online_cpus) : 4;
+    const int inference_threads = std::max(1, std::min(6, cpu_count > 4 ? cpu_count - 1 : cpu_count));
+    const int batch_threads = std::max(inference_threads, std::min(8, cpu_count));
+    context_params.n_threads = inference_threads;
+    context_params.n_threads_batch = batch_threads;
     llama_context * context = llama_init_from_model(model, context_params);
     if (!context) {
         llama_model_free(model);
