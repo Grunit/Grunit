@@ -130,7 +130,7 @@ jobs:
           git -C $source checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
           # Link the MSVC runtime statically so a clean Windows PC does not
           # need a separately installed Visual C++ Redistributable.
-          cmake -S $source -B (Join-Path $source "build") -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
+          cmake -S $source -B (Join-Path $source "build") -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DGGML_BACKEND_DL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_CURL=OFF
           cmake --build (Join-Path $source "build") --config Release --target llama-cli --parallel
           $cli = Get-ChildItem (Join-Path $source "build") -Recurse -Filter "llama-cli.exe" | Select-Object -First 1
           if ($null -eq $cli) { throw "llama-cli.exe was not produced by the pinned llama.cpp build" }
