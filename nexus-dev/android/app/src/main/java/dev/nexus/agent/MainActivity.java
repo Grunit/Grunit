@@ -266,7 +266,7 @@ public final class MainActivity extends Activity {
             }
             boolean alreadyRunning;
             synchronized (modelDownloadLock) {
-                alreadyRunning = modelDownloadInProgress;
+                alreadyRunning = modelDownloadInProgress || !ModelDownloadService.tryBeginTransfer();
                 if (!alreadyRunning) {
                     modelDownloadCancelled = false;
                     modelDownloadCommitted = false;
@@ -274,7 +274,13 @@ public final class MainActivity extends Activity {
                 }
             }
             if (alreadyRunning) {
-                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
+                SharedPreferences saved = getSharedPreferences(PREFS, MODE_PRIVATE);
+                publishModelDownloadStatus(
+                        saved.getString("download_state", "downloading"),
+                        saved.getInt("download_percent", 0),
+                        saved.getLong("download_received", 0L),
+                        saved.getLong("download_total", 0L),
+                        saved.getString("download_message", "Загрузка уже выполняется"));
                 return;
             }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).putBoolean("resume_pending", true).apply();
@@ -291,6 +297,7 @@ public final class MainActivity extends Activity {
                     modelDownloadCancelled = false;
                     modelDownloadCommitted = false;
                 }
+                ModelDownloadService.finishTransfer();
                 publishModelDownloadStatus("error", 0, 0, 0,
                         "Не удалось запустить фоновую загрузку: " + serviceError.getMessage());
                 return;
@@ -301,6 +308,7 @@ public final class MainActivity extends Activity {
                     modelDownloadCancelled = false;
                     modelDownloadCommitted = false;
                 }
+                ModelDownloadService.finishTransfer();
                 publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
                 getApplicationContext().stopService(new Intent(getApplicationContext(), ModelDownloadService.class));
             }
@@ -464,6 +472,21 @@ public final class MainActivity extends Activity {
                     publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
                 }
             })) publishGenerated(inferenceError("Обработчик задач уже остановлен"));
+        }
+
+        @JavascriptInterface
+        public String getModelDownloadStatus() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONObject status = new JSONObject();
+            try {
+                status.put("state", prefs.getString("download_state", "idle"));
+                status.put("percent", prefs.getInt("download_percent", 0));
+                status.put("received", prefs.getLong("download_received", 0L));
+                status.put("total", prefs.getLong("download_total", 0L));
+                status.put("message", prefs.getString("download_message", ""));
+                status.put("active", ModelDownloadService.isTransferActive());
+            } catch (JSONException ignored) { }
+            return status.toString();
         }
 
         @JavascriptInterface
@@ -786,6 +809,7 @@ public final class MainActivity extends Activity {
                 modelDownloadCancelled = false;
                 modelDownloadCommitted = false;
             }
+            ModelDownloadService.finishTransfer();
             getApplicationContext().stopService(new Intent(getApplicationContext(), ModelDownloadService.class));
         }
     }
@@ -805,9 +829,16 @@ public final class MainActivity extends Activity {
             status.put("message", message);
         } catch (JSONException ignored) { }
         try {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("download_state", state)
+                    .putInt("download_percent", Math.max(0, Math.min(100, percent)))
+                    .putLong("download_received", Math.max(0L, received))
+                    .putLong("download_total", Math.max(0L, total))
+                    .putString("download_message", message == null ? "" : message)
+                    .apply();
             ModelDownloadService.updateProgress(this, percent, received, total, message);
         } catch (RuntimeException ignored) {
-            // UI/notification updates must never interrupt the download.
+            // UI/notification/persistence failures must never interrupt the download.
         }
         postWebViewJavascript("window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")");
     }
