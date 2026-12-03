@@ -88,11 +88,24 @@ ipcMain.handle("nexus:model-select-runtime", async (event) => {
 ipcMain.handle("nexus:model-load", async (event) => {
   assertTrustedSender(event);
   if (!selectedModelPath) throw new Error("Сначала выбери GGUF-модель");
-  if (!selectedLlamaExecutable) throw new Error("Сначала выбери llama-cli.exe");
+  if (localModelRuntime?.getStatus().generating) throw new Error("Модель сейчас выполняет задачу");
+  // The Windows installer ships a pinned CPU llama.cpp runtime. A manually
+  // selected executable remains an optional override for advanced users.
+  const bundledRuntime = path.join(process.resourcesPath || app.getAppPath(), "llama-runtime", "llama-cli.exe");
+  let executable = selectedLlamaExecutable;
+  if (!executable) {
+    try {
+      const stat = await fs.lstat(bundledRuntime);
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("not a regular executable");
+      executable = await fs.realpath(bundledRuntime);
+    } catch (_) {
+      throw new Error("В комплекте Windows не найден llama-cli.exe. Переустанови NEXUS DEV или выбери совместимый llama-cli.exe вручную.");
+    }
+  }
   if (localModelRuntime?.getStatus().generating) throw new Error("Модель сейчас выполняет задачу");
   const runtime = createWindowsLlamaRuntime({
     modelPath: selectedModelPath,
-    executable: selectedLlamaExecutable,
+    executable: executable,
     contextSize: 4096,
     outputTokens: 512,
     timeoutMs: 120000
