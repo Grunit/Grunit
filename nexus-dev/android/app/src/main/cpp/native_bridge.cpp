@@ -246,7 +246,6 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
 #endif
 }
 
-extern "C" JNIEXPORT jstring JNICALL
 static size_t complete_utf8_prefix(const std::string &value) {
     size_t i = 0;
     size_t complete = 0;
@@ -270,6 +269,7 @@ static size_t complete_utf8_prefix(const std::string &value) {
     return complete;
 }
 
+extern "C" JNIEXPORT jstring JNICALL
 Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jprompt, jint max_tokens, jobject callback) {
 #if NEXUS_HAS_LLAMA
     std::lock_guard<std::mutex> lock(g_mutex);
