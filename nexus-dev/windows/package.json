@@ -28,7 +28,8 @@
       "workspace-snapshot.cjs",
       "workspace-atomic-write.cjs",
       "sandbox-capability.cjs",
-      "local-model-runtime.cjs"
+      "local-model-runtime.cjs",
+      "model-download.cjs"
     ],
     "extraResources": [
       {
