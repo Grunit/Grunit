@@ -120,6 +120,10 @@ function createModelDownloader({directory, fetchImpl = globalThis.fetch, onProgr
       }
       let received = offset;
       let lastPublish = 0;
+      const transferStartedAt = Date.now();
+      let lastRateSampleAt = transferStartedAt;
+      let lastRateSampleBytes = received;
+      let smoothedBytesPerSecond = 0;
       const handle = await fs.open(partial, append ? "a" : "w");
       try {
         const reader = response.body.getReader();
@@ -134,8 +138,17 @@ function createModelDownloader({directory, fetchImpl = globalThis.fetch, onProgr
           await handle.write(chunk);
           const now = Date.now();
           if (now - lastPublish >= 700) {
+            const sampleSeconds = Math.max(0.001, (now - lastRateSampleAt) / 1000);
+            const instantRate = (received - lastRateSampleBytes) / sampleSeconds;
+            smoothedBytesPerSecond = smoothedBytesPerSecond ? smoothedBytesPerSecond * 0.65 + instantRate * 0.35 : instantRate;
+            lastRateSampleAt = now;
+            lastRateSampleBytes = received;
             const percent = total ? Math.min(99, Math.floor(received * 100 / total)) : 0;
-            publish("downloading", percent, received, total, "Загружено " + (received / 1024 ** 3).toFixed(2) + " из " + (total ? (total / 1024 ** 3).toFixed(2) + " ГБ" : "неизвестного объёма"));
+            const speed = smoothedBytesPerSecond > 0 ? (smoothedBytesPerSecond / 1024 ** 2).toFixed(1) + " МБ/с" : "расчёт скорости…";
+            const remainingSeconds = total && smoothedBytesPerSecond > 0 ? Math.ceil((total - received) / smoothedBytesPerSecond) : null;
+            const eta = remainingSeconds === null ? "" : " · осталось " + Math.floor(remainingSeconds / 60) + " мин " + (remainingSeconds % 60) + " с";
+            const message = percent + "% · " + (received / 1024 ** 3).toFixed(2) + " из " + (total ? (total / 1024 ** 3).toFixed(2) + " ГБ" : "неизвестного объёма") + " · " + speed + eta;
+            publish("downloading", percent, received, total, message);
             lastPublish = now;
           }
         }
