@@ -81,7 +81,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
     const inheritedPath = process.env.PATH || "";
     return {
       PATH: runtimeDirectory + path.delimiter + inheritedPath,
-      SystemRoot: process.env.SystemRoot || "C:\\\\Windows",
+      SystemRoot: process.env.SystemRoot || "C:\\Windows",
       TEMP: process.env.TEMP || "",
       TMP: process.env.TMP || "",
       USERPROFILE: process.env.USERPROFILE || ""
