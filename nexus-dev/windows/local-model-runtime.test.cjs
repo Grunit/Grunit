@@ -48,10 +48,17 @@ test("rejects malformed, unsupported and symbolic-link model files", async () =>
 });
 
 test("requires a loaded model and bounds prompt and configuration", async () => {
-  await fixture(async ({ modelPath }) => {
+  await fixture(async ({ directory, modelPath }) => {
     const runtime = createWindowsLlamaRuntime({ modelPath });
     await assert.rejects(runtime.generate("hello"), /проверь/i);
-    await assert.rejects(runtime.loadModel().then(() => runtime.generate("x".repeat(12001))), /12 000/);
+    await assert.rejects(runtime.loadModel(), /Не удалось запустить llama\\.cpp/);
+    const script = path.join(directory, "preflight-llama.cjs");
+    await fs.writeFile(script, 'if (process.argv.includes("--version")) process.stdout.write("llama.cpp test"); else process.stdout.write("ok");');
+    const workingRuntime = createWindowsLlamaRuntime({
+      modelPath, executable: process.execPath, argsPrefix: [script]
+    });
+    await workingRuntime.loadModel();
+    await assert.rejects(workingRuntime.generate("x".repeat(12001)), /12 000/);
     assert.throws(() => createWindowsLlamaRuntime({ modelPath, timeoutMs: 999999 }), /Тайм-аут/);
     assert.throws(() => createWindowsLlamaRuntime({ modelPath, contextSize: 999999 }), /контекста/);
   });
