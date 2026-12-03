@@ -266,7 +266,7 @@ test("Windows UI offers the APK build action only when the desktop bridge exists
   const assets = path.join(root, "../android/app/src/main/assets");
   const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
   assert.match(html, /id="buildScaffold"/);
-  assert.match(html, /NexusDesktop\.buildAndroidProject\(scaffoldProposal, true\)/);
+  assert.match(html, /NexusDesktop\.buildAndroidProject\(scaffoldProposal,\s*true\)/);
   assert.match(html, /Сборка запустится в изолированном Docker-контейнере без доступа к сети/);
   assert.match(html, /buildScaffold\.style\.display='none'/);
   assert.match(html, /nexus-android-builder:offline/);
