@@ -58,7 +58,8 @@ function boundedInteger(value, fallback, min, max, label) {
 
 function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
   const executable = String(config.executable || "llama-cli.exe");
-  if (!/^[A-Za-z0-9_. -]+$/.test(executable) || executable.includes("..")) {
+  const executableName = path.basename(executable);
+  if (!/^[A-Za-z0-9_. -]+$/.test(executableName) || executableName.includes("..")) {
     throw new Error("Некорректный исполняемый файл llama.cpp");
   }
   const contextSize = boundedInteger(config.contextSize, 4096, 512, LIMITS.maxContext, "Размер контекста");
