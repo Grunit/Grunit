@@ -27,7 +27,8 @@
       "build-policy.cjs",
       "workspace-snapshot.cjs",
       "workspace-atomic-write.cjs",
-      "sandbox-capability.cjs"
+      "sandbox-capability.cjs",
+      "local-model-runtime.cjs"
     ],
     "extraResources": [
       {
