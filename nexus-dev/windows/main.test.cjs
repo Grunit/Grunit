@@ -19,7 +19,7 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 22)
+  assert.equal(handlers.length, 23)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
@@ -222,4 +222,33 @@ test("Windows GGUF downloader exposes resumable Qwen profiles and validates mode
   assert.match(downloader, /\.part/);
   assert.match(downloader, /createHash\("sha256"\)/);
   assert.ok(pkg.build.files.includes("model-download.cjs"));
+});
+
+
+test("Windows desktop routes approved Android builds through the isolated offline runner", () => {
+  assert.match(main, /nexus:android-project-build/);
+  assert.match(main, /approved !== true/);
+  assert.match(main, /androidBuildInProgress/);
+  assert.match(main, /createAndroidBuildService\(\)/);
+  assert.match(main, /agent-core.*android-build-service\.js/);
+  assert.match(main, /app\.getPath\("downloads"\)/);
+  assert.match(main, /APK не прошёл повторную проверку перед сохранением/);
+  assert.match(preload, /buildAndroidProject: \(proposal, approved\) => ipcRenderer\.invoke\("nexus:android-project-build"/);
+  assert.ok(pkg.build.extraResources.some(item =>
+    item.from === "../agent-core" &&
+    item.to === "agent-core" &&
+    item.filter.includes("android-build-service.js") &&
+    item.filter.includes("sandbox-build-runner.js") &&
+    item.filter.includes("docker-sandbox-adapter.js")
+  ));
+  const runner = fs.readFileSync(path.join(root, "../agent-core/sandbox-build-runner.js"), "utf8");
+  const adapter = fs.readFileSync(path.join(root, "../agent-core/docker-sandbox-adapter.js"), "utf8");
+  assert.match(runner, /approved !== true/);
+  assert.match(runner, /sandbox\.networkAccess !== false/);
+  assert.match(adapter, /--network=none/);
+  assert.match(adapter, /--read-only/);
+  assert.match(adapter, /--cap-drop=ALL/);
+  assert.match(adapter, /--offline assembleDebug/);
+  assert.match(adapter, /--pull=never/);
+  assert.match(adapter, /fs\.rm\(projectDir, \{ recursive: true, force: true \}\)/);
 });
