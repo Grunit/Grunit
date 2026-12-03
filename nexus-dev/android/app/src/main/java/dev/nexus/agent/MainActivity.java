@@ -403,7 +403,7 @@ public final class MainActivity extends Activity {
             if (!enqueueInference(() -> {
                 try {
                     publishInferenceProgress("generating", "Модель обрабатывает запрос и формирует токены");
-                    String result = nativeGenerate(prompt, 256, new GenerationCallback() {
+                    String result = nativeGenerate(prompt, chooseAutoOutputTokens(prompt), new GenerationCallback() {
                         @Override public void onChunk(String chunk) { publishGeneratedChunk(chunk); }
                         @Override public void onProgress(String message) {
                             publishInferenceProgress("generating", message);
@@ -473,7 +473,7 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     publishInferenceProgress("generating", "Подготавливаю контекст для предложения изменений");
-                    String result = nativeGenerate(prompt, 512, new GenerationCallback() {
+                    String result = nativeGenerate(prompt, chooseAutoOutputTokens(prompt), new GenerationCallback() {
                         @Override public void onChunk(String chunk) { publishGeneratedChunk(chunk); }
                         @Override public void onProgress(String message) {
                             publishInferenceProgress("generating", message);
@@ -1405,6 +1405,33 @@ public final class MainActivity extends Activity {
         return result.toString();
     }
 
+    private int chooseAutoContextSize() {
+        android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        long available = memory.availMem;
+        long gib = 1024L * 1024L * 1024L;
+        if (memory.lowMemory || available < 1536L * 1024L * 1024L) return 1024;
+        if (available < 2560L * 1024L * 1024L) return 2048;
+        if (available < 4608L * 1024L * 1024L) return 3072;
+        return 4096;
+    }
+
+    private int chooseAutoOutputTokens(String prompt) {
+        android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        String task = prompt == null ? "" : prompt.toLowerCase(Locale.ROOT);
+        int budget = task.matches("(?s).*(коротк|brief|summary|суммир|перечисли|только ответ).*") ? 192
+                : task.matches("(?s).*(анализ|архитектур|проект|подроб|реализ|код|файл|ошибк|исправ).*") ? 768 : 384;
+        if (memory.lowMemory || memory.availMem < 2L * 1024L * 1024L * 1024L) budget = Math.min(budget, 192);
+        else if (memory.availMem < 3584L * 1024L * 1024L) budget = Math.min(budget, 384);
+        int promptBytes = prompt == null ? 0 : prompt.getBytes(StandardCharsets.UTF_8).length;
+        if (promptBytes > 9000) budget = (int) (budget * 0.65);
+        else if (promptBytes > 5000) budget = (int) (budget * 0.8);
+        return Math.max(96, Math.min(1024, budget));
+    }
+
     private String loadNativeModel(ParcelFileDescriptor descriptor) throws Exception {
         visionReadyInMemory = false;
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -1412,7 +1439,7 @@ public final class MainActivity extends Activity {
         File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
         if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
         publishInferenceProgress("loading", "Загружаю GGUF в память; точный процент llama.cpp не предоставляет");
-        String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
+        String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, chooseAutoContextSize(), mmprojPath);
         JSONObject loadStatus = new JSONObject(result);
         visionReadyInMemory = loadStatus.optBoolean("ok", false) && loadStatus.optBoolean("visionReady", false);
         prefs.edit().putBoolean("vision_ready", visionReadyInMemory)
