@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="NEXUS Builder Warmup">
+        <activity android:name=".MainActivity" android:exported="false" />
+    </application>
+</manifest>
