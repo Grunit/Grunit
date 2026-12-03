@@ -1,6 +1,7 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { StringDecoder } = require("node:string_decoder");
 
 const LIMITS = Object.freeze({
   maxModelBytes: 10 * 1024 * 1024 * 1024,
@@ -110,6 +111,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
       let outputLimitReached = false;
       let outputBytes = 0;
       const stdout = [];
+      const stdoutDecoder = new StringDecoder("utf8");
       const stderr = [];
       const child = spawnProcess(executable, args, {
         shell: false,
@@ -162,8 +164,9 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
         const part = Buffer.from(chunk).subarray(0, remaining);
         stdout.push(part);
         outputBytes += part.length;
-        if (typeof options.onChunk === "function") {
-          try { options.onChunk(part.toString("utf8")); } catch (_) { /* UI callbacks cannot break inference */ }
+        const decoded = stdoutDecoder.write(part);
+        if (decoded && typeof options.onChunk === "function") {
+          try { options.onChunk(decoded); } catch (_) { /* UI callbacks cannot break inference */ }
         }
         if (chunk.length > remaining) stop("output-limit");
       });
@@ -173,6 +176,10 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
       });
       child.on("error", error => finish(error));
       child.on("close", (code, processSignal) => {
+        const trailingText = stdoutDecoder.end();
+        if (trailingText && typeof options.onChunk === "function") {
+          try { options.onChunk(trailingText); } catch (_) { /* UI callbacks cannot break inference */ }
+        }
         if (timedOut) return finish(new Error("Локальная модель превысила лимит времени"));
         if (cancelled) return finish(new Error("Генерация отменена"));
         if (outputLimitReached || outputBytes >= maxOutputBytes) return finish(new Error("Лимит вывода модели достигнут"));

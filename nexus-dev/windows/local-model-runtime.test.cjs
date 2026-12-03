@@ -83,6 +83,24 @@ test("launches llama.cpp without a shell and returns bounded offline output", as
   });
 });
 
+test("streams split UTF-8 characters without corrupting generation chunks", async () => {
+  await fixture(async ({ directory, modelPath }) => {
+    const script = path.join(directory, "split-utf8.cjs");
+    await fs.writeFile(script, [
+      'process.stdout.write(Buffer.from([0xd0]));',
+      'setTimeout(() => process.stdout.write(Buffer.from([0x9f, 0xd1, 0x80, 0xd0, 0xb8, 0xd0, 0xb2, 0xd0, 0xb5, 0xd1, 0x82])), 40);'
+    ].join("\n"));
+    const runtime = createWindowsLlamaRuntime({
+      modelPath, executable: process.execPath, argsPrefix: [script], maxOutputBytes: 256
+    });
+    await runtime.loadModel();
+    const chunks = [];
+    const result = await runtime.generate("utf8", { onChunk: part => chunks.push(part) });
+    assert.equal(result.text, "Привет");
+    assert.equal(chunks.join(""), "Привет");
+  });
+});
+
 test("enforces one active generation and supports cancellation", async () => {
   await fixture(async ({ directory, modelPath }) => {
     const script = path.join(directory, "slow-llama.cjs");
