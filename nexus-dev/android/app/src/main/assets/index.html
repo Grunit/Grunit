@@ -592,7 +592,7 @@ if(generateAiScaffold&&!(window.NexusAndroid&&typeof NexusAndroid.generatePropos
 let scaffoldProposal=null;
 const buildScaffold=document.querySelector('#buildScaffold');
 window.onNexusAiScaffoldReady=function(proposal){
- scaffoldProposal=proposal;window.scaffoldProposal=proposal;
+ scaffoldProposal=proposal;window.scaffoldProposal=proposal;window.nexusProposalChecksPassed=false;
  scaffoldFiles.textContent=Object.entries(proposal.files).map(([path,source])=>'📄 '+path+' ('+source.length+' символов)\n'+source.split('\n').slice(0,4).join('\n')+(source.split('\n').length>4?'\n…':'')).join('\n\n');
  scaffoldStatus.textContent='AI подготовил '+proposal.fileCount+' файлов ('+Math.round(proposal.totalBytes/1024*10)/10+' КБ). Проверь список и предпросмотр. Ничего ещё не записано и не собрано.';
  copyScaffold.disabled=false;
@@ -855,7 +855,7 @@ import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLaunch
   verify:async(task,proposal)=>{const check=validators[task.id](proposal);write((check.passed?'✓ ':'✗ ')+task.title+' — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
  });
  runButton.addEventListener('click',async()=>{
-  runButton.disabled=true;log.textContent='Запуск Task Engine…';status.textContent='Проверяю проект по последовательным этапам.';
+  runButton.disabled=true;window.nexusProposalChecksPassed=false;log.textContent='Запуск Task Engine…';status.textContent='Проверяю проект по последовательным этапам.';
   try{
    const result=await coordinator.run([
     {id:'paths',title:'Пути, типы файлов и лимит размера',},
@@ -864,7 +864,7 @@ import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLaunch
    ],{parallel:1,maxRepairs:0});
    status.textContent='Итог: '+result.totals.done+'/'+result.totals.total+' этапов успешно; ошибок: '+result.totals.failed+'; заблокировано: '+result.totals.blocked+'.';
    write('Итог Task Engine: '+result.status);
-   if(result.status==='completed')write('Предпросмотр прошёл структурные проверки. Создание файлов и Gradle-сборка остаются отдельными подтверждаемыми этапами.');
+   if(result.status==='completed'){window.nexusProposalChecksPassed=true;write('Предпросмотр прошёл структурные проверки. Теперь доступны подтверждение создания файлов и офлайн-сборка.');}
   }catch(error){status.textContent='Проверка остановлена: '+(error.message||String(error));write('ОШИБКА: '+(error.message||String(error)));}
   finally{runButton.disabled=false;}
  });
