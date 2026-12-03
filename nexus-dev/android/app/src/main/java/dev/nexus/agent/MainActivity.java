@@ -325,19 +325,34 @@ public final class MainActivity extends Activity {
             else if ("balanced".equals(modelId)) fileName = "qwen2.5-coder-3b-instruct-q4_k_m.gguf";
             else if ("pro".equals(modelId)) fileName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
             else return;
-            File directory = new File(getFilesDir(), "models");
-            File target = new File(directory, fileName);
-            File partial = new File(directory, fileName + ".part");
-            if (isValidGgufModelFile(target)) {
-                prefs.edit().putBoolean("resume_pending", false).apply();
-                return;
-            }
-            if (partial.isFile() && partial.length() > 0) {
-                publishModelDownloadStatus("paused", 0, partial.length(), 0,
-                        "Найдена незавершённая загрузка. Автоматически продолжаю с " + formatBytes(partial.length()));
-                downloadDefaultModel(modelId);
-            } else {
-                prefs.edit().putBoolean("resume_pending", false).apply();
+            if (!enqueueInference(() -> {
+                try {
+                    File directory = getPersistentModelDirectory();
+                    File target = new File(directory, fileName);
+                    File partial = new File(directory, fileName + ".part");
+                    if (isValidGgufModelFile(target)) {
+                        prefs.edit().putBoolean("resume_pending", false).apply();
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putString("path", target.getAbsolutePath()).putString("uri", "")
+                                .putString("name", fileName).putLong("size", target.length()).apply();
+                        publishModelDownloadStatus("complete", 100, target.length(), target.length(),
+                                "Модель найдена в постоянной папке телефона. Повторное скачивание не требуется.");
+                        publishModelStatus(modelStatus("selected", "Сохранённая модель найдена"));
+                        return;
+                    }
+                    if (partial.isFile() && partial.length() > 0) {
+                        publishModelDownloadStatus("paused", 0, partial.length(), 0,
+                                "Найдена незавершённая загрузка. Автоматически продолжаю с " + formatBytes(partial.length()));
+                        downloadDefaultModel(modelId);
+                    } else {
+                        prefs.edit().putBoolean("resume_pending", false).apply();
+                    }
+                } catch (Exception error) {
+                    publishModelDownloadStatus("error", 0, 0, 0,
+                            "Не удалось проверить постоянную папку моделей: " + error.getMessage());
+                }
+            })) {
+                publishModelDownloadStatus("error", 0, 0, 0, "Не удалось запустить проверку сохранённой модели");
             }
         }
 
@@ -569,12 +584,67 @@ public final class MainActivity extends Activity {
                 && version >= 2 && version <= 3;
     }
 
+    /**
+     * Keeps downloaded GGUF files outside the APK's private internal directory.
+     * Android preserves this app-specific external directory across in-place APK updates.
+     * Existing installations are migrated once from files/models without deleting the source.
+     */
+    private File getPersistentModelDirectory() throws java.io.IOException {
+        File externalRoot = getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS);
+        File modelDirectory = externalRoot == null
+                ? new File(getFilesDir(), "models")
+                : new File(externalRoot, "NEXUS/Models");
+        if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+            throw new java.io.IOException("Не удалось создать папку NEXUS/Models");
+        }
+
+        File legacyDirectory = new File(getFilesDir(), "models");
+        if (externalRoot != null && legacyDirectory.isDirectory()
+                && !legacyDirectory.getCanonicalFile().equals(modelDirectory.getCanonicalFile())) {
+            String[] modelNames = {
+                    DEFAULT_MODEL_FILE,
+                    "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+                    "qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+            };
+            for (String name : modelNames) {
+                copyModelIfMissing(new File(legacyDirectory, name), new File(modelDirectory, name));
+                copyModelIfMissing(new File(legacyDirectory, name + ".part"),
+                        new File(modelDirectory, name + ".part"));
+                copyModelIfMissing(new File(legacyDirectory, name + ".bak"),
+                        new File(modelDirectory, name + ".bak"));
+            }
+        }
+        return modelDirectory;
+    }
+
+    private void copyModelIfMissing(File source, File destination) throws java.io.IOException {
+        if (!source.isFile() || destination.exists()) return;
+        File temporary = new File(destination.getParentFile(), destination.getName() + ".migrating");
+        if (temporary.exists() && !temporary.delete()) {
+            throw new java.io.IOException("Не удалось очистить временную копию модели");
+        }
+        try (java.io.FileInputStream input = new java.io.FileInputStream(source);
+             FileOutputStream output = new FileOutputStream(temporary)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
+        } catch (java.io.IOException error) {
+            temporary.delete();
+            throw error;
+        }
+        if (temporary.length() != source.length() || !temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new java.io.IOException("Не удалось перенести GGUF в постоянную папку телефона");
+        }
+    }
+
     private void downloadDefaultModelFile(String modelId) {
         File partial = null;
         HttpURLConnection connection = null;
         try {
             publishModelDownloadStatus("checking", 0, 0, 0, "Проверяю свободное место…");
-            File modelDirectory = new File(getFilesDir(), "models");
+            File modelDirectory = getPersistentModelDirectory();
             if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
                 throw new IllegalStateException("Не удалось создать каталог моделей");
             }
