@@ -102,11 +102,11 @@ test("Android inference task submissions fail closed after executor shutdown", (
   assert.match(main, /if \(!enqueueInference\(\(\) -> downloadDefaultModelFile\(modelId\)\)\)/);
   assert.match(main, /modelDownloadInProgress = false;[\s\S]*?Загрузчик уже остановлен/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{/);
-  assert.match(main, /nativeGenerate\(prompt, 256, chunk/);
+  assert.match(main, /nativeGenerate\(prompt, 256, new GenerationCallback\(\)/);
   assert.match(main, /Обработчик задач уже остановлен/);
   assert.match(main, /private interface GenerationCallback[\s\S]*?void onChunk\(String chunk\)/);
   assert.match(main, /publishGeneratedChunk\(String chunk\)/);
-  assert.match(main, /nativeGenerate\(prompt, 256, chunk -> publishGeneratedChunk\(chunk\)\)/);
+  assert.match(main, /onChunk\(String chunk\)\s*\{\s*publishGeneratedChunk\(chunk\);\s*\}/);
   assert.match(html, /window\.onNexusGenerationChunk=function\(chunk\)/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?scanWorkspaceFiles\(\)/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?applyWorkspaceUpdatesInternal\(payload\)/);
