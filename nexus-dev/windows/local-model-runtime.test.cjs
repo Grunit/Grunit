@@ -128,3 +128,43 @@ test("reports missing runtime executable rather than claiming success", async ()
     assert.equal(runtime.getStatus().ready, true);
   });
 });
+
+test("rejects generation when the model runtime exceeds the output byte limit", async () => {
+  await fixture(async ({ directory, modelPath }) => {
+    const script = path.join(directory, "large-output.cjs");
+    await fs.writeFile(script, 'process.stdout.write("x".repeat(1024));');
+    const runtime = createWindowsLlamaRuntime({
+      modelPath, executable: process.execPath, argsPrefix: [script],
+      maxOutputBytes: 256, timeoutMs: 10000
+    });
+    await runtime.loadModel();
+    await assert.rejects(runtime.generate("large output"), /Лимит вывода/);
+    assert.equal(runtime.getStatus().generating, false);
+  });
+});
+
+test("enforces generation timeout and releases the active process slot", async () => {
+  await fixture(async ({ directory, modelPath }) => {
+    const script = path.join(directory, "timeout.cjs");
+    await fs.writeFile(script, 'setTimeout(() => process.stdout.write("too late"), 5000);');
+    const runtime = createWindowsLlamaRuntime({
+      modelPath, executable: process.execPath, argsPrefix: [script], timeoutMs: 1000
+    });
+    await runtime.loadModel();
+    await assert.rejects(runtime.generate("timeout"), /превысила лимит времени/);
+    assert.equal(runtime.getStatus().generating, false);
+  });
+});
+
+test("surfaces llama.cpp stderr and nonzero exit code without poisoning runtime state", async () => {
+  await fixture(async ({ directory, modelPath }) => {
+    const script = path.join(directory, "failure.cjs");
+    await fs.writeFile(script, 'process.stderr.write("model failed"); process.exit(7);');
+    const runtime = createWindowsLlamaRuntime({
+      modelPath, executable: process.execPath, argsPrefix: [script], timeoutMs: 10000
+    });
+    await runtime.loadModel();
+    await assert.rejects(runtime.generate("failure"), /код 7: model failed/);
+    assert.equal(runtime.getStatus().generating, false);
+  });
+});
