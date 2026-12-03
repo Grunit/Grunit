@@ -18,7 +18,8 @@ test("accepts only a conservative Docker image reference", () => {
 test("writes only safe relative files into the temporary project", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "nexus-adapter-test-"));
   try {
-    await writeProjectFiles(root, { "app/src/Main.java": "class Main {}" });
+    await writeProjectFiles(root, { "settings.gradle": "rootProject.name='Demo'", "app/src/Main.java": "class Main {}" });
+    assert.equal(await fs.readFile(path.join(root, "settings.gradle"), "utf8"), "rootProject.name='Demo'");
     assert.equal(await fs.readFile(path.join(root, "app/src/Main.java"), "utf8"), "class Main {}");
     await assert.rejects(writeProjectFiles(root, { "../escape.txt": "no" }), /Unsafe project path/);
   } finally {
