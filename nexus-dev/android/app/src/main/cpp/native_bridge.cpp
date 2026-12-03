@@ -319,27 +319,6 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
     tokens.resize(static_cast<size_t>(token_count));
     if (tokens.size() + 8 >= llama_n_ctx(g_context)) return json_string(env, "{\"ok\":false,\"message\":\"Запрос превышает размер контекста модели\"}");
 
-    llama_batch_ext * batch = llama_batch_ext_init(g_context);
-    if (!batch) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать пакет токенов\"}");
-    bool valid = true;
-    for (size_t i = 0; i < tokens.size(); ++i) {
-        const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
-        const llama_pos pos = static_cast<llama_pos>(i);
-        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &pos)
-                || !llama_batch_ext_set_output_logits(batch, idx, i + 1 == tokens.size())) {
-            valid = false; break;
-        }
-    }
-    report_progress("Обрабатываю контекст запроса. На слабом процессоре этот этап может занять время…");
-    if (!valid || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
-        llama_batch_ext_free(batch);
-        return json_string(env, "{\"ok\":false,\"message\":\"Ошибка обработки входного запроса\"}");
-    }
-    report_progress("Контекст готов. Начинаю выдавать ответ…");
-    auto sampler_params = llama_sampler_chain_default_params();
-    llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
-    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
-    std::string output;
     jmethodID on_chunk = nullptr;
     jmethodID on_progress = nullptr;
     if (callback) {
@@ -361,6 +340,28 @@ Java_dev_nexus_agent_MainActivity_nativeGenerate(JNIEnv *env, jclass, jstring jp
         if (env->ExceptionCheck()) env->ExceptionClear();
     };
     report_progress("Подготавливаю запрос и шаблон диалога…");
+
+    llama_batch_ext * batch = llama_batch_ext_init(g_context);
+    if (!batch) return json_string(env, "{\"ok\":false,\"message\":\"Не удалось создать пакет токенов\"}");
+    bool valid = true;
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        const llama_pos pos = static_cast<llama_pos>(i);
+        if (idx < 0 || !llama_batch_ext_set_pos(batch, idx, &pos)
+                || !llama_batch_ext_set_output_logits(batch, idx, i + 1 == tokens.size())) {
+            valid = false; break;
+        }
+    }
+    report_progress("Обрабатываю контекст запроса. На слабом процессоре этот этап может занять время…");
+    if (!valid || llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+        llama_batch_ext_free(batch);
+        return json_string(env, "{\"ok\":false,\"message\":\"Ошибка обработки входного запроса\"}");
+    }
+    report_progress("Контекст готов. Начинаю выдавать ответ…");
+    auto sampler_params = llama_sampler_chain_default_params();
+    llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
+    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    std::string output;
     size_t streamed_bytes = 0;
     const int limit = max_tokens < 1 ? 1 : (max_tokens > 512 ? 512 : max_tokens);
     llama_pos position = static_cast<llama_pos>(tokens.size());
