@@ -112,6 +112,22 @@ jobs:
           # only files next to the CLI: some ggml backends place dependencies
           # in sibling build directories.
           Get-ChildItem (Join-Path $source "build") -Recurse -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
+          # Add the app-local MSVC runtime as a safety net for clean Windows PCs.
+          # The build requests static CRT, but upstream/prebuilt dependencies can
+          # still import the VC runtime dynamically.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          if (Test-Path $vswhere) {
+            $vsRoot = & $vswhere -latest -products "*" -property installationPath
+            if ($vsRoot) {
+              $redistRoot = Join-Path $vsRoot "VC/Redist/MSVC"
+              $crt = Get-ChildItem $redistRoot -Recurse -File -Filter "vcruntime140.dll" -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match "[\\/]x64[\\/]Microsoft\\.VC143\\.CRT[\\/]" } |
+                Sort-Object FullName -Descending | Select-Object -First 1
+              if ($crt) {
+                Get-ChildItem $crt.DirectoryName -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
+              }
+            }
+          }
           if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
           Write-Host "Bundled runtime files:"
           Get-ChildItem $destination | Select-Object Name, Length | Format-Table -AutoSize
@@ -130,7 +146,9 @@ jobs:
           $runtimeDir = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/dist/win-unpacked/resources/llama-runtime"
           $cli = Join-Path $runtimeDir "llama-cli.exe"
           if (-not (Test-Path $cli)) { throw "Packaged llama-cli.exe is missing from resources/llama-runtime" }
-          $env:PATH = "$runtimeDir;$env:PATH"
+          # Do not let Visual Studio or GitHub runner PATH mask missing app-local DLLs.
+          $system32 = Join-Path $env:SystemRoot "System32"
+          $env:PATH = "$runtimeDir;$system32;$env:SystemRoot"
           Push-Location $runtimeDir
           try {
             & $cli --version
