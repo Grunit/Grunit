@@ -345,9 +345,9 @@ public final class MainActivity extends Activity {
                 publishModelDownloadStatus("idle", 0, 0, 0, modelDownloadCommitted ? "Модель уже установлена" : "Сейчас нет активной загрузки");
                 return;
             }
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("resume_pending", false).apply();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("resume_pending", true).apply();
             if (connection != null) connection.disconnect();
-            publishModelDownloadStatus("cancelling", 0, 0, 0, "Приостанавливаю загрузку; уже скачанные данные сохранятся.");
+            publishModelDownloadStatus("cancelling", 0, 0, 0, "Приостанавливаю загрузку; скачанные данные сохранятся и будут доступны для продолжения.");
         }
 
         @JavascriptInterface
@@ -762,9 +762,10 @@ public final class MainActivity extends Activity {
             }
         } catch (Exception error) {
             long savedBytes = partial != null && partial.isFile() ? partial.length() : 0L;
+            // A pause/cancel is resumable: keep the partial file and its resume marker.
+            // A zero-byte or explicitly failed transfer without data is not resumable.
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putBoolean("resume_pending", savedBytes > 0 && !modelDownloadCancelled
-                            && !Thread.currentThread().isInterrupted()).apply();
+                    .putBoolean("resume_pending", savedBytes > 0).apply();
             if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
                 publishModelDownloadStatus("cancelled", 0, savedBytes, 0,
                         savedBytes > 0 ? "Загрузка приостановлена. Сохранено " + formatBytes(savedBytes) + "; продолжится при следующем запуске." : "Загрузка отменена.");
