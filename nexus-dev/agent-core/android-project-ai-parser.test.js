@@ -68,3 +68,20 @@ test("shared UI sends project-generation prompts to Android and Windows local mo
   assert.ok(html.includes("Верни ТОЛЬКО один JSON-объект"));
   assert.ok(html.includes("Не подключай внешние Gradle-зависимости"));
 });
+
+test("project description and AI generation share one connected workflow", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.resolve(__dirname, "../android/app/src/main/assets/index.html"), "utf8");
+  const formStart = html.indexOf('<form id="taskForm">');
+  const formEnd = html.indexOf("</form>", formStart);
+  assert.ok(formStart >= 0 && formEnd > formStart);
+  const form = html.slice(formStart, formEnd);
+  assert.ok(form.includes('id="taskInput"'));
+  assert.ok(form.includes('id="generateAiScaffold"'));
+  assert.ok(html.includes("const titleCandidate="));
+  assert.ok(html.includes("packageField.value='dev.nexus.'+slug"));
+  assert.ok(html.includes("NexusAndroid.generateProposal(prompt)"));
+  assert.ok(html.includes("NexusDesktop.generateLocalModel(prompt)"));
+  assert.ok(html.includes("window.onNexusAiScaffoldReady(proposal)"));
+});
