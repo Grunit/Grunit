@@ -44,6 +44,7 @@ test("Windows package produces a configurable x64 NSIS installer from shared UI"
   assert.equal(pkg.build.appId, "dev.nexus.desktop");
   assert.ok(pkg.build.win.target.some(target => target === "nsis" || target.target === "nsis"));
   assert.ok(pkg.build.extraResources.some(item => item.from.includes("android/app/src/main/assets")));
+  assert.ok(pkg.build.extraResources.some(item => item.from === "runtime/llama" && item.to === "llama-runtime"), "pinned llama.cpp runtime must be packaged for Windows");
   assert.ok(pkg.build.files.includes("workspace-atomic-write.cjs"), "atomic workspace writer must be packaged with main.cjs");
   assert.equal(pkg.build.nsis.allowToChangeInstallationDirectory, true);
 });
@@ -191,6 +192,8 @@ test("local model IPC is narrow, sender-validated and exposes bounded offline in
     assert.ok(preload.includes('ipcRenderer.invoke("' + channel + '"'));
   }
   assert.match(main, /createWindowsLlamaRuntime\(/);
+  assert.match(main, /llama-runtime.*llama-cli\.exe/);
+  assert.match(main, /В комплекте Windows не найден llama-cli\.exe/);
   assert.match(main, /path\.extname\(candidate\)\.toLowerCase\(\) !== "\.exe"/);
   assert.match(main, /prompt\.length > 12000/);
   assert.match(main, /activeGenerationController\.abort\(\)/);
