@@ -609,9 +609,12 @@ public final class MainActivity extends Activity {
                     }
                 }
             }
+            long resumeOffset = partial.isFile() ? partial.length() : 0L;
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
-            if (storage.getAvailableBytes() < minFree) {
-                throw new IllegalStateException("Для выбранной модели требуется не менее " + (minFree / (1024L * 1024L)) + " МБ свободного места. Освободи память и повтори.");
+            long requiredFreeBeforeRequest = Math.max(64L * 1024L * 1024L, minFree - Math.min(minFree, resumeOffset));
+            if (storage.getAvailableBytes() < requiredFreeBeforeRequest) {
+                throw new IllegalStateException("Для продолжения выбранной модели требуется ещё не менее "
+                        + (requiredFreeBeforeRequest / (1024L * 1024L)) + " МБ свободного места. Освободи память и повтори.");
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(modelUrl).openConnection();
@@ -619,7 +622,6 @@ public final class MainActivity extends Activity {
                 if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
                 activeModelDownloadConnection = connection;
             }
-            long resumeOffset = partial.isFile() ? partial.length() : 0L;
             if (resumeOffset > MAX_MODEL_BYTES) {
                 if (!partial.delete()) throw new IllegalStateException("Не удалось удалить повреждённый временный файл");
                 resumeOffset = 0L;
@@ -658,8 +660,9 @@ public final class MainActivity extends Activity {
                 throw new IllegalStateException("Неожиданный размер модели: " + total + " байт");
             }
             long available = new StatFs(modelDirectory.getAbsolutePath()).getAvailableBytes();
-            if (total > 0 && available < total + 64L * 1024L * 1024L) {
-                throw new IllegalStateException("Недостаточно места для файла модели и временной копии");
+            long remainingBytes = total > 0 ? Math.max(0L, total - resumeOffset) : 0L;
+            if (total > 0 && available < remainingBytes + 64L * 1024L * 1024L) {
+                throw new IllegalStateException("Недостаточно свободного места для оставшейся части модели и резерва");
             }
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             long received = resumeOffset;
