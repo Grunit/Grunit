@@ -108,7 +108,10 @@ jobs:
           $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
           Copy-Item $cli.FullName $destination
-          Get-ChildItem $cli.DirectoryName -Recurse -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
+          # Collect every DLL emitted by the complete CMake build tree, not
+          # only files next to the CLI: some ggml backends place dependencies
+          # in sibling build directories.
+          Get-ChildItem (Join-Path $source "build") -Recurse -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
           if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
           Write-Host "Bundled runtime files:"
           Get-ChildItem $destination | Select-Object Name, Length | Format-Table -AutoSize
@@ -121,6 +124,20 @@ jobs:
       - name: Build Windows x64 NSIS installer
         working-directory: nexus-dev/windows
         run: npm run dist:win
+      - name: Verify packaged llama.cpp runtime starts
+        shell: pwsh
+        run: |
+          $runtimeDir = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/dist/win-unpacked/resources/llama-runtime"
+          $cli = Join-Path $runtimeDir "llama-cli.exe"
+          if (-not (Test-Path $cli)) { throw "Packaged llama-cli.exe is missing from resources/llama-runtime" }
+          $env:PATH = "$runtimeDir;$env:PATH"
+          Push-Location $runtimeDir
+          try {
+            & $cli --version
+            if ($LASTEXITCODE -ne 0) { throw "Packaged llama-cli.exe failed startup check (exit $LASTEXITCODE)" }
+          } finally { Pop-Location }
+          Write-Host "Packaged runtime DLLs:"
+          Get-ChildItem $runtimeDir -File -Filter "*.dll" | Select-Object Name, Length | Format-Table -AutoSize
       - name: Verify installer artifact
         shell: pwsh
         run: |
