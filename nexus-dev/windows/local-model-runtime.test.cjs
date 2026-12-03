@@ -50,7 +50,7 @@ test("rejects malformed, unsupported and symbolic-link model files", async () =>
 test("requires a loaded model and bounds prompt and configuration", async () => {
   await fixture(async ({ modelPath }) => {
     const runtime = createWindowsLlamaRuntime({ modelPath });
-    await assert.rejects(runtime.generate("hello"), /загрузи/i);
+    await assert.rejects(runtime.generate("hello"), /проверь/i);
     await assert.rejects(runtime.loadModel().then(() => runtime.generate("x".repeat(12001))), /12 000/);
     assert.throws(() => createWindowsLlamaRuntime({ modelPath, timeoutMs: 999999 }), /Тайм-аут/);
     assert.throws(() => createWindowsLlamaRuntime({ modelPath, contextSize: 999999 }), /контекста/);
@@ -107,6 +107,6 @@ test("reports missing runtime executable rather than claiming success", async ()
     });
     await runtime.loadModel();
     await assert.rejects(runtime.generate("hello"), /ENOENT/);
-    assert.equal(runtime.getStatus().loaded, true);
+    assert.equal(runtime.getStatus().ready, true);
   });
 });
