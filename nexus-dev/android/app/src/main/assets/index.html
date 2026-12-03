@@ -704,6 +704,7 @@ if(scaffoldButton){
  if(buildScaffold&&window.NexusDesktop&&typeof NexusDesktop.buildAndroidProject==='function'){
   buildScaffold.addEventListener('click',async()=>{
    if(!scaffoldProposal)return;
+   if(window.nexusProposalChecksPassed!==true){scaffoldStatus.textContent='Сначала запусти Task Engine + Test Engine и дождись успешной проверки всех этапов.';return;}
    const confirmed=window.confirm('Собрать APK для проекта «'+scaffoldProposal.appName+'» ('+scaffoldProposal.packageName+')?\n\nСборка запустится в изолированном Docker-контейнере без доступа к сети. Для этого на ПК должен быть установлен Docker Desktop и локальный образ nexus-android-builder:offline.');
    if(!confirmed)return;
    buildScaffold.disabled=true;
@@ -730,6 +731,7 @@ if(scaffoldButton){
  if(applyScaffold){
   applyScaffold.addEventListener('click',()=>{
    if(!scaffoldProposal||!window.NexusAndroid||typeof NexusAndroid.applyWorkspaceUpdates!=='function')return;
+   if(window.nexusProposalChecksPassed!==true){scaffoldStatus.textContent='Сначала запусти Task Engine + Test Engine и дождись успешной проверки всех этапов.';return;}
    let workspace;
    try{workspace=JSON.parse(NexusAndroid.getWorkspaceStatus());}catch(_){scaffoldStatus.textContent='Не удалось проверить выбранную рабочую папку.';return;}
    if(!workspace||workspace.state!=='selected'){scaffoldStatus.textContent='Сначала выбери папку проекта кнопкой «Выбрать папку проекта».';return;}
