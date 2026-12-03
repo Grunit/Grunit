@@ -104,7 +104,7 @@
     renderModelState();
   });
   $('nxRuntimeChoose').addEventListener('click', async () => {
-    try { const result = await api.selectLlamaRuntime(); if (!result.canceled) { runtimeSelected = true; modelFiles.textContent = 'Runtime выбран: ' + result.name; modelLoaded = false; } }
+    try { const result = await api.selectLlamaRuntime(); if (!result.canceled) { runtimeSelected = true; modelFiles.textContent = 'Runtime выбран: ' + result.name; modelReady = false; } }
     catch (error) { modelOutput.textContent = 'Ошибка выбора runtime: ' + error.message; }
     renderModelState();
   });
@@ -115,7 +115,7 @@
       modelReady = true;
       modelFiles.textContent = result.name + ' · GGUF v' + result.version + ' · ' + (result.sizeBytes / 1073741824).toFixed(2) + ' ГБ · offline';
       modelOutput.textContent = 'GGUF прошла проверку. При каждом запросе llama.cpp запустит отдельный процесс и загрузит модель в память.';
-    } catch (error) { modelLoaded = false; modelOutput.textContent = 'Не удалось загрузить модель: ' + error.message; }
+    } catch (error) { modelReady = false; modelOutput.textContent = 'Не удалось проверить GGUF: ' + error.message; }
     finally { modelBusy = false; renderModelState(); }
   });
   $('nxModelRun').addEventListener('click', async () => {
