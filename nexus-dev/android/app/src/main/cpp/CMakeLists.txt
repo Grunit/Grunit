@@ -22,9 +22,9 @@ if(DEFINED LLAMA_CPP_SOURCE AND EXISTS "${LLAMA_CPP_SOURCE}/CMakeLists.txt")
     set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
     set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
     set(GGML_CPU ON CACHE BOOL "" FORCE)
-    # Build CPU kernel variants and let GGML select the best implementation
-    # supported by the actual ARM64 device at runtime (including dot-product kernels).
-    set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+    # Use the NDK ARM64 target optimizations in one statically linked CPU backend.
+    # ALL_VARIANTS requires dynamic backend loading, which is disabled for Android.
+    set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
     set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
     add_subdirectory("${LLAMA_CPP_SOURCE}" llama.cpp)
