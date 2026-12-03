@@ -28,7 +28,7 @@
     if (!options || typeof options !== "object") throw new TypeError("Project options are required");
     const appName = cleanAppName(options.appName);
     const packageName = cleanPackageName(options.packageName);
-    const packagePath = packageName.replace(/\./g, "/");
+    const packagePath = packageName.split(".").join("/");
     const javaFile = packagePath + "/MainActivity.java";
     const files = {
       "settings.gradle": `pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -128,7 +128,7 @@ public final class MainActivity extends Activity {
     let sourceBytes = 0;
     for (const [filePath, source] of entries) {
       if (typeof filePath !== "string" || !filePath || filePath.length > 240 ||
-          filePath.startsWith("/") || filePath.includes("\\\\") || /^[a-z]:/i.test(filePath)) {
+          filePath.startsWith("/") || filePath.includes(String.fromCharCode(92)) || /^[a-z]:/i.test(filePath)) {
         throw new Error("Небезопасный путь файла: " + String(filePath));
       }
       const parts = filePath.split("/");
@@ -170,7 +170,7 @@ public final class MainActivity extends Activity {
         !files["app/build.gradle"].includes("compileSdk 35")) {
       throw new Error("Конфигурация app/build.gradle не соответствует package name и SDK 35");
     }
-    if (/\\b(implementation|api|compileOnly)\\s*(?:\\(|['"])/.test(files["app/build.gradle"])) {
+    if (["implementation", "api", "compileOnly"].some(keyword => files["app/build.gradle"].includes(keyword))) {
       throw new Error("В первой офлайн-сборке нельзя подключать внешние Gradle-зависимости");
     }
     if (!files["app/src/main/AndroidManifest.xml"].includes("<manifest") ||
