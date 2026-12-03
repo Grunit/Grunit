@@ -268,7 +268,8 @@ footer{opacity:.72}
 <script>
 (function(){
 const engine=window.NexusTaskEngine,api=window.NexusDashboardStore,inspector=window.NexusProjectInspector,log=document.querySelector('#log'),list=document.querySelector('#taskList'),count=document.querySelector('#taskCount'),active=document.querySelector('#activeCount'),input=document.querySelector('#taskInput');
-const LOG_MAX_LINES=200,LOG_MAX_CHARS=24000;\nfunction logLine(s){if(!log)return;const line='['+new Date().toLocaleTimeString()+'] '+String(s==null?'':s).replace(/[\\r\\n]+/g,' ').slice(0,1000);const lines=(log.textContent+'\\n'+line).split('\\n');while(lines.length>LOG_MAX_LINES||lines.join('\\n').length>LOG_MAX_CHARS)lines.shift();log.textContent=lines.join('\\n');log.scrollTop=log.scrollHeight;}
+const LOG_MAX_LINES=200,LOG_MAX_CHARS=24000;
+function logLine(s){if(!log)return;const line='['+new Date().toLocaleTimeString()+'] '+String(s==null?'':s).replace(/[\r\n]+/g,' ').slice(0,1000);const lines=(log.textContent+'\n'+line).split('\n');while(lines.length>LOG_MAX_LINES||lines.join('\n').length>LOG_MAX_CHARS)lines.shift();log.textContent=lines.join('\n');log.scrollTop=log.scrollHeight;}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 let storage;try{localStorage.setItem('nexus.probe','1');localStorage.removeItem('nexus.probe');storage=localStorage;}catch(_){let data={};storage={getItem:k=>data[k]||null,setItem:(k,v)=>{data[k]=v;}};logLine('Хранилище недоступно: временная память');}
 const store=api.createDashboardTaskStore({storage,engine}),labels={queued:'В очереди',planning:'Планирование',working:'В работе',testing:'Проверка',blocked:'Приостановлена',failed:'Ошибка',done:'Завершена'};
