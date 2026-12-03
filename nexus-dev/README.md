@@ -19,3 +19,19 @@
 
 ## Security
 Do not run generated code on the host without sandboxing. Keep secrets server-side. Require approval for destructive actions, deployments, publishing, or external purchases.
+
+
+## Isolated Android APK builder (Windows)
+
+The Windows desktop can build the generated Android scaffold only through the Docker sandbox adapter. It never falls back to running generated Gradle scripts directly on Windows.
+
+One-time setup (requires Docker Desktop in Linux-container mode, internet access for downloading the toolchain, and several GB of free disk space):
+
+1. Install and start Docker Desktop.
+2. Open PowerShell in `nexus-dev/agent-core`.
+3. Run `./build-android-builder.ps1`.
+4. Wait until the local image `nexus-android-builder:offline` is created.
+
+The image pins JDK 17, Gradle 8.10.2, Android SDK Platform 35 and Build Tools 35.0.0. It warms the Gradle dependency cache during image creation. Subsequent project builds use `--offline`, `--network=none`, a read-only container root, dropped Linux capabilities, bounded memory/CPU/PIDs, and a temporary project directory that is deleted after the build.
+
+The first image setup needs internet. Actual project compilation does not. If Docker or the local image is missing, NEXUS refuses to run Gradle on the Windows host.
