@@ -27,7 +27,7 @@ test("vision readiness is session-scoped and camera analysis stays disabled unti
   const destroy = java.slice(destroyStart);
   assert.ok(destroyStart >= 0, "Activity teardown must release native model state");
   assert.match(destroy, /visionReadyInMemory = false/);
-  assert.match(destroy, /if \(nativeLoaded\) \{/);
+  assert.match(destroy, /if \(nativeLoaded && !modelDownloadInProgress\) \{/);
   assert.match(destroy, /nativeReleaseModel\(\)/);
   assert.match(destroy, /new Thread\(\(\) -> \{/);
   assert.match(html, /window\.nexusVisionReady=Boolean\(s&&s\.inferenceReady\)/);
