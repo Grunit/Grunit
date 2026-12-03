@@ -27,19 +27,47 @@ public final class ModelDownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        startForeground(NOTIFICATION_ID, buildNotification(this, 0, 0L, 0L,
+                "Подготовка загрузки GGUF…"));
+        return START_NOT_STICKY;
+    }
+
+    /** Refreshes the persistent notification with the same progress shown in the app UI. */
+    public static void updateProgress(android.content.Context context, int percent,
+            long received, long total, String message) {
+        if (context == null) return;
+        try {
+            NotificationManager manager = (NotificationManager)
+                    context.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.notify(NOTIFICATION_ID,
+                    buildNotification(context, percent, received, total, message));
+        } catch (RuntimeException ignored) {
+            // A notification failure must not interrupt the model transfer.
+        }
+    }
+
+    private static Notification buildNotification(android.content.Context context, int percent,
+            long received, long total, String message) {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        Notification notification = builder
+                ? new Notification.Builder(context, CHANNEL_ID)
+                : new Notification.Builder(context);
+        String detail = message == null || message.trim().isEmpty()
+                ? "Загрузка GGUF" : message.trim();
+        if (detail.length() > 120) detail = detail.substring(0, 117) + "…";
+        if (received > 0) {
+            detail += " · " + android.text.format.Formatter.formatShortFileSize(context, received);
+            if (total > 0) detail += " / " + android.text.format.Formatter.formatShortFileSize(context, total);
+        }
+        int safePercent = Math.max(0, Math.min(100, percent));
+        return builder
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("NEXUS DEV")
-                .setContentText("Загрузка GGUF продолжается")
+                .setContentTitle("NEXUS DEV — загрузка GGUF")
+                .setContentText(detail)
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_PROGRESS)
-                .setProgress(0, 0, true)
+                .setProgress(100, safePercent, total <= 0)
                 .build();
-        startForeground(NOTIFICATION_ID, notification);
-        return START_NOT_STICKY;
     }
 
     @Override

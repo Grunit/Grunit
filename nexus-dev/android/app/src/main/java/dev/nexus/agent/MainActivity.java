@@ -801,6 +801,11 @@ public final class MainActivity extends Activity {
             status.put("total", total);
             status.put("message", message);
         } catch (JSONException ignored) { }
+        try {
+            ModelDownloadService.updateProgress(this, percent, received, total, message);
+        } catch (RuntimeException ignored) {
+            // UI/notification updates must never interrupt the download.
+        }
         postWebViewJavascript("window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")");
     }
 
