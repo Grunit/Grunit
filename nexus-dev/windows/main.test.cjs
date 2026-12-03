@@ -308,3 +308,13 @@ test("Windows builder setup is explicit, fixed-command, bounded and reports prog
   assert.match(html, /NexusDesktop\.prepareAndroidBuilder\(\)/);
   assert.match(html, /до 45 минут/);
 });
+
+
+test("Windows llama.cpp configuration explicitly includes the llama-cli target", () => {
+  const workflowPath = path.join(root, "../../.github/workflows/build-apk.yml");
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+  assert.match(workflow, /-DLLAMA_BUILD_TOOLS=ON/);
+  assert.match(workflow, /-DLLAMA_BUILD_SERVER=ON/);
+  assert.match(workflow, /-DLLAMA_BUILD_UI=OFF/);
+  assert.match(workflow, /--target llama-cli/);
+});
