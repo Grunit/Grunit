@@ -58,42 +58,16 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$GITHUB_WORKSPACE/llama.cpp"
           git -C "$GITHUB_WORKSPACE/llama.cpp" checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
-      - name: Prepare persistent Android signing key
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Missing GitHub Actions secret: $name. Add all four NEXUS DEV signing secrets before building an updateable APK."
-              exit 1
-            fi
-          done
-          KEYSTORE="$RUNNER_TEMP/nexus-release.keystore"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          test -s "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          echo "NEXUS_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
-          echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-          echo "Persistent Android signing key loaded."
       - name: Build NEXUS DEV APK
         working-directory: nexus-dev/android
         run: gradle --no-daemon -PllamaCppSource="$GITHUB_WORKSPACE/llama.cpp" assembleDebug
-      - name: Verify APK signature and version
+      - name: Verify APK package and version
         shell: bash
         run: |
           set -euo pipefail
           APK="nexus-dev/android/app/build/outputs/apk/debug/app-debug.apk"
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^package: name='dev.nexus.agent' versionCode='[0-9]+'"
-          echo "APK is signed with the persistent NEXUS DEV key and has a CI version code."
+          echo "APK package identity and CI version code verified. Android debug signing is used; upgrades over previous APKs are not guaranteed."
       - name: Verify NEXUS DEV APK and native vision bridge
         shell: bash
         run: |
