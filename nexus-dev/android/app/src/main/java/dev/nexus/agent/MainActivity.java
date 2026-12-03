@@ -1,7 +1,6 @@
 package dev.nexus.agent;
 
 import android.app.Activity;
-import android.content.Context;
 import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -275,7 +274,7 @@ public final class MainActivity extends Activity {
                 publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
                 return;
             }
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).putBoolean("resume_pending", true).apply();
             try {
                 Intent serviceIntent = new Intent(MainActivity.this, ModelDownloadService.class);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -305,6 +304,32 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void resumeInterruptedModelDownload() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean("resume_pending", false)) return;
+            String modelId = prefs.getString("model_id", "");
+            String fileName;
+            if ("fast".equals(modelId)) fileName = DEFAULT_MODEL_FILE;
+            else if ("balanced".equals(modelId)) fileName = "qwen2.5-coder-3b-instruct-q4_k_m.gguf";
+            else if ("pro".equals(modelId)) fileName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+            else return;
+            File directory = new File(getFilesDir(), "models");
+            File target = new File(directory, fileName);
+            File partial = new File(directory, fileName + ".part");
+            if (isValidGgufModelFile(target)) {
+                prefs.edit().putBoolean("resume_pending", false).apply();
+                return;
+            }
+            if (partial.isFile() && partial.length() > 0) {
+                publishModelDownloadStatus("paused", 0, partial.length(), 0,
+                        "Найдена незавершённая загрузка. Автоматически продолжаю с " + formatBytes(partial.length()));
+                downloadDefaultModel(modelId);
+            } else {
+                prefs.edit().putBoolean("resume_pending", false).apply();
+            }
+        }
+
+        @JavascriptInterface
         public void cancelModelDownload() {
             boolean cancelling;
             HttpURLConnection connection;
@@ -317,8 +342,9 @@ public final class MainActivity extends Activity {
                 publishModelDownloadStatus("idle", 0, 0, 0, modelDownloadCommitted ? "Модель уже установлена" : "Сейчас нет активной загрузки");
                 return;
             }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("resume_pending", false).apply();
             if (connection != null) connection.disconnect();
-            publishModelDownloadStatus("cancelling", 0, 0, 0, "Останавливаю загрузку и удаляю временный файл…");
+            publishModelDownloadStatus("cancelling", 0, 0, 0, "Приостанавливаю загрузку; уже скачанные данные сохранятся.");
         }
 
         @JavascriptInterface
@@ -553,7 +579,7 @@ public final class MainActivity extends Activity {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
                             .putString("name", modelFileName).putLong("size", target.length())
-                            .putString("sha256", existingHash).apply();
+                            .putString("sha256", existingHash).putBoolean("resume_pending", false).apply();
                     publishModelDownloadStatus("complete", 100, target.length(), target.length(),
                             "Модель уже установлена. Повторное скачивание не требуется.");
                     publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
@@ -698,6 +724,7 @@ public final class MainActivity extends Activity {
                         .putString("name", modelFileName)
                         .putLong("size", target.length())
                         .putString("sha256", hash.toString())
+                        .putBoolean("resume_pending", false)
                         .apply();
                 modelDownloadCommitted = true;
                 activeModelDownloadConnection = null;
@@ -720,6 +747,9 @@ public final class MainActivity extends Activity {
             }
         } catch (Exception error) {
             long savedBytes = partial != null && partial.isFile() ? partial.length() : 0L;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("resume_pending", savedBytes > 0 && !modelDownloadCancelled
+                            && !Thread.currentThread().isInterrupted()).apply();
             if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
                 publishModelDownloadStatus("cancelled", 0, savedBytes, 0,
                         savedBytes > 0 ? "Загрузка приостановлена. Сохранено " + formatBytes(savedBytes) + "; продолжится при следующем запуске." : "Загрузка отменена.");
@@ -1777,7 +1807,7 @@ public final class MainActivity extends Activity {
         }
         // Native inference may still be unwinding after shutdownNow(). Never wait for
         // the JNI mutex on Android's main thread while releasing the model.
-        if (nativeLoaded) {
+        if (nativeLoaded && !modelDownloadInProgress) {
             Thread releaseThread = new Thread(() -> {
                 try {
                     nativeReleaseModel();
