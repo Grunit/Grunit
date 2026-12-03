@@ -596,6 +596,8 @@ if(generateAiScaffold&&((window.NexusAndroid&&typeof NexusAndroid.generatePropos
    'Верни ТОЛЬКО один JSON-объект вида {"files":{"relative/path":"полное содержимое файла"}}. Не добавляй Markdown, пояснения и текст до или после JSON.',
    'Обязательные файлы: settings.gradle, build.gradle, gradle.properties, app/build.gradle, app/src/main/AndroidManifest.xml и app/src/main/java/'+packageName.replace(/\./g,'/')+'/MainActivity.java.',
    'В корневом build.gradle обязательно используй Android Gradle Plugin версии 8.7.3. В app/build.gradle обязательно используй namespace и applicationId ровно '+packageName+', compileSdk 35, minSdk 23 и targetSdk 35.',
+   'В settings.gradle добавь pluginManagement с google(), mavenCentral() и gradlePluginPortal(). В app/build.gradle используй Groovy single quotes для namespace и applicationId.',
+   'В AndroidManifest.xml создай launcher Activity с android:exported="true", MAIN и LAUNCHER.',
    'Используй только Java и стандартный Android SDK. Не подключай внешние Gradle-зависимости, плагины, Maven-библиотеки, сетевые API и скачивание ресурсов.',
    'Создай полноценный экран приложения, понятные тексты на русском языке и обработчики основных кнопок. Можно добавить до 8 дополнительных файлов внутри app/. Всего от 6 до 14 файлов.',
    'Все пути должны быть относительными и находиться в корне проекта или внутри app/. Не используй .., абсолютные пути, shell-команды, скрипты установки или секреты.',
