@@ -27,6 +27,23 @@ llama_context * g_context = nullptr;
 FILE * g_model_file = nullptr;
 bool g_backend_ready = false;
 
+std::string g_model_load_log;
+
+void capture_model_load_log(enum ggml_log_level level, const char * message, void * user_data) {
+    if (!message || !user_data || level < GGML_LOG_LEVEL_WARN) return;
+    auto * output = static_cast<std::string *>(user_data);
+    constexpr size_t max_log_bytes = 4096;
+    const size_t incoming = std::strlen(message);
+    if (incoming >= max_log_bytes) {
+        output->assign(message + incoming - max_log_bytes, max_log_bytes);
+        return;
+    }
+    if (output->size() + incoming > max_log_bytes) {
+        output->erase(0, output->size() + incoming - max_log_bytes);
+    }
+    output->append(message, incoming);
+}
+
 void release_model_locked() {
     if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; }
     if (g_context) { llama_free(g_context); g_context = nullptr; }
@@ -119,10 +136,20 @@ Java_dev_nexus_agent_MainActivity_nativeLoadModel(
     }
     std::rewind(file);
     auto model_params = llama_model_default_params();
+    g_model_load_log.clear();
+    ggml_log_callback previous_log_callback = nullptr;
+    void * previous_log_user_data = nullptr;
+    ggml_log_get(&previous_log_callback, &previous_log_user_data);
+    ggml_log_set(capture_model_load_log, &g_model_load_log);
     llama_model * model = llama_model_load_from_file_ptr(file, model_params);
+    ggml_log_set(previous_log_callback, previous_log_user_data);
     if (!model) {
         std::fclose(file);
-        return json_string(env, "{\"ok\":false,\"message\":\"llama.cpp не смог загрузить GGUF-модель\"}");
+        const std::string detail = g_model_load_log.empty()
+                ? "llama.cpp не сообщил подробности; проверь совместимость архитектуры GGUF и свободную RAM"
+                : g_model_load_log;
+        return json_string(env, std::string("{\"ok\":false,\"message\":\"Не удалось загрузить GGUF: ")
+                + json_escape(detail) + "\"}");
     }
     auto context_params = llama_context_default_params();
     const int requested = requested_context < 512 ? 512 : (requested_context > 4096 ? 4096 : requested_context);
