@@ -130,6 +130,36 @@ public final class MainActivity extends Activity {
         });
         webView.loadUrl("file:///android_asset/index.html");
         setContentView(webView);
+        // Move an already downloaded model to the persistent phone folder after upgrades.
+        try {
+            inferenceExecutor.execute(() -> migratePreviouslySelectedModel());
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // The normal model download path can still perform migration on demand.
+        }
+    }
+
+    private void migratePreviouslySelectedModel() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String savedPath = prefs.getString("path", "");
+        if (savedPath == null || savedPath.isEmpty() || !prefs.getString("uri", "").isEmpty()) return;
+        File previous = new File(savedPath);
+        File legacyDirectory = new File(getFilesDir(), "models");
+        try {
+            if (!previous.isFile() || !previous.getCanonicalFile().getParentFile()
+                    .equals(legacyDirectory.getCanonicalFile()) || !isValidGgufModelFile(previous)) return;
+            File destination = new File(getPersistentModelDirectory(), previous.getName());
+            copyModelIfMissing(previous, destination);
+            if (isValidGgufModelFile(destination)) {
+                prefs.edit().putString("path", destination.getAbsolutePath())
+                        .putString("name", destination.getName())
+                        .putLong("size", destination.length()).apply();
+                publishModelStatus(modelStatus("selected",
+                        "GGUF сохранён в постоянной папке телефона: Android/data/dev.nexus.agent/files/Documents/NEXUS/Models"));
+            }
+        } catch (Exception error) {
+            publishModelStatus(modelStatus("error",
+                    "Не удалось перенести модель в постоянную папку: " + error.getMessage()));
+        }
     }
 
     private final class AndroidBridge {
