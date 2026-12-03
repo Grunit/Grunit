@@ -579,7 +579,7 @@ if(scaffoldButton){
     scaffoldStatus.textContent='APK собран и сохранён: '+result.savedPath+'\nПакет: '+result.packageName+' · размер: '+Math.round(result.apkBytes/1024/1024*10)/10+' МБ';
     logLine('APK создан: '+result.savedPath);
    }catch(error){
-    scaffoldStatus.textContent='Не удалось выполнить изолированную сборку: '+(error&&error.message?error.message:String(error))+'\nНужны Docker Desktop (Linux containers) и локальный образ nexus-android-builder:offline с JDK 17, Android SDK 35, Gradle и офлайн-кешем.';
+    scaffoldStatus.textContent='Не удалось выполнить изолированную сборку: '+(error&&error.message?error.message:String(error))+'\nНужны Docker Desktop (Linux containers) и образ nexus-android-builder:offline. Для первичной установки открой PowerShell в nexus-dev/agent-core и запусти build-android-builder.ps1.';
     logLine('Сборка заблокирована: '+(error&&error.message?error.message:'ошибка'));
    }finally{
     buildScaffold.disabled=!scaffoldProposal;
