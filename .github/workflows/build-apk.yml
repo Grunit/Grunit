@@ -198,16 +198,24 @@ jobs:
           $runtimeDir = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/dist/win-unpacked/resources/llama-runtime"
           $cli = Join-Path $runtimeDir "llama-cli.exe"
           if (-not (Test-Path $cli)) { throw "Packaged llama-cli.exe is missing from resources/llama-runtime" }
-          # Do not let Visual Studio or GitHub runner PATH mask missing app-local DLLs.
+          # electron-builder's file filter may omit app-local runtime files on
+          # some versions. Re-copy the complete verified runtime beside the EXE.
+          $sourceRuntime = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
+          Get-ChildItem $sourceRuntime -File -Filter "*.dll" | Copy-Item -Destination $runtimeDir -Force
+          Write-Host "Packaged runtime contents after dependency copy:"
+          Get-ChildItem $runtimeDir -File | Select-Object Name, Length | Format-Table -AutoSize
+          # Keep only Windows system directories plus the app-local runtime on PATH.
           $system32 = Join-Path $env:SystemRoot "System32"
+          $savedPath = $env:PATH
           $env:PATH = "$runtimeDir;$system32;$env:SystemRoot"
           Push-Location $runtimeDir
           try {
             & $cli --version
-            if ($LASTEXITCODE -ne 0) { throw "Packaged llama-cli.exe failed startup check (exit $LASTEXITCODE)" }
-          } finally { Pop-Location }
-          Write-Host "Packaged runtime DLLs:"
-          Get-ChildItem $runtimeDir -File -Filter "*.dll" | Select-Object Name, Length | Format-Table -AutoSize
+            if ($LASTEXITCODE -ne 0) { throw "Packaged llama-cli.exe failed clean runtime startup check (exit $LASTEXITCODE)" }
+          } finally {
+            Pop-Location
+            $env:PATH = $savedPath
+          }
       - name: Verify installer artifact
         shell: pwsh
         run: |
