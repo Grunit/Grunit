@@ -78,11 +78,11 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
   async function loadModel() {
     if (activeChild) throw new Error("Нельзя сменить модель во время генерации");
     model = await inspectGgufModel(config.modelPath);
-    return { loaded: true, ...model };
+    return { ready: true, ...model };
   }
 
   function generate(prompt, options = {}) {
-    if (!model) return Promise.reject(new Error("Сначала выбери и загрузи GGUF-модель"));
+    if (!model) return Promise.reject(new Error("Сначала проверь GGUF-модель"));
     if (typeof prompt !== "string" || !prompt.trim() || prompt.length > LIMITS.maxPromptChars) {
       return Promise.reject(new RangeError("Запрос пустой или превышает лимит 12 000 символов"));
     }
@@ -96,7 +96,11 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
       "-c", String(contextSize),
       "-n", String(maxTokens),
       "--temp", "0.2",
-      "--no-display-prompt"
+      "--no-display-prompt",
+      "--offline",
+      "--simple-io",
+      "-st",
+      "-p", prompt
     ];
 
     return new Promise((resolve, reject) => {
@@ -111,7 +115,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
         shell: false,
         windowsHide: true,
         cwd: path.dirname(model.path),
-        stdio: ["pipe", "pipe", "pipe"],
+        stdio: ["ignore", "pipe", "pipe"],
         env: {
           PATH: process.env.PATH || "",
           SystemRoot: process.env.SystemRoot || "C:\\Windows",
@@ -185,10 +189,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
           outputBytes
         });
       });
-      child.stdin?.on("error", error => {
-        if (error.code !== "EPIPE") finish(error);
-      });
-      child.stdin?.end(prompt);
+
     });
   }
 
@@ -201,7 +202,7 @@ function createWindowsLlamaRuntime(config = {}, dependencies = {}) {
   function getStatus() {
     return {
       runtime: "llama.cpp",
-      loaded: !!model,
+      ready: !!model,
       modelName: model?.name || null,
       offline: true,
       networkAllowed: false,
