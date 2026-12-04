@@ -27,6 +27,9 @@ test("final Task/Test/AI repair module has valid JavaScript syntax", () => {
 });
 test("build failure exposes a review-first repair flow and explicit rebuild gate", () => {
   assert.match(html, /nexusShowBuildRepair/);
+  assert.match(html, /nexusRunBuildWorkflow/);
+  assert.match(html, /gradle-build/);
+  assert.match(html, /apk-receipt/);
   assert.match(html, /Применить исправления только к предпросмотру/);
   assert.match(html, /nexusReplaceScaffoldProposal/);
   assert.match(html, /nexusProposalChecksPassed!==true/);
