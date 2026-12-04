@@ -592,7 +592,7 @@ if(generateAiScaffold&&!(window.NexusAndroid&&typeof NexusAndroid.generatePropos
 let scaffoldProposal=null;
 const buildScaffold=document.querySelector('#buildScaffold');
 window.onNexusAiScaffoldReady=function(proposal){
- scaffoldProposal=proposal;window.scaffoldProposal=proposal;window.nexusProposalChecksPassed=false;
+ scaffoldProposal=proposal;window.scaffoldProposal=proposal;window.nexusProposalChecksPassed=false;window.nexusBuildRepairAttempts=0;
  scaffoldFiles.textContent=Object.entries(proposal.files).map(([path,source])=>'📄 '+path+' ('+source.length+' символов)\n'+source.split('\n').slice(0,4).join('\n')+(source.split('\n').length>4?'\n…':'')).join('\n\n');
  scaffoldStatus.textContent='AI подготовил '+proposal.fileCount+' файлов ('+Math.round(proposal.totalBytes/1024*10)/10+' КБ). Проверь список и предпросмотр. Ничего ещё не записано и не собрано.';
  copyScaffold.disabled=false;
@@ -602,6 +602,16 @@ window.onNexusAiScaffoldReady=function(proposal){
  logLine('AI сформировал Android-проект: '+proposal.fileCount+' файлов');
 };
 
+window.nexusReplaceScaffoldProposal=function(next){
+ if(!next||!next.files)throw new Error('Некорректное исправленное предложение проекта');
+ scaffoldProposal=next;window.scaffoldProposal=next;window.nexusProposalChecksPassed=false;
+ scaffoldFiles.textContent=Object.entries(next.files).map(([path,source])=>'📄 '+path+' ('+source.length+' символов)\\n'+source.split('\\n').slice(0,4).join('\\n')+(source.split('\\n').length>4?'\\n…':'')).join('\\n\\n');
+ scaffoldStatus.textContent='Исправления приняты в предпросмотр. Файлы на диске не изменены. Повторно проверь проект и подтверди новую сборку.';
+ copyScaffold.disabled=false;
+ if(applyScaffold)applyScaffold.disabled=!(window.NexusAndroid&&typeof NexusAndroid.applyWorkspaceUpdates==='function');
+ if(buildScaffold)buildScaffold.disabled=!(window.NexusDesktop&&typeof NexusDesktop.buildAndroidProject==='function');
+ logLine('Исправления AI применены только к предпросмотру: '+next.fileCount+' файлов');
+};
 const prepareAndroidBuilder=document.querySelector('#prepareAndroidBuilder');
 if(prepareAndroidBuilder&&!(window.NexusDesktop&&typeof NexusDesktop.prepareAndroidBuilder==='function'))prepareAndroidBuilder.style.display='none';
 if(buildScaffold&&!(window.NexusDesktop&&typeof NexusDesktop.buildAndroidProject==='function'))buildScaffold.style.display='none';
@@ -715,9 +725,12 @@ if(scaffoldButton){
     if(!result||!result.ok){
      scaffoldStatus.textContent='Сборка не завершена.\n'+(result&&result.error?result.error:'Проверь журнал Gradle.')+'\n'+(result&&result.logs?result.logs.slice(-5000):'');
      logLine('Сборка APK не прошла');
+     if(typeof window.nexusShowBuildRepair==='function')window.nexusShowBuildRepair(result||{error:'Сборка не вернула результат'});
      return;
     }
-    if(typeof window.nexusVerifyBuildResult!=='function'||!(await window.nexusVerifyBuildResult(result))){scaffoldStatus.textContent='APK создан, но итоговая проверка Test Engine не пройдена. Проверь журнал.';logLine('APK не принят: проверка результата не пройдена');return;}\n    scaffoldStatus.textContent='APK собран и сохранён: '+result.savedPath+'\nПакет: '+result.packageName+' · размер: '+Math.round(result.apkBytes/1024/1024*10)/10+' МБ';
+    if(typeof window.nexusVerifyBuildResult!=='function'||!(await window.nexusVerifyBuildResult(result))){scaffoldStatus.textContent='APK создан, но итоговая проверка Test Engine не пройдена. Проверь журнал.';logLine('APK не принят: проверка результата не пройдена');return;}
+    scaffoldStatus.textContent='APK собран и сохранён: '+result.savedPath+'\nПакет: '+result.packageName+' · размер: '+Math.round(result.apkBytes/1024/1024*10)/10+' МБ';
+    if(typeof window.nexusHideBuildRepair==='function')window.nexusHideBuildRepair();
     logLine('APK создан: '+result.savedPath);
    }catch(error){
     scaffoldStatus.textContent='Не удалось выполнить изолированную сборку: '+(error&&error.message?error.message:String(error))+'\nНужны Docker Desktop (Linux containers) и образ nexus-android-builder:offline. Для первичной установки открой PowerShell в nexus-dev/agent-core и запусти build-android-builder.ps1.';
