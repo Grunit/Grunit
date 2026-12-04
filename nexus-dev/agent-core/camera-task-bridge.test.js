@@ -23,3 +23,16 @@ test("Windows removes the shared Android camera panel and its heading",()=>{
   assert.match(desktopMain,/cameraHeading\.remove\(\)/);
   assert.match(desktopMain,/setPermissionRequestHandler\([\s\S]{0,100}callback\(false\)/);
 });
+
+test("Android camera is a dedicated bottom navigation view",()=>{
+  assert.match(androidUi,/data-nav-target="camera" aria-label="Камера">◉ <span>Камера<\/span>/);
+  assert.match(androidUi,/cameraView\.id='cameraView'/);
+  assert.match(androidUi,/cameraView\.hidden=false/);
+  assert.match(androidUi,/hiddenMainChildren\.forEach\(el=>el\.hidden=true\)/);
+  assert.match(androidUi,/title\.textContent='Камера и визуальный ввод'/);
+});
+
+test("Windows removes the Android-only Camera tab and view",()=>{
+  assert.match(desktopMain,/cameraView\) cameraView\.remove\(\)/);
+  assert.match(desktopMain,/data-nav-target="camera"\]\)\?\.remove\(\)/);
+});
