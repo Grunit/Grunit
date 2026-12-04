@@ -31,16 +31,18 @@ test("main content clears the floating dock and narrow screens retain compact si
 });
 
 test("navigation controls are keyboard-accessible buttons with explicit targets", () => {
-  assert.equal((html.match(/data-nav-target=/g) || []).length, 8);
+  assert.equal((html.match(/<button class="nav(?: active)?" type="button" data-nav-target=/g) || []).length, 8);
   assert.equal((html.match(/<button class="nav/g) || []).length, 8);
   assert.match(html, /aria-label="AI-программист"/);
   assert.match(html, /setAttribute\('aria-current'/);
 });
 
 test("navigation scrolls to implemented sections and does not pretend GitHub is connected", () => {
-  for (const target of ["dashboard", "projects", "ai", "tasks", "testing", "builds", "settings"]) {
-    assert.ok(html.includes(target + ":"));
+  for (const target of ["dashboard", "creation", "projects", "settings"]) {
+    assert.ok(html.includes(target + ":main.querySelector"));
   }
+  assert.match(html, /nav\.dataset\.navTarget='creation'/);
+  assert.match(html, /\['ai','tasks','testing','builds'\]\.forEach/);
   assert.match(html, /scrollIntoView\(/);
   assert.match(html, /Подключение GitHub-репозитория и синхронизация ещё не реализованы/);
 });
