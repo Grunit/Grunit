@@ -592,7 +592,7 @@ if(generateAiScaffold&&!(window.NexusAndroid&&typeof NexusAndroid.generatePropos
 let scaffoldProposal=null;
 const buildScaffold=document.querySelector('#buildScaffold');
 window.onNexusAiScaffoldReady=function(proposal){
- scaffoldProposal=proposal;window.scaffoldProposal=proposal;window.nexusProposalChecksPassed=false;window.nexusBuildRepairAttempts=0;
+ scaffoldProposal=proposal;window.scaffoldProposal=proposal;window.nexusProposalChecksPassed=false;window.nexusBuildRepairAttempts=0;if(typeof window.nexusHideBuildRepair==='function')window.nexusHideBuildRepair();
  scaffoldFiles.textContent=Object.entries(proposal.files).map(([path,source])=>'📄 '+path+' ('+source.length+' символов)\n'+source.split('\n').slice(0,4).join('\n')+(source.split('\n').length>4?'\n…':'')).join('\n\n');
  scaffoldStatus.textContent='AI подготовил '+proposal.fileCount+' файлов ('+Math.round(proposal.totalBytes/1024*10)/10+' КБ). Проверь список и предпросмотр. Ничего ещё не записано и не собрано.';
  copyScaffold.disabled=false;
@@ -670,7 +670,7 @@ if(scaffoldButton){
   try{
    const generator=window.NexusProjectGenerator;
    if(!generator)throw new Error('Модуль генератора не загрузился');
-   scaffoldProposal=generator.generateAndroidProject({appName:document.querySelector('#scaffoldName').value,packageName:document.querySelector('#scaffoldPackage').value});window.scaffoldProposal=scaffoldProposal;
+   scaffoldProposal=generator.generateAndroidProject({appName:document.querySelector('#scaffoldName').value,packageName:document.querySelector('#scaffoldPackage').value});window.scaffoldProposal=scaffoldProposal;window.nexusProposalChecksPassed=false;window.nexusBuildRepairAttempts=0;if(typeof window.nexusHideBuildRepair==='function')window.nexusHideBuildRepair();
    scaffoldFiles.textContent=Object.entries(scaffoldProposal.files).map(([path,content])=>'📄 '+path+' ('+content.length+' символов)\\n'+content.split('\\n').slice(0,4).join('\\n')+(content.split('\\n').length>4?'\\n…':'')).join('\\n\\n');
    scaffoldStatus.textContent='Готово: '+scaffoldProposal.fileCount+' файлов, около '+scaffoldProposal.totalBytes+' символов. Это только предпросмотр — файлы не записаны, сборка не запускалась.';
    copyScaffold.disabled=false;
