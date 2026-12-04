@@ -52,7 +52,8 @@
           "Dockerfile.android-builder",
           "build-android-builder.ps1",
           "builder-warmup/**/*",
-          "project-proposal-verifier.js"
+          "project-proposal-verifier.js",
+          "build-repair-advisor.js"
         ]
       },
       {
