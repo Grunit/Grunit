@@ -56,3 +56,17 @@ test("rejects cycles and unknown dependencies before execution", () => {
 test("requires explicit execution and verification adapters", () => {
   assert.throws(() => createTaskTestCoordinator({ execute: async () => {} }), /adapters/);
 });
+
+test("propagates blocked status through multiple dependent stages", async () => {
+  const coordinator = createTaskTestCoordinator({
+    execute: async task => task.id,
+    verify: async (_task, output) => ({ passed: output !== "first" })
+  });
+  const result = await coordinator.run([
+    { id: "first", title: "First" },
+    { id: "second", title: "Second", dependsOn: ["first"] },
+    { id: "third", title: "Third", dependsOn: ["second"] }
+  ]);
+  assert.deepEqual(result.tasks.map(task => task.status), ["failed", "blocked", "blocked"]);
+  assert.equal(result.totals.blocked, 2);
+});
