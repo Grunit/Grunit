@@ -778,13 +778,16 @@ function createWindow() {
         // handlers have initialized; desktop permissions are denied separately.
         const cameraPanel = document.getElementById("cameraPanel");
         if (cameraPanel) {
-          const cameraHeading = cameraPanel.previousElementSibling;
-          cameraPanel.remove();
-          if (cameraHeading?.classList.contains("section") &&
-              cameraHeading.textContent.trim() === "Камера и визуальный ввод") {
-            cameraHeading.remove();
+          const cameraView = cameraPanel.closest("#cameraView");
+          if (cameraView) cameraView.remove();
+          else {
+            const cameraHeading = cameraPanel.previousElementSibling;
+            cameraPanel.remove();
+            if (cameraHeading?.classList.contains("section") &&
+                cameraHeading.textContent.trim() === "Камера и визуальный ввод") cameraHeading.remove();
           }
         }
+        document.querySelector('[data-nav-target="camera"]')?.remove();
       })();
     `).catch(() => {});
   });
