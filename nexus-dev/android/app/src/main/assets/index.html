@@ -588,7 +588,7 @@ render();logLine('Локальный движок задач подключён;
 
 const scaffoldButton=document.querySelector('#generateScaffold'),scaffoldStatus=document.querySelector('#scaffoldStatus'),scaffoldFiles=document.querySelector('#scaffoldFiles'),copyScaffold=document.querySelector('#copyScaffold'),applyScaffold=document.querySelector('#applyScaffold');
 const generateAiScaffold=document.querySelector('#generateAiScaffold');
-if(generateAiScaffold&&!(window.NexusAndroid&&typeof NexusAndroid.generateProposal==='function')&&!(window.NexusDesktop&&typeof NexusDesktop.generateLocalModel==='function'))generateAiScaffold.style.display='none';
+if(generateAiScaffold&&!(window.NexusAndroid&&typeof NexusAndroid.generate==='function')&&!(window.NexusDesktop&&typeof NexusDesktop.generateLocalModel==='function'))generateAiScaffold.style.display='none';
 let scaffoldProposal=null;
 const buildScaffold=document.querySelector('#buildScaffold');
 window.onNexusAiScaffoldReady=function(proposal){
@@ -615,7 +615,7 @@ window.nexusReplaceScaffoldProposal=function(next){
 const prepareAndroidBuilder=document.querySelector('#prepareAndroidBuilder');
 if(prepareAndroidBuilder&&!(window.NexusDesktop&&typeof NexusDesktop.prepareAndroidBuilder==='function'))prepareAndroidBuilder.style.display='none';
 if(buildScaffold&&!(window.NexusDesktop&&typeof NexusDesktop.buildAndroidProject==='function'))buildScaffold.style.display='none';
-if(generateAiScaffold&&((window.NexusAndroid&&typeof NexusAndroid.generateProposal==='function')||(window.NexusDesktop&&typeof NexusDesktop.generateLocalModel==='function'))){
+if(generateAiScaffold&&((window.NexusAndroid&&typeof NexusAndroid.generate==='function')||(window.NexusDesktop&&typeof NexusDesktop.generateLocalModel==='function'))){
  generateAiScaffold.addEventListener('click',async()=>{
   const userTask=(document.querySelector('#taskInput').value||'').trim().slice(0,1500)||'Создай простое полезное Android-приложение с аккуратным интерфейсом, главной страницей и базовой навигацией.';
   const nameField=document.querySelector('#scaffoldName'),packageField=document.querySelector('#scaffoldPackage');
