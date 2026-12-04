@@ -65,6 +65,7 @@ const validProposal = {
 test("repair prompt is bounded and redacts credential-like log values", () => {
   const prompt = buildRepairPrompt(validProposal, { logs: "Compilation failed\napi_key=super-secret\nBearer abc.def" });
   assert.match(prompt, /Compilation failed/);
+  assert.ok(prompt.length <= 11000);
   assert.doesNotMatch(prompt, /super-secret|abc\.def/);
 });
 test("parses a bounded patch for an existing source file", () => {
