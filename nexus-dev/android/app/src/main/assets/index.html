@@ -721,20 +721,23 @@ if(scaffoldButton){
    buildScaffold.textContent='Сборка…';
    scaffoldStatus.textContent='Подготавливаю временный проект и запускаю офлайн-сборку в изолированном контейнере. Это может занять несколько минут.';
    try{
-    const result=await NexusDesktop.buildAndroidProject(scaffoldProposal,true);
+    if(typeof window.nexusRunBuildWorkflow!=='function')throw new Error('Task Engine сборки не загрузился');
+    const workflow=await window.nexusRunBuildWorkflow(scaffoldProposal,true);
+    const result=workflow&&workflow.buildResult;
     if(!result||!result.ok){
      scaffoldStatus.textContent='Сборка не завершена.\n'+(result&&result.error?result.error:'Проверь журнал Gradle.')+'\n'+(result&&result.logs?result.logs.slice(-5000):'');
      logLine('Сборка APK не прошла');
      if(typeof window.nexusShowBuildRepair==='function')window.nexusShowBuildRepair(result||{error:'Сборка не вернула результат'});
      return;
     }
-    if(typeof window.nexusVerifyBuildResult!=='function'||!(await window.nexusVerifyBuildResult(result))){scaffoldStatus.textContent='APK создан, но итоговая проверка Test Engine не пройдена. Проверь журнал.';logLine('APK не принят: проверка результата не пройдена');return;}
+    if(!workflow||workflow.passed!==true){scaffoldStatus.textContent='APK создан, но Task Engine / Test Engine не приняли результат сборки. Проверь журнал.';logLine('APK не принят: этапы сборки или проверки не пройдены');return;}
     scaffoldStatus.textContent='APK собран и сохранён: '+result.savedPath+'\nПакет: '+result.packageName+' · размер: '+Math.round(result.apkBytes/1024/1024*10)/10+' МБ';
     if(typeof window.nexusHideBuildRepair==='function')window.nexusHideBuildRepair();
     logLine('APK создан: '+result.savedPath);
    }catch(error){
     scaffoldStatus.textContent='Не удалось выполнить изолированную сборку: '+(error&&error.message?error.message:String(error))+'\nНужны Docker Desktop (Linux containers) и образ nexus-android-builder:offline. Для первичной установки открой PowerShell в nexus-dev/agent-core и запусти build-android-builder.ps1.';
     logLine('Сборка заблокирована: '+(error&&error.message?error.message:'ошибка'));
+    if(typeof window.nexusShowBuildRepair==='function')window.nexusShowBuildRepair({error:error&&error.message?error.message:String(error),logs:''});
    }finally{
     buildScaffold.disabled=!scaffoldProposal;
     buildScaffold.textContent='Собрать APK (Windows)';
