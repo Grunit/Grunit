@@ -58,3 +58,10 @@ test("Local Programmer is placed inside the unified project-creation workspace",
   assert.match(html, /generateAnswer\.click\(\)/);
   assert.match(html, /localAiPanel\.append\(actions,inferenceProgress,inferenceOutput\)/);
 });
+
+test("Unified creation flow offers AI planning beside the project description", () => {
+  assert.match(html, /id='createTaskPlan'/);
+  assert.match(html, /taskPlanPendingId='draft-'/);
+  assert.match(html, /primaryProjectCard\.append\(planOutput\)/);
+  assert.match(html, /Составить план AI/);
+});
