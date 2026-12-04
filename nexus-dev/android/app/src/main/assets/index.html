@@ -855,45 +855,94 @@ if(scaffoldButton){
 <script type="module">
 import { createTaskTestCoordinator } from './task-test-coordinator.js';
 import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLauncher, verifyBuildReceipt } from './project-proposal-verifier.js';
+import { buildRepairPrompt, parseBuildRepairResponse, applyBuildRepair } from './build-repair-advisor.js';
 (function(){
  const shell=document.querySelector('#creationWorkflow'); if(!shell)return;
  const panel=document.createElement('section');
  panel.className='card'; panel.id='taskTestEnginePanel'; panel.style.marginTop='14px';
- panel.innerHTML='<div class="creation-workflow-title">Task Engine + Test Engine</div><p class="muted">Единая цепочка: проверка безопасности исходников → конфигурация Android → package и запуск. Каждый этап проверяется отдельным валидатором; результат не подменяет реальную Gradle-сборку.</p><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0"><div class="tag">1 · Пути и размер</div><div class="tag">2 · Android / Gradle</div><div class="tag">3 · Package / Launcher</div></div><div class="actions"><button class="btn" id="runTaskTestEngine" type="button">Проверить проект по этапам</button><button class="btn secondary" id="clearTaskTestEngine" type="button">Очистить результат</button></div><div class="notice" id="taskTestEngineStatus" role="status" aria-live="polite">Ожидает предпросмотра проекта.</div><div class="terminal" id="taskTestEngineLog" aria-live="polite">Task Engine готов к запуску.</div>';
+ panel.innerHTML='<div class="creation-workflow-title">Task Engine + Test Engine</div><p class="muted">Проверка исходников, Android-конфигурации, точки входа и результата APK. Ошибки сборки можно передать локальной модели для подготовки исправлений.</p><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0"><div class="tag">1 · Пути и размер</div><div class="tag">2 · Android / Gradle</div><div class="tag">3 · Package / Launcher</div></div><div class="actions"><button class="btn" id="runTaskTestEngine" type="button">Проверить проект по этапам</button><button class="btn secondary" id="clearTaskTestEngine" type="button">Очистить результат</button></div><div class="notice" id="taskTestEngineStatus" role="status" aria-live="polite">Ожидает предпросмотра проекта.</div><div class="terminal" id="taskTestEngineLog" aria-live="polite">Task Engine готов к запуску.</div>';
  shell.append(panel);
  const runButton=panel.querySelector('#runTaskTestEngine'), clearButton=panel.querySelector('#clearTaskTestEngine');
  const status=panel.querySelector('#taskTestEngineStatus'), log=panel.querySelector('#taskTestEngineLog');
  const write=(line)=>{log.textContent=(log.textContent+'\n'+line).split('\n').slice(-20).join('\n');log.scrollTop=log.scrollHeight;};
+ const repairPanel=document.createElement('div');repairPanel.className='notice';repairPanel.style.marginTop='12px';repairPanel.hidden=true;
+ repairPanel.innerHTML='<b>AI-исправление ошибки сборки</b><p id="buildRepairAiStatus">Ожидается журнал Gradle.</p><div class="actions"><button class="btn" id="requestBuildRepair" type="button">Проанализировать ошибку локальной моделью</button><button class="btn secondary" id="approveBuildRepair" type="button" hidden>Применить к предпросмотру</button></div><div id="buildRepairAiPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;margin-top:10px"></div>';
+ panel.append(repairPanel);
+ const repairStatus=repairPanel.querySelector('#buildRepairAiStatus'),repairPreview=repairPanel.querySelector('#buildRepairAiPreview');
+ const requestRepair=repairPanel.querySelector('#requestBuildRepair'),approveRepair=repairPanel.querySelector('#approveBuildRepair');
+ let failedBuildResult=null,pendingProposal=null;
  const validators={paths:verifyProposalPaths,'android-files':verifyRequiredAndroidFiles,launcher:verifyPackageAndLauncher};
+ const coordinator=createTaskTestCoordinator({
+  execute:async task=>{const proposal=window.scaffoldProposal;if(!proposal)throw new Error('Сначала сгенерируй предпросмотр Android-проекта.');write('▶ '+task.title);return proposal;},
+  verify:async(task,proposal)=>{const check=validators[task.id](proposal);write((check.passed?'✓ ':'✗ ')+task.title+' — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
+ });
+ async function runProposalChecks(){
+  runButton.disabled=true;window.nexusProposalChecksPassed=false;log.textContent='Запуск Task Engine…';status.textContent='Проверяю проект по последовательным этапам.';
+  try{
+   const result=await coordinator.run([
+    {id:'paths',title:'Пути, типы файлов и лимит размера'},
+    {id:'android-files',title:'Обязательные Android-файлы и Gradle-конфигурация',dependsOn:['paths']},
+    {id:'launcher',title:'Согласованность package и launcher Activity',dependsOn:['android-files']}
+   ],{parallel:1,maxRepairs:0});
+   status.textContent='Итог: '+result.totals.done+'/'+result.totals.total+' этапов успешно; ошибок: '+result.totals.failed+'; заблокировано: '+result.totals.blocked+'.';
+   write('Итог Task Engine: '+result.status);
+   if(result.status==='completed'){window.nexusProposalChecksPassed=true;write('Структурная проверка пройдена. Для новой сборки нажми кнопку APK и подтверди её отдельно.');}
+   return result.status==='completed';
+  }catch(error){status.textContent='Проверка остановлена: '+(error.message||String(error));write('ОШИБКА: '+(error.message||String(error)));return false;}
+  finally{runButton.disabled=false;}
+ }
+ window.nexusRunProposalChecks=runProposalChecks;
+ runButton.addEventListener('click',runProposalChecks);
  window.nexusVerifyBuildResult=async function(buildResult){
   const buildCoordinator=createTaskTestCoordinator({
    execute:async()=>buildResult,
    verify:async(_task,receipt)=>{const check=verifyBuildReceipt(receipt,window.scaffoldProposal&&window.scaffoldProposal.packageName);write((check.passed?'✓ ':'✗ ')+'Проверка результата APK — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
   });
   const checked=await buildCoordinator.run([{id:'apk-receipt',title:'Проверка собранного APK'}],{parallel:1,maxRepairs:0});
-  window.nexusBuildTestPassed=checked.status==='completed';
-  return window.nexusBuildTestPassed;
+  window.nexusBuildTestPassed=checked.status==='completed';return window.nexusBuildTestPassed;
  };
- const coordinator=createTaskTestCoordinator({
-  execute:async task=>{const proposal=window.scaffoldProposal;if(!proposal)throw new Error('Сначала сгенерируй предпросмотр Android-проекта.');write('▶ '+task.title);return proposal;},
-  verify:async(task,proposal)=>{const check=validators[task.id](proposal);write((check.passed?'✓ ':'✗ ')+task.title+' — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
- });
- runButton.addEventListener('click',async()=>{
-  runButton.disabled=true;window.nexusProposalChecksPassed=false;log.textContent='Запуск Task Engine…';status.textContent='Проверяю проект по последовательным этапам.';
+ window.nexusShowBuildRepair=function(buildResult){
+  failedBuildResult=buildResult||{};pendingProposal=null;repairPanel.hidden=false;approveRepair.hidden=true;repairPreview.textContent='';
+  repairStatus.textContent='Сборка завершилась ошибкой. Можно попросить загруженную локальную модель предложить безопасное исправление исходников.';
+  requestRepair.disabled=Number(window.nexusBuildRepairAttempts||0)>=2;
+  requestRepair.textContent=requestRepair.disabled?'Лимит AI-попыток исчерпан':'Проанализировать ошибку локальной моделью';
+ };
+ window.nexusHideBuildRepair=function(){repairPanel.hidden=true;failedBuildResult=null;pendingProposal=null;};
+ requestRepair.addEventListener('click',async()=>{
+  if(!window.scaffoldProposal){repairStatus.textContent='Сначала сформируй предпросмотр проекта.';return;}
+  if(!window.NexusDesktop||typeof NexusDesktop.generateLocalModel!=='function'){repairStatus.textContent='AI-исправление доступно в Windows-версии NEXUS DEV.';return;}
+  if(Number(window.nexusBuildRepairAttempts||0)>=2){repairStatus.textContent='Достигнут лимит двух AI-попыток для этого проекта.';requestRepair.disabled=true;return;}
+  requestRepair.disabled=true;approveRepair.hidden=true;pendingProposal=null;repairPreview.textContent='';
+  window.nexusBuildRepairAttempts=Number(window.nexusBuildRepairAttempts||0)+1;
+  repairStatus.textContent='Локальная модель анализирует ограниченный журнал и исходники. Файлы пока не изменяются.';
   try{
-   const result=await coordinator.run([
-    {id:'paths',title:'Пути, типы файлов и лимит размера',},
-    {id:'android-files',title:'Обязательные Android-файлы и Gradle-конфигурация',dependsOn:['paths']},
-    {id:'launcher',title:'Согласованность package и launcher Activity',dependsOn:['android-files']}
-   ],{parallel:1,maxRepairs:0});
-   status.textContent='Итог: '+result.totals.done+'/'+result.totals.total+' этапов успешно; ошибок: '+result.totals.failed+'; заблокировано: '+result.totals.blocked+'.';
-   write('Итог Task Engine: '+result.status);
-   if(result.status==='completed'){window.nexusProposalChecksPassed=true;write('Предпросмотр прошёл структурные проверки. Теперь доступны подтверждение создания файлов и офлайн-сборка.');}
-  }catch(error){status.textContent='Проверка остановлена: '+(error.message||String(error));write('ОШИБКА: '+(error.message||String(error)));}
-  finally{runButton.disabled=false;}
+   const prompt=buildRepairPrompt(window.scaffoldProposal,failedBuildResult);
+   const response=await NexusDesktop.generateLocalModel(prompt);
+   const raw=typeof response==='string'?response:(response&&response.text)||'';
+   const repair=parseBuildRepairResponse(raw,window.scaffoldProposal);
+   const candidate=applyBuildRepair(window.scaffoldProposal,repair);
+   const checks=[verifyProposalPaths(candidate),verifyRequiredAndroidFiles(candidate),verifyPackageAndLauncher(candidate)];
+   const failed=checks.filter(check=>!check.passed);
+   if(failed.length)throw new Error('Предложение AI не прошло повторную проверку: '+failed.map(check=>check.details.join(', ')).join('; '));
+   pendingProposal=candidate;
+   repairStatus.textContent='AI подготовил исправления. Просмотри изменённые файлы; ничего не применено.';
+   const parts=['Предложение: '+repair.summary,'Файлы: '+repair.changedFiles.length,'Размер исправлений: '+repair.totalBytes+' байт',''];
+   for(const [path,content] of Object.entries(repair.patches)){parts.push('===== '+path+' =====',content,'');}
+   repairPreview.textContent=parts.join('\n');approveRepair.hidden=false;
+  }catch(error){repairStatus.textContent='Исправление не принято: '+(error&&error.message?error.message:String(error));write('AI-ремонт отклонён: '+repairStatus.textContent);}
+  finally{requestRepair.disabled=Number(window.nexusBuildRepairAttempts||0)>=2;}
+ });
+ approveRepair.addEventListener('click',async()=>{
+  if(!pendingProposal||typeof window.nexusReplaceScaffoldProposal!=='function'){repairStatus.textContent='Не удалось подготовить обновлённый предпросмотр.';return;}
+  if(!window.confirm('Применить исправления только к предпросмотру NEXUS DEV? Исходная папка и файлы на диске не изменятся. Для повторной сборки потребуется отдельное подтверждение.'))return;
+  const candidate=pendingProposal;pendingProposal=null;approveRepair.hidden=true;
+  try{window.nexusReplaceScaffoldProposal(candidate);const passed=await runProposalChecks();
+   repairStatus.textContent=passed?'Исправления применены к предпросмотру, все проверки пройдены. Нажми «Собрать APK» и подтверди повторную сборку.':'Исправленный проект не прошёл проверки. Сборка заблокирована.';
+   write(passed?'Исправленный проект готов к повторной сборке после подтверждения.':'Проверка исправленного проекта не пройдена.');
+  }catch(error){repairStatus.textContent='Не удалось применить исправление: '+(error.message||String(error));}
  });
  clearButton.addEventListener('click',()=>{log.textContent='Результат очищен.';status.textContent='Ожидает предпросмотра проекта.';});
 })();
-</script>
+</script></script>
 <script src="windows-workspace.js"></script>
 </body></html>
