@@ -129,7 +129,7 @@ export function buildRepairPrompt(proposal, buildResult) {
   return [
     "Ты — диагност-ремонтник NEXUS DEV. Найди конкретную причину ошибки Gradle и предложи минимальные исправления исходников.",
     "Верни ТОЛЬКО JSON: {\"summary\":\"краткое объяснение\",\"patches\":{\"app/src/main/java/.../File.java\":\"полное новое содержимое файла\"}}.",
-    "Безопасность: patches может содержать только уже существующие файлы внутри app/src/main/. Нельзя добавлять/удалять файлы, менять Gradle-файлы, зависимости, плагины, репозитории, разрешения, packageName, applicationId, namespace или launcher Activity.",
+    "Безопасность: patches может содержать только уже существующие файлы внутри app/src/main/java/ или app/src/main/res/. Нельзя менять AndroidManifest.xml, добавлять/удалять файлы, менять Gradle-файлы, зависимости, плагины, репозитории, разрешения, packageName, applicationId, namespace или launcher Activity.",
     "Не выполняй команды и не утверждай, что сборка уже успешна. Не меняй файлы, которые не связаны с ошибкой. Если безопасное исправление невозможно, верни пустой объект patches и объясни почему.",
     "Package: " + String(proposal.packageName || "").slice(0, 180),
     "ЖУРНАЛ GRADLE:\n" + logs,
