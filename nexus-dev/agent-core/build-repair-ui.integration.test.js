@@ -42,3 +42,9 @@ test("AI project creation uses the same local inference entry point as the local
   assert.match(html, /NexusDesktop\.generateLocalModel\(prompt\)/);
   assert.match(html, /if\(window\.nexusAiScaffoldPending\)/);
 });
+
+test("AI project button is enabled and wired when the shared Android generate bridge exists", () => {
+  assert.match(html, /if\(generateAiScaffold&&!\(window\.NexusAndroid&&typeof NexusAndroid\.generate==='function'\)/);
+  assert.match(html, /if\(generateAiScaffold&&\(\(window\.NexusAndroid&&typeof NexusAndroid\.generate==='function'\)/);
+  assert.match(html, /window\.nexusAiScaffoldPending=true;[\s\S]*?NexusAndroid\.generate\(prompt\)/);
+});
