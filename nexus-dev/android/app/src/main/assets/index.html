@@ -890,7 +890,38 @@ if(scaffoldButton){
   descriptionActions.append(askAboutDescription);
   localAiPanel.append(descriptionActions);
   const primaryProjectCard=creationBody.querySelector('#taskForm')?.closest('.card');
+  const planOutput=document.querySelector('#taskPlanOutput');
+  if(primaryProjectCard&&planOutput)primaryProjectCard.append(planOutput);
   if(primaryProjectCard)primaryProjectCard.after(localAiPanel);else creationBody.append(localAiPanel);
+
+  const taskFormActions=creationBody.querySelector('#taskForm .actions');
+  if(taskFormActions&&!document.querySelector('#createTaskPlan')){
+   const createTaskPlan=document.createElement('button');
+   createTaskPlan.type='button';
+   createTaskPlan.id='createTaskPlan';
+   createTaskPlan.className='btn secondary';
+   createTaskPlan.textContent='Составить план AI';
+   createTaskPlan.addEventListener('click',async()=>{
+    const task=document.querySelector('#taskInput')?.value.trim();
+    if(!task)return;
+    const prompt='Ты — NEXUS DEV, локальный автономный программист. Составь конкретный план реализации приложения. Отвечай по-русски и простыми словами. Дай этапы: цель, основные функции, экраны, данные, необходимые файлы, порядок разработки, проверки и критерии готовности. Не утверждай, что файлы созданы или тесты запущены. ЗАДАЧА: '+task.slice(0,3000);
+    if(new TextEncoder().encode(prompt).length>4000)return;
+    if(planOutput){planOutput.style.display='block';planOutput.textContent='Локальная модель составляет план проекта…';}
+    createTaskPlan.disabled=true;
+    try{
+     if(window.NexusAndroid&&typeof NexusAndroid.generate==='function'){
+      taskPlanPendingId='draft-'+Date.now();
+      NexusAndroid.generate(prompt);
+     }else if(window.NexusDesktop&&typeof NexusDesktop.generateLocalModel==='function'){
+      const result=await NexusDesktop.generateLocalModel(prompt);
+      if(planOutput)planOutput.textContent=(result&&result.text)||'Модель не вернула план.';
+     }else if(planOutput)planOutput.textContent='Сначала установи и загрузи локальную модель.';
+    }catch(error){if(planOutput)planOutput.textContent='Не удалось составить план: '+(error.message||String(error));}
+    finally{createTaskPlan.disabled=false;}
+   });
+   taskFormActions.insertBefore(createTaskPlan,taskFormActions.children[1]||null);
+  }
+
   const benchmarkButton=document.querySelector('#benchmarkBtn');
   if(benchmarkButton){
    const benchmarkActions=document.createElement('div');benchmarkActions.className='actions';
