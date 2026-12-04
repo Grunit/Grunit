@@ -834,6 +834,71 @@ if(scaffoldButton){
   if(extra)body.append(extra);
   if(item.state==='creationGenerate')body.insertBefore(h,body.firstChild);
  }
+
+ // Put the Local Programmer inside the same project-creation workspace.
+ // The model installation controls stay in the model stage; only the prompt and inference UI move.
+ const creationBody=document.querySelector('#creationGenerate .creation-stage-body');
+ const modelBody=document.querySelector('#creationModel .creation-stage-body');
+ const inferencePrompt=document.querySelector('#inferencePrompt');
+ const generateAnswer=document.querySelector('#generateBtn');
+ const inferenceProgress=document.querySelector('#inferenceProgress');
+ const inferenceOutput=document.querySelector('#inferenceOutput');
+ const tokenAutoStatus=document.querySelector('#tokenAutoStatus');
+ if(creationBody&&modelBody&&inferencePrompt&&generateAnswer&&inferenceProgress&&inferenceOutput&&tokenAutoStatus){
+  const localAiPanel=document.createElement('section');
+  localAiPanel.className='card';
+  localAiPanel.id='creationLocalProgrammer';
+  localAiPanel.style.marginTop='14px';
+  localAiPanel.innerHTML='<div class="creation-workflow-title">Локальный программист</div><p class="muted">Тот же локальный ИИ помогает разобраться с задачей, написать фрагмент кода или подготовить проект. Ответ можно сразу передать в создание приложения.</p>';
+  const modelPromptLabel=inferencePrompt.previousElementSibling;
+  if(modelPromptLabel&&modelPromptLabel.classList.contains('label'))localAiPanel.append(modelPromptLabel);
+  localAiPanel.append(inferencePrompt,tokenAutoStatus);
+  inferencePrompt.placeholder='Опиши, что нужно сделать, или задай вопрос по коду…';
+  const actions=document.createElement('div');
+  actions.className='actions';
+  actions.append(generateAnswer);
+  const usePromptForProject=document.createElement('button');
+  usePromptForProject.type='button';
+  usePromptForProject.id='usePromptForProject';
+  usePromptForProject.className='btn secondary';
+  usePromptForProject.textContent='Создать проект по этому запросу';
+  usePromptForProject.addEventListener('click',()=>{
+   const prompt=inferencePrompt.value.trim();
+   if(!prompt){inferencePrompt.focus();return;}
+   const taskInput=document.querySelector('#taskInput');
+   const createButton=document.querySelector('#generateAiScaffold');
+   if(!taskInput||!createButton){return;}
+   taskInput.value=prompt;
+   taskInput.dispatchEvent(new Event('input',{bubbles:true}));
+   createButton.click();
+  });
+  actions.append(usePromptForProject);
+  localAiPanel.append(actions,inferenceProgress,inferenceOutput);
+  const askAboutDescription=document.createElement('button');
+  askAboutDescription.type='button';
+  askAboutDescription.id='askAboutProjectDescription';
+  askAboutDescription.className='btn secondary';
+  askAboutDescription.textContent='Спросить ИИ по описанию проекта';
+  askAboutDescription.addEventListener('click',()=>{
+   const taskInput=document.querySelector('#taskInput');
+   if(!taskInput||!taskInput.value.trim())return;
+   inferencePrompt.value=taskInput.value.trim();
+   generateAnswer.click();
+  });
+  const descriptionActions=document.createElement('div');
+  descriptionActions.className='actions';
+  descriptionActions.append(askAboutDescription);
+  localAiPanel.append(descriptionActions);
+  const primaryProjectCard=creationBody.querySelector('#taskForm')?.closest('.card');
+  if(primaryProjectCard)primaryProjectCard.after(localAiPanel);else creationBody.append(localAiPanel);
+  const benchmarkButton=document.querySelector('#benchmarkBtn');
+  if(benchmarkButton){
+   const benchmarkActions=document.createElement('div');benchmarkActions.className='actions';
+   benchmarkActions.append(benchmarkButton);
+   modelBody.append(benchmarkActions);
+  }
+ }
+
  const state=document.querySelector('#creationOverallState');
  const update=()=>{
   const proposal=document.querySelector('#scaffoldStatus')?.textContent||'';
