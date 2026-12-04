@@ -186,6 +186,36 @@ jobs:
               }
             }
           }
+          # llama.cpp's CLI imports OpenSSL at runtime on the hosted Windows image.
+          # These DLLs are not emitted into the CMake build tree, so bundle them
+          # from the runner's Git/MSYS/vcpkg OpenSSL locations when available.
+          $opensslNames = @("libssl-3-x64.dll", "libcrypto-3-x64.dll")
+          $opensslRoots = @(
+            (Join-Path $env:ProgramFiles "Git/mingw64/bin"),
+            (Join-Path $env:ProgramFiles "OpenSSL-Win64/bin"),
+            "C:/msys64/mingw64/bin",
+            "C:/vcpkg/installed/x64-windows/bin"
+          )
+          if ($env:VCPKG_INSTALLATION_ROOT) { $opensslRoots += (Join-Path $env:VCPKG_INSTALLATION_ROOT "installed/x64-windows/bin") }
+          foreach ($dllName in $opensslNames) {
+            $alreadyBundled = Join-Path $destination $dllName
+            if (Test-Path $alreadyBundled) { continue }
+            $foundDll = $null
+            foreach ($root in $opensslRoots) {
+              $candidate = Join-Path $root $dllName
+              if (Test-Path $candidate) { $foundDll = Get-Item $candidate; break }
+            }
+            if (-not $foundDll) {
+              foreach ($pathEntry in ($env:PATH -split ";")) {
+                if (-not $pathEntry) { continue }
+                $candidate = Join-Path $pathEntry $dllName
+                if (Test-Path $candidate) { $foundDll = Get-Item $candidate; break }
+              }
+            }
+            if (-not $foundDll) { throw "Required OpenSSL runtime DLL not found: $dllName" }
+            Copy-Item $foundDll.FullName -Destination $destination -Force
+            Write-Host "Bundled OpenSSL dependency: $($foundDll.FullName)"
+          }
           if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
           # Test only after all runtime DLLs have been collected beside the CLI.
           $savedPath = $env:PATH
