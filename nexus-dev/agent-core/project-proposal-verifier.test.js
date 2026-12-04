@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLauncher, verifyAndroidProposal } from "./project-proposal-verifier.js";
+import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLauncher, verifyAndroidProposal, verifyBuildReceipt } from "./project-proposal-verifier.js";
 
 function validProposal() {
   const pkg = "dev.nexus.demo";
@@ -45,4 +45,10 @@ test("rejects non-text and oversized file sets", () => {
 });
 test("requires an actual preview proposal", () => {
   assert.throws(() => verifyProposalPaths(null), /предпросмотр/i);
+});
+
+test("accepts only a matching saved APK build receipt", () => {
+  assert.equal(verifyBuildReceipt({ ok: true, packageName: "dev.nexus.demo", apkBytes: 1024, savedPath: "C:/build/demo.apk" }, "dev.nexus.demo").passed, true);
+  assert.equal(verifyBuildReceipt({ ok: true, packageName: "dev.nexus.other", apkBytes: 1024, savedPath: "C:/build/demo.apk" }, "dev.nexus.demo").passed, false);
+  assert.equal(verifyBuildReceipt({ ok: true, packageName: "dev.nexus.demo", apkBytes: 0, savedPath: "" }, "dev.nexus.demo").passed, false);
 });
