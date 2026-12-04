@@ -53,15 +53,23 @@ export function createTaskTestCoordinator({ execute, verify, repair } = {}) {
     const emit = (phase, taskId, detail = "") => events.push({ phase, taskId, detail: String(detail).slice(0, 500), at: Date.now() });
 
     while (pending.size) {
+      // Propagate blocked status through the entire dependency chain before
+      // deciding whether any runnable tasks remain.
+      let propagated;
+      do {
+        propagated = false;
+        for (const task of plan) {
+          if (!pending.has(task.id)) continue;
+          if (task.dependsOn.some(dep => ["failed", "blocked"].includes(results.get(dep).status))) {
+            pending.delete(task.id);
+            results.get(task.id).status = "blocked";
+            emit("blocked", task.id, "A dependency did not complete successfully");
+            propagated = true;
+          }
+        }
+      } while (propagated);
       const ready = plan.filter(task => pending.has(task.id) &&
         task.dependsOn.every(dep => results.get(dep).status === "done"));
-      const failedDependency = plan.filter(task => pending.has(task.id) &&
-        task.dependsOn.some(dep => ["failed", "blocked"].includes(results.get(dep).status)));
-      for (const task of failedDependency) {
-        pending.delete(task.id);
-        results.get(task.id).status = "blocked";
-        emit("blocked", task.id, "A dependency did not complete successfully");
-      }
       if (!ready.length) {
         if (pending.size) throw new Error("No runnable tasks remain; dependency graph is blocked");
         break;
