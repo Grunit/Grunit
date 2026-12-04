@@ -8,7 +8,7 @@ const desktopMain=fs.readFileSync(path.join(root,"windows/main.cjs"),"utf8");
 
 test("Android vision result exposes an explicit create-task action only after success",()=>{
   assert.match(androidUi,/id="createTaskFromVision"[^>]*hidden/);
-  assert.match(androidUi,/createTask\.hidden=!(result&&result\.ok&&String\(result\.text\|\|'\'\)\.trim\(\))/);
+  assert.ok(androidUi.includes("createTask.hidden=!(result&&result.ok&&String(result.text||'').trim())"));
   assert.match(androidUi,/store\.add\(title,'Результат локального vision-анализа:/);
   assert.match(androidUi,/logLine\('Создана задача '\+task\.id\+' по результату анализа камеры'\)/);
 });
