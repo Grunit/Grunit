@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { Script } from "node:vm";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const agentCore = dirname(fileURLToPath(import.meta.url));
+const assets = join(agentCore, "../android/app/src/main/assets");
+const html = readFileSync(join(assets, "index.html"), "utf8");
+
+test("repair UI imports the bundled browser modules", () => {
+  for (const name of ["task-test-coordinator.js", "project-proposal-verifier.js", "build-repair-advisor.js"]) {
+    assert.equal(existsSync(join(assets, name)), true, name + " must be copied into UI assets");
+    assert.ok(html.includes("from './" + name + "'"), name + " import must exist");
+  }
+});
+test("final Task/Test/AI repair module has valid JavaScript syntax", () => {
+  const opening = '<script type="module">';
+  const start = html.lastIndexOf(opening);
+  assert.ok(start >= 0, "module script exists");
+  const bodyStart = start + opening.length;
+  const end = html.indexOf("</script>", bodyStart);
+  assert.ok(end > bodyStart, "module script is closed");
+  const source = html.slice(bodyStart, end).replace(/^import\s+.*?;\s*$/gm, "");
+  assert.doesNotThrow(() => new Script(source, { filename: "NEXUS DEV Task/Test/repair UI" }));
+});
+test("build failure exposes a review-first repair flow and explicit rebuild gate", () => {
+  assert.match(html, /nexusShowBuildRepair/);
+  assert.match(html, /Применить исправления только к предпросмотру/);
+  assert.match(html, /nexusReplaceScaffoldProposal/);
+  assert.match(html, /nexusProposalChecksPassed!==true/);
+  assert.match(html, /Собрать APK для проекта/);
+  assert.doesNotMatch(html, /<\/script><\/script>/);
+});
