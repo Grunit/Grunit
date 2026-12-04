@@ -48,6 +48,7 @@ test("sanitizes ANSI colors and limits inspected log size", () => {
   assert.ok(result.matchedExcerpt.length <= AUTO_REPAIR_LIMITS.maxFindingChars);
 });
 
+
 const validProposal = {
   appName: "Demo",
   packageName: "dev.nexus.demo",
@@ -64,7 +65,7 @@ const validProposal = {
 test("repair prompt is bounded and redacts credential-like log values", () => {
   const prompt = buildRepairPrompt(validProposal, { logs: "Compilation failed\napi_key=super-secret\nBearer abc.def" });
   assert.match(prompt, /Compilation failed/);
-  assert.doesNotMatch(prompt, /super-secret|abc\\.def/);
+  assert.doesNotMatch(prompt, /super-secret|abc\.def/);
 });
 test("parses a bounded patch for an existing source file", () => {
   const raw = JSON.stringify({ summary: "Fix Java syntax", patches: {
@@ -73,7 +74,10 @@ test("parses a bounded patch for an existing source file", () => {
   assert.equal(parseBuildRepairResponse(raw, validProposal).changedFiles.length, 1);
 });
 test("accepts fenced JSON from a local model", () => {
-  const raw = ' \`\`\`json\\n{"summary":"fix","patches":{"app/src/main/java/dev/nexus/demo/MainActivity.java":"class MainActivity {}"}}\\n\`\`\` ';
+  const fence = String.fromCharCode(96).repeat(3);
+  const raw = " " + fence + "json\n" +
+    "{\"summary\":\"fix\",\"patches\":{\"app/src/main/java/dev/nexus/demo/MainActivity.java\":\"class MainActivity {}\"}}" +
+    "\n" + fence + " ";
   assert.equal(parseBuildRepairResponse(raw, validProposal).changedFiles.length, 1);
 });
 test("rejects traversal, Gradle files and newly added files", () => {
