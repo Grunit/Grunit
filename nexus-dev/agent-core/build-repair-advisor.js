@@ -97,7 +97,7 @@ export function analyzeBuildFailure(log, attempt = 0) {
     matchedExcerpt: text.slice(-AUTO_REPAIR_LIMITS.maxFindingChars)
   });
 }
-\n
+
 const MAX_REPAIR_RESPONSE_CHARS = 60000;
 const MAX_REPAIR_FILES = 8;
 const MAX_REPAIR_FILE_BYTES = 64 * 1024;
@@ -105,16 +105,14 @@ const MAX_REPAIR_TOTAL_BYTES = 256 * 1024;
 
 function isRepairableSourcePath(path) {
   return typeof path === "string" && path.startsWith("app/src/main/") &&
-    !path.startsWith("/") && !path.includes("\\\\") &&
+    !path.startsWith("/") && !path.includes("\\") &&
     path.split("/").every(part => !!part && part !== "." && part !== ".." && /^[a-zA-Z0-9_.-]+$/.test(part));
 }
 function redactRepairLog(value) {
   return String(value ?? "").slice(-12000)
-    .replace(/((?:password|passwd|token|secret|api[_-]?key)\\s*[:=]\\s*)[^\\s]+/gi, "$1[REDACTED]")
-    .replace(/Bearer\\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]");
+    .replace(/((?:password|passwd|token|secret|api[_-]?key)\s*[:=]\s*)[^\s]+/gi, "$1[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]");
 }
-
-/** Build a constrained prompt for a local model; it can only suggest existing app/src/main files. */
 export function buildRepairPrompt(proposal, buildResult) {
   if (!proposal || !proposal.files || typeof proposal.files !== "object" || Array.isArray(proposal.files)) {
     throw new TypeError("Нет предпросмотра проекта для анализа ошибки.");
@@ -130,16 +128,14 @@ export function buildRepairPrompt(proposal, buildResult) {
   }
   return [
     "Ты — диагност-ремонтник NEXUS DEV. Найди конкретную причину ошибки Gradle и предложи минимальные исправления исходников.",
-    "Верни ТОЛЬКО JSON: {\\"summary\\":\\"краткое объяснение\\",\\"patches\\":{\\"app/src/main/java/.../File.java\\":\\"полное новое содержимое файла\\"}}.",
+    "Верни ТОЛЬКО JSON: {\"summary\":\"краткое объяснение\",\"patches\":{\"app/src/main/java/.../File.java\":\"полное новое содержимое файла\"}}.",
     "Безопасность: patches может содержать только уже существующие файлы внутри app/src/main/. Нельзя добавлять/удалять файлы, менять Gradle-файлы, зависимости, плагины, репозитории, разрешения, packageName, applicationId, namespace или launcher Activity.",
     "Не выполняй команды и не утверждай, что сборка уже успешна. Не меняй файлы, которые не связаны с ошибкой. Если безопасное исправление невозможно, верни пустой объект patches и объясни почему.",
     "Package: " + String(proposal.packageName || "").slice(0, 180),
-    "ЖУРНАЛ GRADLE:\\n" + logs,
-    "ИСХОДНЫЕ ФАЙЛЫ:\\n" + JSON.stringify(sources)
-  ].join("\\n\\n").slice(0, 30000);
+    "ЖУРНАЛ GRADLE:\n" + logs,
+    "ИСХОДНЫЕ ФАЙЛЫ:\n" + JSON.stringify(sources)
+  ].join("\n\n").slice(0, 30000);
 }
-
-/** Parse and strictly constrain an AI patch proposal. This function never writes files. */
 export function parseBuildRepairResponse(raw, proposal) {
   if (typeof raw !== "string" || !raw.trim() || raw.length > MAX_REPAIR_RESPONSE_CHARS) {
     throw new TypeError("Ответ AI пустой или превышает лимит 60 КБ.");
@@ -147,15 +143,15 @@ export function parseBuildRepairResponse(raw, proposal) {
   if (!proposal || !proposal.files || typeof proposal.files !== "object" || Array.isArray(proposal.files)) {
     throw new TypeError("Нет исходного предпросмотра проекта.");
   }
-  let body = raw.trim().replace(/^\\uFEFF/, "");
-  body = body.replace(/^\\x60{3}(?:json)?\\s*/i, "").replace(/\\s*\\x60{3}$/, "").trim();
+  let body = raw.trim().replace(/^\uFEFF/, "");
+  body = body.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "").trim();
   const parsed = JSON.parse(body);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
       !parsed.patches || typeof parsed.patches !== "object" || Array.isArray(parsed.patches)) {
     throw new TypeError("AI должен вернуть JSON с объектом patches.");
   }
   const entries = Object.entries(parsed.patches);
-  if (!entries.length) throw new Error(String(parsed.summary || "AI не предложил исправлений.") .slice(0, 500));
+  if (!entries.length) throw new Error(String(parsed.summary || "AI не предложил исправлений.").slice(0, 500));
   if (entries.length > MAX_REPAIR_FILES) throw new RangeError("За один проход разрешено исправлять не более 8 файлов.");
   const patches = {};
   let totalBytes = 0;
@@ -163,7 +159,7 @@ export function parseBuildRepairResponse(raw, proposal) {
     if (!isRepairableSourcePath(path)) throw new Error("Запрещённый путь исправления: " + path);
     if (!Object.prototype.hasOwnProperty.call(proposal.files, path)) throw new Error("AI попытался добавить новый файл: " + path);
     if (typeof content !== "string") throw new TypeError("Содержимое исправления должно быть текстом: " + path);
-    const bytes = Buffer.byteLength(content, "utf8");
+    const bytes = new TextEncoder().encode(content).length;
     if (bytes > MAX_REPAIR_FILE_BYTES) throw new RangeError("Исправление файла слишком большое: " + path);
     totalBytes += bytes;
     if (totalBytes > MAX_REPAIR_TOTAL_BYTES) throw new RangeError("Общий размер исправлений превышает 256 КБ.");
@@ -177,8 +173,6 @@ export function parseBuildRepairResponse(raw, proposal) {
     totalBytes
   });
 }
-
-/** Return a new in-memory proposal; original files are never mutated or written to disk. */
 export function applyBuildRepair(proposal, repair) {
   if (!proposal || !proposal.files || !repair || !repair.patches || typeof repair.patches !== "object") {
     throw new TypeError("Неверные данные для применения исправления.");
@@ -190,7 +184,7 @@ export function applyBuildRepair(proposal, repair) {
     }
     files[path] = content;
   }
-  const totalBytes = Object.values(files).reduce((sum, content) => sum + Buffer.byteLength(content, "utf8"), 0);
+  const totalBytes = Object.values(files).reduce((sum, content) => sum + new TextEncoder().encode(content).length, 0);
   if (Object.keys(files).length < 6 || Object.keys(files).length > 20 || totalBytes > 5 * 1024 * 1024) {
     throw new RangeError("Исправленный проект превышает безопасные ограничения.");
   }
