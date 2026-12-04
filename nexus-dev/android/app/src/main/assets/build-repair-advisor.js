@@ -104,7 +104,8 @@ const MAX_REPAIR_FILE_BYTES = 64 * 1024;
 const MAX_REPAIR_TOTAL_BYTES = 256 * 1024;
 
 function isRepairableSourcePath(path) {
-  return typeof path === "string" && path.startsWith("app/src/main/") &&
+  return typeof path === "string" &&
+    (path.startsWith("app/src/main/java/") || path.startsWith("app/src/main/res/")) &&
     !path.startsWith("/") && !path.includes("\\") &&
     path.split("/").every(part => !!part && part !== "." && part !== ".." && /^[a-zA-Z0-9_.-]+$/.test(part));
 }
