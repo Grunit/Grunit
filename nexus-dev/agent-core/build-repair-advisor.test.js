@@ -80,8 +80,8 @@ test("accepts fenced JSON from a local model", () => {
     "\n" + fence + " ";
   assert.equal(parseBuildRepairResponse(raw, validProposal).changedFiles.length, 1);
 });
-test("rejects traversal, Gradle files and newly added files", () => {
-  for (const path of ["../escape.java", "app/build.gradle", "settings.gradle", "app/src/main/java/dev/nexus/demo/New.java"]) {
+test("rejects traversal, Gradle files, manifest and newly added files", () => {
+  for (const path of ["../escape.java", "app/build.gradle", "settings.gradle", "app/src/main/AndroidManifest.xml", "app/src/main/java/dev/nexus/demo/New.java"]) {
     assert.throws(() => parseBuildRepairResponse(JSON.stringify({ patches: { [path]: "bad" } }), validProposal));
   }
 });
