@@ -38,7 +38,7 @@ test("build failure exposes a review-first repair flow and explicit rebuild gate
 });
 
 test("AI project creation uses the same local inference entry point as the local programmer", () => {
-  assert.match(html, /nexusAiScaffoldPending=true;[\\s\\S]*?NexusAndroid\\.generate\\(prompt\\)/);
-  assert.match(html, /NexusDesktop\\.generateLocalModel\\(prompt\\)/);
-  assert.match(html, /if\\(window\\.nexusAiScaffoldPending\\)/);
+  assert.match(html, /nexusAiScaffoldPending=true;[\s\S]*?NexusAndroid\.generate\(prompt\)/);
+  assert.match(html, /NexusDesktop\.generateLocalModel\(prompt\)/);
+  assert.match(html, /if\(window\.nexusAiScaffoldPending\)/);
 });
