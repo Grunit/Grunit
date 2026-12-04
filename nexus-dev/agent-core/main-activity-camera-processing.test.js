@@ -101,8 +101,13 @@ test("Android inference task submissions fail closed after executor shutdown", (
   assert.match(helper, /return false/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> downloadDefaultModelFile\(modelId\)\)\)/);
   assert.match(main, /modelDownloadInProgress = false;[\s\S]*?Загрузчик уже остановлен/);
-  assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?nativeGenerate\(prompt, 256\)/);
+  assert.match(main, /if \(!enqueueInference\(\(\) -> \{/);
+  assert.match(main, /nativeGenerate\(prompt, chooseAutoOutputTokens\(prompt\), new GenerationCallback\(\)/);
   assert.match(main, /Обработчик задач уже остановлен/);
+  assert.match(main, /private interface GenerationCallback[\s\S]*?void onChunk\(String chunk\)/);
+  assert.match(main, /publishGeneratedChunk\(String chunk\)/);
+  assert.match(main, /onChunk\(String chunk\)\s*\{\s*publishGeneratedChunk\(chunk\);\s*\}/);
+  assert.match(html, /window\.onNexusGenerationChunk=function\(chunk\)/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?scanWorkspaceFiles\(\)/);
   assert.match(main, /if \(!enqueueInference\(\(\) -> \{[\s\S]*?applyWorkspaceUpdatesInternal\(payload\)/);
 });
@@ -124,14 +129,15 @@ test("model download progress uses guarded WebView publisher during teardown", (
   assert.doesNotMatch(publisher, /webView\.evaluateJavascript\(/);
 });
 
-test("Android model downloads support cancellation and remove partial files", () => {
+test("Android model downloads support cancellation and preserve partial files for resume", () => {
   assert.match(main, /private volatile boolean modelDownloadCancelled = false/);
   assert.match(main, /private volatile HttpURLConnection activeModelDownloadConnection/);
   assert.match(main, /public void cancelModelDownload\(\)/);
   assert.match(main, /modelDownloadCancelled = true;[\s\S]*?activeModelDownloadConnection;[\s\S]*?connection\.disconnect\(\)/);
   assert.match(main, /activeModelDownloadConnection = connection/);
   assert.match(main, /while \(\(count = input\.read\(buffer\)\) != -1\) \{\s*if \(modelDownloadCancelled \|\| Thread\.currentThread\(\)\.isInterrupted\(\)\)/);
-  assert.match(main, /if \(partial != null && partial\.exists\(\)\) partial\.delete\(\);[\s\S]*?publishModelDownloadStatus\("cancelled"/);
+  assert.match(main, /Загрузка приостановлена[\s\S]*?savedBytes/);
+  assert.doesNotMatch(main, /if \(partial != null && partial\.exists\(\)\) partial\.delete\(\)/);
   assert.match(main, /activeModelDownloadConnection = null;[\s\S]*?modelDownloadInProgress = false/);
 });
 

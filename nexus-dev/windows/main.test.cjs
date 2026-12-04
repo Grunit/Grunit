@@ -19,10 +19,18 @@ test("Electron renderer uses an isolated and sandboxed configuration", () => {
 test("all desktop IPC handlers validate their sender", () => {
   const handlers = [...main.matchAll(/ipcMain\.handle\(/g)];
   const checks = [...main.matchAll(/assertTrustedSender\(event\)/g)];
-  assert.equal(handlers.length, 12)
+  assert.equal(handlers.length, 24)
   // One occurrence is the helper declaration; the remaining occurrences guard IPC handlers.
   assert.equal(checks.length, handlers.length + 1);
   assert.match(main, /event\.sender\s*!==\s*mainWindow\.webContents/);
+});
+
+test("Windows build removes the complete Android camera and Vision panel", () => {
+  assert.ok(main.includes('setPermissionRequestHandler((_webContents, _permission, callback) => callback(false)'));
+  assert.ok(main.includes('document.getElementById("cameraPanel")'));
+  assert.ok(main.includes('cameraPanel.remove()'));
+  assert.ok(main.includes('Камера и визуальный ввод'));
+  assert.ok(!main.includes('Локальный AI-движок, камера'));
 });
 
 test("external navigation and browser permissions are denied", () => {
@@ -36,6 +44,7 @@ test("Windows package produces a configurable x64 NSIS installer from shared UI"
   assert.equal(pkg.build.appId, "dev.nexus.desktop");
   assert.ok(pkg.build.win.target.some(target => target === "nsis" || target.target === "nsis"));
   assert.ok(pkg.build.extraResources.some(item => item.from.includes("android/app/src/main/assets")));
+  assert.ok(pkg.build.extraResources.some(item => item.from === "runtime/llama" && item.to === "llama-runtime"), "pinned llama.cpp runtime must be packaged for Windows");
   assert.ok(pkg.build.files.includes("workspace-atomic-write.cjs"), "atomic workspace writer must be packaged with main.cjs");
   assert.equal(pkg.build.nsis.allowToChangeInstallationDirectory, true);
 });
@@ -98,9 +107,11 @@ test("toolchain diagnostics inspect installed files without executing project co
   assert.ok(main.includes("ANDROID_SDK_ROOT"));
   assert.ok(main.includes("gradlew.bat"));
   assert.match(main, /executionStarted: false/);
-  assert.ok(!main.includes("child_process"));
-  assert.ok(!main.includes("execFile"));
-  assert.ok(!main.includes("spawn("));
+  assert.match(main, /nexus:android-builder-prepare/);
+  assert.match(main, /spawn\(powershell, \[/);
+  assert.match(main, /shell: false/);
+  assert.match(main, /"-File", script/);
+  assert.ok(!main.includes("execFile("));
 });
 
 
@@ -111,8 +122,11 @@ test("project preflight is bounded, read-only and rejects links", () => {
   assert.match(main, /maxEntries: 15000/);
   assert.ok(main.includes("maxTotalBytes: 300 * 1024 * 1024"));
   assert.match(main, /stagingStarted: false/);
-  assert.ok(!main.includes("child_process"));
-  assert.ok(!main.includes("spawn("));
+  const preflightHandler = main.slice(
+    main.indexOf('ipcMain.handle("nexus:workspace-preflight"'),
+    main.indexOf('ipcMain.handle("nexus:workspace-snapshot"')
+  );
+  assert.doesNotMatch(preflightHandler, /child_process|spawn\(/);
 });
 
 
@@ -124,8 +138,11 @@ test("workspace snapshot is explicitly user-triggered, detached and cleaned up",
   assert.match(main, /path\.dirname\(target\) !== root/);
   assert.match(main, /app\.on\("before-quit"/);
   assert.match(main, /executionStarted: false/);
-  assert.ok(!main.includes("child_process"));
-  assert.ok(!main.includes("spawn("));
+  const snapshotHandler = main.slice(
+    main.indexOf('ipcMain.handle("nexus:workspace-snapshot"'),
+    main.indexOf('ipcMain.handle("nexus:build-policy-check"')
+  );
+  assert.doesNotMatch(snapshotHandler, /child_process|spawn\(/);
 });
 
 test("preload exposes only the explicit desktop bridge", () => {
@@ -175,4 +192,129 @@ test("build policy is packaged but remains a pure decision module", () => {
   assert.match(policy, /isolationVerified === true/);
   assert.match(policy, /executionStarted: false/);
   assert.doesNotMatch(policy, /child_process|spawn\(|execFile\(/);
+});
+
+test("local model IPC is narrow, sender-validated and exposes bounded offline inference", () => {
+  for (const channel of ["nexus:model-select-gguf", "nexus:model-select-runtime", "nexus:model-load", "nexus:model-generate", "nexus:model-cancel", "nexus:model-unload", "nexus:model-status"]) {
+    assert.ok(main.includes('ipcMain.handle("' + channel + '"'));
+    assert.ok(preload.includes('ipcRenderer.invoke("' + channel + '"'));
+  }
+  assert.match(main, /createWindowsLlamaRuntime\(/);
+  assert.match(main, /llama-runtime.*llama-cli\.exe/);
+  assert.match(main, /В комплекте Windows не найден llama-cli\.exe/);
+  assert.match(main, /path\.extname\(candidate\)\.toLowerCase\(\) !== "\.exe"/);
+  assert.match(main, /prompt\.length > 12000/);
+  assert.match(main, /activeGenerationController\.abort\(\)/);
+  assert.match(preload, /generateLocalModel: \(prompt\)/);
+  assert.ok(pkg.build.files.includes("local-model-runtime.cjs"));
+  const runtime = fs.readFileSync(path.join(root, "local-model-runtime.cjs"), "utf8");
+  assert.match(runtime, /shell: false/);
+  assert.match(runtime, /maxTimeoutMs: 180000/);
+  assert.match(runtime, /networkAllowed: false/);
+  assert.match(runtime, /"--offline"/);
+  assert.match(runtime, /"-p", prompt/);
+  assert.match(runtime, /"-st"/);
+});
+
+test("Windows GGUF downloader exposes resumable Qwen profiles and validates model files", () => {
+  const downloader = fs.readFileSync(path.join(root, "model-download.cjs"), "utf8");
+  assert.match(main, /nexus:model-download-default/);
+  assert.match(main, /nexus:model-download-cancel/);
+  assert.match(preload, /downloadDefaultModel/);
+  assert.match(preload, /onModelDownloadProgress/);
+  assert.match(downloader, /Qwen2\.5-Coder-1\.5B-Instruct-GGUF/);
+  assert.match(downloader, /Qwen2\.5-Coder-3B-Instruct-GGUF/);
+  assert.match(downloader, /Qwen2\.5-Coder-7B-Instruct-GGUF/);
+  assert.match(downloader, /Range = "bytes="/);
+  assert.match(downloader, /content-range/);
+  assert.match(downloader, /\.part/);
+  assert.match(downloader, /createHash\("sha256"\)/);
+  assert.ok(pkg.build.files.includes("model-download.cjs"));
+});
+
+
+test("Windows desktop routes approved Android builds through the isolated offline runner", () => {
+  assert.match(main, /nexus:android-project-build/);
+  assert.match(main, /approved !== true/);
+  assert.match(main, /androidBuildInProgress/);
+  assert.match(main, /createAndroidBuildService\(\)/);
+  assert.match(main, /agent-core.*android-build-service\.js/);
+  assert.match(main, /app\.getPath\("downloads"\)/);
+  assert.match(main, /APK не прошёл повторную проверку перед сохранением/);
+  assert.match(preload, /buildAndroidProject: \(proposal, approved\) => ipcRenderer\.invoke\("nexus:android-project-build"/);
+  assert.ok(pkg.build.extraResources.some(item =>
+    item.from === "../agent-core" &&
+    item.to === "agent-core" &&
+    item.filter.includes("android-build-service.js") &&
+    item.filter.includes("sandbox-build-runner.js") &&
+    item.filter.includes("docker-sandbox-adapter.js")
+  ));
+  const runner = fs.readFileSync(path.join(root, "../agent-core/sandbox-build-runner.js"), "utf8");
+  const adapter = fs.readFileSync(path.join(root, "../agent-core/docker-sandbox-adapter.js"), "utf8");
+  assert.match(runner, /approved !== true/);
+  assert.match(runner, /sandbox\.networkAccess !== false/);
+  assert.match(adapter, /--network=none/);
+  assert.match(adapter, /--read-only/);
+  assert.match(adapter, /--cap-drop=ALL/);
+  assert.match(adapter, /--offline assembleDebug/);
+  assert.match(adapter, /--pull=never/);
+  assert.match(adapter, /fs\.rm\(projectDir, \{ recursive: true, force: true \}\)/);
+});
+
+
+test("Windows UI offers the APK build action only when the desktop bridge exists", () => {
+  const assets = path.join(root, "../android/app/src/main/assets");
+  const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
+  assert.match(html, /id="buildScaffold"/);
+  assert.match(html, /NexusDesktop\.buildAndroidProject\(proposal,\s*approved===true\)/);
+  assert.match(html, /Сборка запустится в изолированном Docker-контейнере без доступа к сети/);
+  assert.match(html, /buildScaffold\.style\.display='none'/);
+  assert.match(html, /nexus-android-builder:offline/);
+});
+
+
+test("Windows installer includes the pinned builder setup and its offline cache warmup project", () => {
+  const resources = pkg.build.extraResources.find(item => item.to === "agent-core");
+  assert.ok(resources);
+  for (const item of ["Dockerfile.android-builder", "build-android-builder.ps1", "builder-warmup/**/*"]) {
+    assert.ok(resources.filter.includes(item), "missing packaged builder setup resource: " + item);
+  }
+  const dockerfile = fs.readFileSync(path.join(root, "../agent-core/Dockerfile.android-builder"), "utf8");
+  const setup = fs.readFileSync(path.join(root, "../agent-core/build-android-builder.ps1"), "utf8");
+  assert.match(dockerfile, /gradle:8\.10\.2-jdk17/);
+  assert.match(dockerfile, /platforms;android-35/);
+  assert.match(dockerfile, /build-tools;35\.0\.0/);
+  assert.match(dockerfile, /\/opt\/nexus-gradle-cache/);
+  assert.match(dockerfile, /gradle --no-daemon assembleDebug/);
+  assert.match(setup, /nexus-android-builder:offline/);
+  assert.match(setup, /docker info/);
+  assert.match(setup, /Linux containers/);
+});
+
+test("Windows builder setup is explicit, fixed-command, bounded and reports progress", () => {
+  assert.match(main, /nexus:android-builder-prepare/);
+  assert.match(main, /androidBuilderSetupInProgress/);
+  assert.match(main, /build-android-builder\.ps1/);
+  assert.match(main, /Dockerfile\.android-builder/);
+  assert.match(main, /builder-warmup/);
+  assert.match(main, /45 \* 60 \* 1000/);
+  assert.match(main, /shell: false/);
+  assert.match(main, /nexus:android-builder-progress/);
+  assert.match(preload, /prepareAndroidBuilder: \(\) => ipcRenderer\.invoke\("nexus:android-builder-prepare"\)/);
+  assert.match(preload, /onAndroidBuilderProgress/);
+  const assets = path.join(root, "../android/app/src/main/assets");
+  const html = fs.readFileSync(path.join(assets, "index.html"), "utf8");
+  assert.match(html, /id="prepareAndroidBuilder"/);
+  assert.match(html, /NexusDesktop\.prepareAndroidBuilder\(\)/);
+  assert.match(html, /до 45 минут/);
+});
+
+
+test("Windows llama.cpp configuration explicitly includes the llama-cli target", () => {
+  const workflowPath = path.join(root, "../../.github/workflows/build-apk.yml");
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+  assert.match(workflow, /-DLLAMA_BUILD_TOOLS=ON/);
+  assert.match(workflow, /-DLLAMA_BUILD_SERVER=ON/);
+  assert.match(workflow, /-DLLAMA_BUILD_UI=OFF/);
+  assert.match(workflow, /--target llama-cli/);
 });

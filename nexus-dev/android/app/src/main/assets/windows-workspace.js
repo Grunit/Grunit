@@ -17,7 +17,8 @@
     '<div style="display:flex;gap:6px;margin-top:12px"><input id="nxDeskNewName" placeholder="имя-файла.txt" aria-label="Имя нового файла"><button class="btn secondary" id="nxDeskNew" type="button" disabled>＋</button></div></div>',
     '<div class="nx-editor"><div class="nx-head"><b id="nxDeskFile">Редактор</b><button class="btn" id="nxDeskSave" type="button" disabled>Сохранить</button></div>',
     '<div class="nx-meta" id="nxDeskHint">Выбери текстовый файл слева или создай новый.</div><textarea id="nxDeskContent" spellcheck="false" placeholder="Содержимое файла…" disabled></textarea></div></div>',
-    '<div class="nx-status" id="nxDeskStatus" role="status" aria-live="polite">Доступ к файлам ограничен выбранной рабочей папкой.</div><div class="nx-meta" id="nxDeskToolchain" role="status" aria-live="polite">Среда сборки ещё не проверялась.</div>'
+    '<div class="nx-status" id="nxDeskStatus" role="status" aria-live="polite">Доступ к файлам ограничен выбранной рабочей папкой.</div><div class="nx-meta" id="nxDeskToolchain" role="status" aria-live="polite">Среда сборки ещё не проверялась.</div>',
+    '<div class="nx-editor" style="margin-top:14px"><div class="nx-head"><b>Локальная AI-модель · Windows</b><span class="nx-meta" id="nxModelState">Модель не загружена</span></div><div class="actions" style="margin:10px 0"><button class="btn secondary" id="nxModelChoose" type="button">Выбрать GGUF</button><button class="btn secondary" id="nxRuntimeChoose" type="button">Выбрать llama-cli.exe</button><button class="btn" id="nxModelLoad" type="button">Проверить GGUF</button><button class="btn secondary" id="nxModelUnload" type="button" disabled>Сбросить</button><button class="btn secondary" id="nxModelCancel" type="button" disabled>Отменить генерацию</button></div><div class="nx-meta" id="nxModelFiles">Нужно выбрать GGUF-файл и локальный исполняемый файл llama.cpp.</div><textarea id="nxModelPrompt" placeholder="Напиши задачу для локальной модели…" style="min-height:100px"></textarea><div class="actions"><button class="btn" id="nxModelRun" type="button" disabled>Отправить модели</button></div><pre id="nxModelOutput" class="nx-meta" style="white-space:pre-wrap;max-height:240px;overflow:auto">Ответ модели появится здесь.</pre></div>'
   ].join('');
   const top = root.querySelector('.top');
   if (top && top.nextSibling) root.insertBefore(panel, top.nextSibling); else root.prepend(panel);
@@ -74,6 +75,71 @@
       await refresh();
     } catch (error) { status('Не удалось открыть файл: ' + error.message); }
   }
+  const modelState = $('nxModelState'), modelFiles = $('nxModelFiles'), modelOutput = $('nxModelOutput');
+  let ggufSelected = false, runtimeSelected = false, modelReady = false, modelBusy = false, modelGenerating = false;
+  function renderModelState() {
+    modelState.textContent = modelReady ? 'GGUF проверена · готова к запуску' : 'GGUF ещё не проверена';
+    $('nxModelRun').disabled = !modelReady || modelBusy;
+    $('nxModelCancel').disabled = !modelGenerating;
+    $('nxModelLoad').disabled = modelBusy || !ggufSelected || !runtimeSelected;
+    $('nxModelUnload').disabled = !modelReady || modelBusy;
+    $('nxModelChoose').disabled = modelBusy;
+    $('nxRuntimeChoose').disabled = modelBusy;
+  }
+  async function refreshModelStatus() {
+    try {
+      const state = await api.getLocalModelStatus();
+      ggufSelected = state.modelSelected;
+      runtimeSelected = state.runtimeSelected;
+      modelReady = state.ready;
+      modelFiles.textContent = 'Модель: ' + (state.modelName || 'не выбрана') +
+        ' · Runtime: ' + (state.runtimeName || 'не выбран') +
+        ' · Сеть: отключена';
+      renderModelState();
+    } catch (error) { modelState.textContent = 'Статус недоступен: ' + error.message; }
+  }
+  $('nxModelChoose').addEventListener('click', async () => {
+    try { const result = await api.selectGgufModel(); if (!result.canceled) { ggufSelected = true; modelFiles.textContent = 'Модель выбрана: ' + result.name; modelReady = false; } }
+    catch (error) { modelOutput.textContent = 'Ошибка выбора модели: ' + error.message; }
+    renderModelState();
+  });
+  $('nxRuntimeChoose').addEventListener('click', async () => {
+    try { const result = await api.selectLlamaRuntime(); if (!result.canceled) { runtimeSelected = true; modelFiles.textContent = 'Runtime выбран: ' + result.name; modelReady = false; } }
+    catch (error) { modelOutput.textContent = 'Ошибка выбора runtime: ' + error.message; }
+    renderModelState();
+  });
+  $('nxModelLoad').addEventListener('click', async () => {
+    modelBusy = true; renderModelState(); modelOutput.textContent = 'Проверяю заголовок и целостность GGUF…';
+    try {
+      const result = await api.loadLocalModel();
+      modelReady = true;
+      modelFiles.textContent = result.name + ' · GGUF v' + result.version + ' · ' + (result.sizeBytes / 1073741824).toFixed(2) + ' ГБ · offline';
+      modelOutput.textContent = 'GGUF прошла проверку. При каждом запросе llama.cpp запустит отдельный процесс и загрузит модель в память.';
+    } catch (error) { modelReady = false; modelOutput.textContent = 'Не удалось проверить GGUF: ' + error.message; }
+    finally { modelBusy = false; renderModelState(); }
+  });
+  $('nxModelRun').addEventListener('click', async () => {
+    const prompt = $('nxModelPrompt').value;
+    if (!prompt.trim()) { modelOutput.textContent = 'Сначала введи задачу.'; return; }
+    modelBusy = true; modelGenerating = true; renderModelState(); modelOutput.textContent = 'Локальная модель выполняет запрос…';
+    try {
+      const result = await api.generateLocalModel(prompt);
+      modelOutput.textContent = result.text || '(Модель вернула пустой ответ)';
+    } catch (error) { modelOutput.textContent = 'Ошибка генерации: ' + error.message; }
+    finally { modelBusy = false; modelGenerating = false; await refreshModelStatus(); }
+  });
+  $('nxModelCancel').addEventListener('click', async () => {
+    try { await api.cancelLocalGeneration(); modelOutput.textContent = 'Запрос на отмену отправлен…'; }
+    catch (error) { modelOutput.textContent = 'Не удалось отменить генерацию: ' + error.message; }
+  });
+  $('nxModelUnload').addEventListener('click', async () => {
+    modelBusy = true; renderModelState();
+    try { await api.unloadLocalModel(); modelReady = false; modelOutput.textContent = 'Проверка модели сброшена.'; }
+    catch (error) { modelOutput.textContent = 'Ошибка выгрузки: ' + error.message; }
+    finally { modelBusy = false; renderModelState(); }
+  });
+  refreshModelStatus();
+
   $('nxDeskChoose').addEventListener('click', async () => {
     if (dirty && !window.confirm('Есть несохранённые изменения. Сменить рабочую папку без сохранения?')) return;
     try {

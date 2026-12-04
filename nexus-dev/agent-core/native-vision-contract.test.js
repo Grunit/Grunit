@@ -13,7 +13,7 @@ test("vision projector is initialized against the loaded text model and freed fi
   assert.match(native, /mtmd_init_from_file\(projector_path, g_model, mtmd_params\)/);
   assert.match(native, /mtmd_support_vision\(g_mtmd\)/);
   assert.ok(native.indexOf("if (g_mtmd) { mtmd_free") < native.indexOf("if (g_context) { llama_free"));
-  assert.match(java, /nativeLoadModel\(descriptor\.getFd\(\), getApplicationInfo\(\)\.nativeLibraryDir, 2048, mmprojPath\)/);
+  assert.match(java, /nativeLoadModel\(descriptor\.getFd\(\), getApplicationInfo\(\)\.nativeLibraryDir, chooseAutoContextSize\(\), mmprojPath\)/);
 });
 
 test("vision readiness is session-scoped and camera analysis stays disabled until a compatible projector is loaded", () => {
@@ -27,7 +27,7 @@ test("vision readiness is session-scoped and camera analysis stays disabled unti
   const destroy = java.slice(destroyStart);
   assert.ok(destroyStart >= 0, "Activity teardown must release native model state");
   assert.match(destroy, /visionReadyInMemory = false/);
-  assert.match(destroy, /if \(nativeLoaded\) \{/);
+  assert.match(destroy, /if \(nativeLoaded && !modelDownloadInProgress\) \{/);
   assert.match(destroy, /nativeReleaseModel\(\)/);
   assert.match(destroy, /new Thread\(\(\) -> \{/);
   assert.match(html, /window\.nexusVisionReady=Boolean\(s&&s\.inferenceReady\)/);

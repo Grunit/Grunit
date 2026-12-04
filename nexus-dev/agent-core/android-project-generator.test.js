@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { generateAndroidProject, cleanPackageName } = require("./android-project-generator");
+const { generateAndroidProject, parseAiProjectProposal, cleanPackageName } = require("./android-project-generator");
 
 test("generates a bounded Android Java scaffold without writing files", () => {
   const result = generateAndroidProject({ appName: "Мой проект", packageName: "com.example.myapp" });

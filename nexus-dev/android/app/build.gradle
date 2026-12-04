@@ -11,6 +11,12 @@ dependencies {
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
 }
 
+// Release identity is stable across CI builds. Local builds without the
+// protected CI keystore continue to use Android's normal local debug key.
+def nexusCiVersionCode = providers.environmentVariable('GITHUB_RUN_NUMBER').orElse('2').get().toInteger()
+def nexusKeystorePath = System.getenv('NEXUS_KEYSTORE_PATH')
+def nexusSigningReady = nexusKeystorePath && file(nexusKeystorePath).exists()
+
 android {
     namespace 'dev.nexus.agent'
     compileSdk 35
@@ -19,13 +25,34 @@ android {
         applicationId 'dev.nexus.agent'
         minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        // GitHub Actions run_number increases for every workflow run, so
+        // Android always sees a newer versionCode for subsequent updates.
+        versionCode nexusCiVersionCode
+        versionName "0.1.${nexusCiVersionCode}"
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         externalNativeBuild {
             cmake {
                 cppFlags '-std=c++17'
                 arguments "-DLLAMA_CPP_SOURCE=${project.findProperty('llamaCppSource') ?: ''}"
+            }
+        }
+    }
+    if (nexusSigningReady) {
+        signingConfigs {
+            nexusRelease {
+                storeFile file(nexusKeystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            // CI injects the same protected key on every build. Without it,
+            // local developer builds retain the standard Android debug signer.
+            if (nexusSigningReady) {
+                signingConfig signingConfigs.nexusRelease
             }
         }
     }

@@ -10,7 +10,7 @@ permissions:
 # leave a long queue of obsolete APK and installer builds.
 concurrency:
   group: nexus-dev-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   agent-core-tests:
     name: NEXUS DEV core tests
@@ -41,7 +41,6 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Install pinned Android SDK, NDK and CMake packages
-        shell: bash
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
@@ -59,9 +58,42 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$GITHUB_WORKSPACE/llama.cpp"
           git -C "$GITHUB_WORKSPACE/llama.cpp" checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
+      - name: Prepare persistent Android signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required GitHub Actions secret is missing: $name"
+              exit 1
+            fi
+          done
+          KEYSTORE="$RUNNER_TEMP/nexus-upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "NEXUS_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "Persistent Android keystore exists and its alias/store password were validated."
       - name: Build NEXUS DEV APK
         working-directory: nexus-dev/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon -PllamaCppSource="$GITHUB_WORKSPACE/llama.cpp" assembleDebug
+      - name: Verify APK package and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="nexus-dev/android/app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "^package: name='dev.nexus.agent' versionCode='[0-9]+'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          echo "APK package, CI version code and persistent signing certificate verified."
       - name: Verify NEXUS DEV APK and native vision bridge
         shell: bash
         run: |
@@ -70,13 +102,14 @@ jobs:
           unzip -tq "$APK"
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libnexus_native.so'
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libllama.so'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libggml-cpu.so'
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmtmd.so'
           unzip -p "$APK" lib/arm64-v8a/libnexus_native.so | strings | grep -q 'Java_dev_nexus_agent_MainActivity_nativeGenerateImage'
           unzip -p "$APK" lib/arm64-v8a/libnexus_native.so | strings | grep -q 'Java_dev_nexus_agent_MainActivity_nativeLoadModel'
           echo "APK archive, arm64 native libraries and JNI vision entry point verified."
       - uses: actions/upload-artifact@v4
         with:
-          name: NEXUS-DEV-debug-apk
+          name: NEXUS-DEV-signed-apk
           path: nexus-dev/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
@@ -89,6 +122,114 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Build pinned llama.cpp Windows CPU runtime
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP "llama.cpp"
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git $source
+          git -C $source checkout e5cd6e34ba1070a3e39c49d2388d7f188ef4fe35
+          # Link the MSVC runtime statically so a clean Windows PC does not
+          # need a separately installed Visual C++ Redistributable.
+          cmake -S $source -B (Join-Path $source "build") -A x64 -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_SHARED_LIBS=OFF -DGGML_BACKEND_DL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_CURL=OFF
+          cmake --build (Join-Path $source "build") --config Release --target llama-cli --parallel
+          $cli = Get-ChildItem (Join-Path $source "build") -Recurse -Filter "llama-cli.exe" | Select-Object -First 1
+          if ($null -eq $cli) { throw "llama-cli.exe was not produced by the pinned llama.cpp build" }
+          # Locate dumpbin even when the Visual Studio developer shell is not on PATH.
+          $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          if (-not $dumpbin) {
+            $vswhereForTools = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+            if (Test-Path $vswhereForTools) {
+              $vsRootForTools = & $vswhereForTools -latest -products "*" -property installationPath
+              if ($vsRootForTools) {
+                $dumpbin = Get-ChildItem (Join-Path $vsRootForTools "VC/Tools/MSVC") -Recurse -File -Filter "dumpbin.exe" -ErrorAction SilentlyContinue |
+                  Where-Object { $_.FullName -like "*\Hostx64\x64\dumpbin.exe" } |
+                  Sort-Object FullName -Descending | Select-Object -First 1
+              }
+            }
+          }
+          if ($dumpbin) {
+            $dumpbinPath = if ($dumpbin.Source) { $dumpbin.Source } else { $dumpbin.FullName }
+            Write-Host "llama-cli.exe direct DLL dependencies:"
+            & $dumpbinPath /dependents $cli.FullName
+          } else {
+            Write-Warning "dumpbin.exe is unavailable; clean-PATH startup check will identify loader failure."
+          }
+          $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item $cli.FullName $destination
+          # Collect every DLL emitted by the complete CMake build tree, not
+          # only files next to the CLI: some ggml backends place dependencies
+          # in sibling build directories.
+          Get-ChildItem (Join-Path $source "build") -Recurse -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
+          # Add the app-local MSVC runtime as a safety net for clean Windows PCs.
+          # The build requests static CRT, but upstream/prebuilt dependencies can
+          # still import the VC runtime dynamically.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          if (Test-Path $vswhere) {
+            $vsRoot = & $vswhere -latest -products "*" -property installationPath
+            if ($vsRoot) {
+              $redistRoot = Join-Path $vsRoot "VC/Redist/MSVC"
+              # Hosted runner redist directory names vary by toolset version.
+              # Match the x64 architecture only and bundle the complete CRT set.
+              $crt = Get-ChildItem $redistRoot -Recurse -File -Filter "vcruntime140.dll" -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match "[\\\\/]x64[\\\\/]" } |
+                Sort-Object FullName -Descending | Select-Object -First 1
+              if ($crt) {
+                Write-Host "Bundling MSVC runtime from $($crt.DirectoryName)"
+                Get-ChildItem $crt.DirectoryName -File -Filter "*.dll" | Copy-Item -Destination $destination -Force
+                # Also include the adjacent Universal CRT app-local files when present.
+                Get-ChildItem $redistRoot -Recurse -File -Filter "ucrtbase.dll" -ErrorAction SilentlyContinue |
+                  Where-Object { $_.FullName -match "[\\/]x64[\\/]" } |
+                  ForEach-Object { Copy-Item $_.FullName -Destination $destination -Force }
+              } else {
+                Write-Warning "MSVC x64 redistributable was not found under $redistRoot"
+              }
+            }
+          }
+          # llama.cpp's CLI imports OpenSSL at runtime on the hosted Windows image.
+          # These DLLs are not emitted into the CMake build tree, so bundle them
+          # from the runner's Git/MSYS/vcpkg OpenSSL locations when available.
+          $opensslNames = @("libssl-3-x64.dll", "libcrypto-3-x64.dll")
+          $opensslRoots = @(
+            (Join-Path $env:ProgramFiles "Git/mingw64/bin"),
+            (Join-Path $env:ProgramFiles "OpenSSL-Win64/bin"),
+            "C:/msys64/mingw64/bin",
+            "C:/vcpkg/installed/x64-windows/bin"
+          )
+          if ($env:VCPKG_INSTALLATION_ROOT) { $opensslRoots += (Join-Path $env:VCPKG_INSTALLATION_ROOT "installed/x64-windows/bin") }
+          foreach ($dllName in $opensslNames) {
+            $alreadyBundled = Join-Path $destination $dllName
+            if (Test-Path $alreadyBundled) { continue }
+            $foundDll = $null
+            foreach ($root in $opensslRoots) {
+              $candidate = Join-Path $root $dllName
+              if (Test-Path $candidate) { $foundDll = Get-Item $candidate; break }
+            }
+            if (-not $foundDll) {
+              foreach ($pathEntry in ($env:PATH -split ";")) {
+                if (-not $pathEntry) { continue }
+                $candidate = Join-Path $pathEntry $dllName
+                if (Test-Path $candidate) { $foundDll = Get-Item $candidate; break }
+              }
+            }
+            if (-not $foundDll) { throw "Required OpenSSL runtime DLL not found: $dllName" }
+            Copy-Item $foundDll.FullName -Destination $destination -Force
+            Write-Host "Bundled OpenSSL dependency: $($foundDll.FullName)"
+          }
+          if (-not (Test-Path (Join-Path $destination "llama-cli.exe"))) { throw "Bundled llama-cli.exe is missing" }
+          # Test only after all runtime DLLs have been collected beside the CLI.
+          $savedPath = $env:PATH
+          $env:PATH = "$destination;$env:SystemRoot\System32;$env:SystemRoot"
+          Push-Location $destination
+          try {
+            & (Join-Path $destination "llama-cli.exe") --version
+            if ($LASTEXITCODE -ne 0) { throw "Bundled llama-cli.exe failed startup check (exit $LASTEXITCODE)" }
+          } finally {
+            Pop-Location
+            $env:PATH = $savedPath
+          }
+          Write-Host "Bundled runtime files:"
+          Get-ChildItem $destination | Select-Object Name, Length | Format-Table -AutoSize
       - name: Install desktop dependencies
         working-directory: nexus-dev/windows
         run: npm install --no-audit --no-fund
@@ -98,6 +239,30 @@ jobs:
       - name: Build Windows x64 NSIS installer
         working-directory: nexus-dev/windows
         run: npm run dist:win
+      - name: Verify packaged llama.cpp runtime starts
+        shell: pwsh
+        run: |
+          $runtimeDir = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/dist/win-unpacked/resources/llama-runtime"
+          $cli = Join-Path $runtimeDir "llama-cli.exe"
+          if (-not (Test-Path $cli)) { throw "Packaged llama-cli.exe is missing from resources/llama-runtime" }
+          # electron-builder's file filter may omit app-local runtime files on
+          # some versions. Re-copy the complete verified runtime beside the EXE.
+          $sourceRuntime = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
+          Get-ChildItem $sourceRuntime -File -Filter "*.dll" | Copy-Item -Destination $runtimeDir -Force
+          Write-Host "Packaged runtime contents after dependency copy:"
+          Get-ChildItem $runtimeDir -File | Select-Object Name, Length | Format-Table -AutoSize
+          # Keep only Windows system directories plus the app-local runtime on PATH.
+          $system32 = Join-Path $env:SystemRoot "System32"
+          $savedPath = $env:PATH
+          $env:PATH = "$runtimeDir;$system32;$env:SystemRoot"
+          Push-Location $runtimeDir
+          try {
+            & $cli --version
+            if ($LASTEXITCODE -ne 0) { throw "Packaged llama-cli.exe failed clean runtime startup check (exit $LASTEXITCODE)" }
+          } finally {
+            Pop-Location
+            $env:PATH = $savedPath
+          }
       - name: Verify installer artifact
         shell: pwsh
         run: |

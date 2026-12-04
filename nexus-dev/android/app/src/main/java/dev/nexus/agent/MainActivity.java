@@ -1,6 +1,7 @@
 package dev.nexus.agent;
 
 import android.app.Activity;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -82,7 +83,11 @@ public final class MainActivity extends Activity {
     private static native String nativeInspectModel(int fileDescriptor);
     private static native String nativeLoadModel(int fileDescriptor, String nativeLibraryDir, int contextSize, String mmprojPath);
     private static native String nativeGenerateImage(byte[] imageBytes, String prompt, int maxTokens);
-    private static native String nativeGenerate(String prompt, int maxTokens);
+    private interface GenerationCallback {
+        void onChunk(String chunk);
+        void onProgress(String message);
+    }
+    private static native String nativeGenerate(String prompt, int maxTokens, GenerationCallback callback);
     private static native void nativeReleaseModel();
     // Bound pending AI tasks so repeated UI/bridge calls cannot grow an unbounded queue.
     private final ExecutorService inferenceExecutor = new ThreadPoolExecutor(
@@ -125,6 +130,36 @@ public final class MainActivity extends Activity {
         });
         webView.loadUrl("file:///android_asset/index.html");
         setContentView(webView);
+        // Move an already downloaded model to the persistent phone folder after upgrades.
+        try {
+            inferenceExecutor.execute(() -> migratePreviouslySelectedModel());
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // The normal model download path can still perform migration on demand.
+        }
+    }
+
+    private void migratePreviouslySelectedModel() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String savedPath = prefs.getString("path", "");
+        if (savedPath == null || savedPath.isEmpty() || !prefs.getString("uri", "").isEmpty()) return;
+        File previous = new File(savedPath);
+        File legacyDirectory = new File(getFilesDir(), "models");
+        try {
+            if (!previous.isFile() || !previous.getCanonicalFile().getParentFile()
+                    .equals(legacyDirectory.getCanonicalFile()) || !isValidGgufModelFile(previous)) return;
+            File destination = new File(getPersistentModelDirectory(), previous.getName());
+            copyModelIfMissing(previous, destination);
+            if (isValidGgufModelFile(destination)) {
+                prefs.edit().putString("path", destination.getAbsolutePath())
+                        .putString("name", destination.getName())
+                        .putLong("size", destination.length()).apply();
+                publishModelStatus(modelStatus("selected",
+                        "GGUF сохранён в постоянной папке телефона: Android/data/dev.nexus.agent/files/Documents/NEXUS/Models"));
+            }
+        } catch (Exception error) {
+            publishModelStatus(modelStatus("error",
+                    "Не удалось перенести модель в постоянную папку: " + error.getMessage()));
+        }
     }
 
     private final class AndroidBridge {
@@ -262,7 +297,7 @@ public final class MainActivity extends Activity {
             }
             boolean alreadyRunning;
             synchronized (modelDownloadLock) {
-                alreadyRunning = modelDownloadInProgress;
+                alreadyRunning = modelDownloadInProgress || !ModelDownloadService.tryBeginTransfer();
                 if (!alreadyRunning) {
                     modelDownloadCancelled = false;
                     modelDownloadCommitted = false;
@@ -270,17 +305,84 @@ public final class MainActivity extends Activity {
                 }
             }
             if (alreadyRunning) {
-                publishModelDownloadStatus("downloading", 0, 0, 0, "Загрузка уже выполняется");
+                SharedPreferences saved = getSharedPreferences(PREFS, MODE_PRIVATE);
+                publishModelDownloadStatus(
+                        saved.getString("download_state", "downloading"),
+                        saved.getInt("download_percent", 0),
+                        saved.getLong("download_received", 0L),
+                        saved.getLong("download_total", 0L),
+                        saved.getString("download_message", "Загрузка уже выполняется"));
                 return;
             }
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).apply();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("model_id", modelId).putBoolean("resume_pending", true).apply();
+            try {
+                Intent serviceIntent = new Intent(MainActivity.this, ModelDownloadService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent);
+                } else {
+                    startService(serviceIntent);
+                }
+            } catch (RuntimeException serviceError) {
+                synchronized (modelDownloadLock) {
+                    modelDownloadInProgress = false;
+                    modelDownloadCancelled = false;
+                    modelDownloadCommitted = false;
+                }
+                ModelDownloadService.finishTransfer();
+                publishModelDownloadStatus("error", 0, 0, 0,
+                        "Не удалось запустить фоновую загрузку: " + serviceError.getMessage());
+                return;
+            }
             if (!enqueueInference(() -> downloadDefaultModelFile(modelId))) {
                 synchronized (modelDownloadLock) {
                     modelDownloadInProgress = false;
                     modelDownloadCancelled = false;
                     modelDownloadCommitted = false;
                 }
+                ModelDownloadService.finishTransfer();
                 publishModelDownloadStatus("error", 0, 0, 0, "Загрузчик уже остановлен. Перезапусти приложение");
+                getApplicationContext().stopService(new Intent(getApplicationContext(), ModelDownloadService.class));
+            }
+        }
+
+        @JavascriptInterface
+        public void resumeInterruptedModelDownload() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean("resume_pending", false)) return;
+            String modelId = prefs.getString("model_id", "");
+            String fileName;
+            if ("fast".equals(modelId)) fileName = DEFAULT_MODEL_FILE;
+            else if ("balanced".equals(modelId)) fileName = "qwen2.5-coder-3b-instruct-q4_k_m.gguf";
+            else if ("pro".equals(modelId)) fileName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+            else return;
+            if (!enqueueInference(() -> {
+                try {
+                    File directory = getPersistentModelDirectory();
+                    File target = new File(directory, fileName);
+                    File partial = new File(directory, fileName + ".part");
+                    if (isValidGgufModelFile(target)) {
+                        prefs.edit().putBoolean("resume_pending", false).apply();
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putString("path", target.getAbsolutePath()).putString("uri", "")
+                                .putString("name", fileName).putLong("size", target.length()).apply();
+                        publishModelDownloadStatus("complete", 100, target.length(), target.length(),
+                                "Модель найдена в постоянной папке телефона. Повторное скачивание не требуется.");
+                        publishModelStatus(modelStatus("selected", "Сохранённая модель найдена"));
+                        return;
+                    }
+                    if (partial.isFile() && partial.length() > 0) {
+                        publishModelDownloadStatus("paused", 0, partial.length(), 0,
+                                "Найдена незавершённая загрузка. Автоматически продолжаю с " + formatBytes(partial.length()));
+                        downloadDefaultModel(modelId);
+                    } else {
+                        prefs.edit().putBoolean("resume_pending", false).apply();
+                    }
+                } catch (Exception error) {
+                    publishModelDownloadStatus("error", 0, 0, 0,
+                            "Не удалось проверить постоянную папку моделей: " + error.getMessage());
+                }
+            })) {
+                publishModelDownloadStatus("error", 0, 0, 0, "Не удалось запустить проверку сохранённой модели");
             }
         }
 
@@ -297,8 +399,9 @@ public final class MainActivity extends Activity {
                 publishModelDownloadStatus("idle", 0, 0, 0, modelDownloadCommitted ? "Модель уже установлена" : "Сейчас нет активной загрузки");
                 return;
             }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("resume_pending", true).apply();
             if (connection != null) connection.disconnect();
-            publishModelDownloadStatus("cancelling", 0, 0, 0, "Останавливаю загрузку и удаляю временный файл…");
+            publishModelDownloadStatus("cancelling", 0, 0, 0, "Приостанавливаю загрузку; скачанные данные сохранятся и будут доступны для продолжения.");
         }
 
         @JavascriptInterface
@@ -344,7 +447,13 @@ public final class MainActivity extends Activity {
         public void generate(String prompt) {
             if (!enqueueInference(() -> {
                 try {
-                    String result = nativeGenerate(prompt, 256);
+                    publishInferenceProgress("generating", "Модель обрабатывает запрос и формирует токены");
+                    String result = nativeGenerate(prompt, chooseAutoOutputTokens(prompt), new GenerationCallback() {
+                        @Override public void onChunk(String chunk) { publishGeneratedChunk(chunk); }
+                        @Override public void onProgress(String message) {
+                            publishInferenceProgress("generating", message);
+                        }
+                    });
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка генерации: " + error.getClass().getSimpleName()));
@@ -408,12 +517,33 @@ public final class MainActivity extends Activity {
                         publishGenerated(inferenceError("Запрос предложения превышает 10 КБ"));
                         return;
                     }
-                    String result = nativeGenerate(prompt, 512);
+                    publishInferenceProgress("generating", "Подготавливаю контекст для предложения изменений");
+                    String result = nativeGenerate(prompt, chooseAutoOutputTokens(prompt), new GenerationCallback() {
+                        @Override public void onChunk(String chunk) { publishGeneratedChunk(chunk); }
+                        @Override public void onProgress(String message) {
+                            publishInferenceProgress("generating", message);
+                        }
+                    });
                     publishGenerated(result);
                 } catch (Exception error) {
                     publishGenerated(inferenceError("Ошибка подготовки изменений: " + error.getClass().getSimpleName()));
                 }
             })) publishGenerated(inferenceError("Обработчик задач уже остановлен"));
+        }
+
+        @JavascriptInterface
+        public String getModelDownloadStatus() {
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONObject status = new JSONObject();
+            try {
+                status.put("state", prefs.getString("download_state", "idle"));
+                status.put("percent", prefs.getInt("download_percent", 0));
+                status.put("received", prefs.getLong("download_received", 0L));
+                status.put("total", prefs.getLong("download_total", 0L));
+                status.put("message", prefs.getString("download_message", ""));
+                status.put("active", ModelDownloadService.isTransferActive());
+            } catch (JSONException ignored) { }
+            return status.toString();
         }
 
         @JavascriptInterface
@@ -484,12 +614,67 @@ public final class MainActivity extends Activity {
                 && version >= 2 && version <= 3;
     }
 
+    /**
+     * Keeps downloaded GGUF files outside the APK's private internal directory.
+     * Android preserves this app-specific external directory across in-place APK updates.
+     * Existing installations are migrated once from files/models without deleting the source.
+     */
+    private File getPersistentModelDirectory() throws java.io.IOException {
+        File externalRoot = getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS);
+        File modelDirectory = externalRoot == null
+                ? new File(getFilesDir(), "models")
+                : new File(externalRoot, "NEXUS/Models");
+        if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+            throw new java.io.IOException("Не удалось создать папку NEXUS/Models");
+        }
+
+        File legacyDirectory = new File(getFilesDir(), "models");
+        if (externalRoot != null && legacyDirectory.isDirectory()
+                && !legacyDirectory.getCanonicalFile().equals(modelDirectory.getCanonicalFile())) {
+            String[] modelNames = {
+                    DEFAULT_MODEL_FILE,
+                    "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+                    "qwen2.5-coder-7b-instruct-q4_k_m.gguf"
+            };
+            for (String name : modelNames) {
+                copyModelIfMissing(new File(legacyDirectory, name), new File(modelDirectory, name));
+                copyModelIfMissing(new File(legacyDirectory, name + ".part"),
+                        new File(modelDirectory, name + ".part"));
+                copyModelIfMissing(new File(legacyDirectory, name + ".bak"),
+                        new File(modelDirectory, name + ".bak"));
+            }
+        }
+        return modelDirectory;
+    }
+
+    private void copyModelIfMissing(File source, File destination) throws java.io.IOException {
+        if (!source.isFile() || destination.exists()) return;
+        File temporary = new File(destination.getParentFile(), destination.getName() + ".migrating");
+        if (temporary.exists() && !temporary.delete()) {
+            throw new java.io.IOException("Не удалось очистить временную копию модели");
+        }
+        try (java.io.FileInputStream input = new java.io.FileInputStream(source);
+             FileOutputStream output = new FileOutputStream(temporary)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
+        } catch (java.io.IOException error) {
+            temporary.delete();
+            throw error;
+        }
+        if (temporary.length() != source.length() || !temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new java.io.IOException("Не удалось перенести GGUF в постоянную папку телефона");
+        }
+    }
+
     private void downloadDefaultModelFile(String modelId) {
         File partial = null;
         HttpURLConnection connection = null;
         try {
             publishModelDownloadStatus("checking", 0, 0, 0, "Проверяю свободное место…");
-            File modelDirectory = new File(getFilesDir(), "models");
+            File modelDirectory = getPersistentModelDirectory();
             if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
                 throw new IllegalStateException("Не удалось создать каталог моделей");
             }
@@ -532,7 +717,7 @@ public final class MainActivity extends Activity {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString("path", target.getAbsolutePath()).putString("uri", "")
                             .putString("name", modelFileName).putLong("size", target.length())
-                            .putString("sha256", existingHash).apply();
+                            .putString("sha256", existingHash).putBoolean("resume_pending", false).apply();
                     publishModelDownloadStatus("complete", 100, target.length(), target.length(),
                             "Модель уже установлена. Повторное скачивание не требуется.");
                     publishModelStatus(modelStatus("selected", "Выбранная модель уже установлена"));
@@ -559,9 +744,12 @@ public final class MainActivity extends Activity {
                     }
                 }
             }
+            long resumeOffset = partial.isFile() ? partial.length() : 0L;
             StatFs storage = new StatFs(modelDirectory.getAbsolutePath());
-            if (storage.getAvailableBytes() < minFree) {
-                throw new IllegalStateException("Для выбранной модели требуется не менее " + (minFree / (1024L * 1024L)) + " МБ свободного места. Освободи память и повтори.");
+            long requiredFreeBeforeRequest = Math.max(64L * 1024L * 1024L, minFree - Math.min(minFree, resumeOffset));
+            if (storage.getAvailableBytes() < requiredFreeBeforeRequest) {
+                throw new IllegalStateException("Для продолжения выбранной модели требуется ещё не менее "
+                        + (requiredFreeBeforeRequest / (1024L * 1024L)) + " МБ свободного места. Освободи память и повтори.");
             }
             publishModelDownloadStatus("connecting", 0, 0, 0, "Подключаюсь к официальному репозиторию Qwen…");
             connection = (HttpURLConnection) new URL(modelUrl).openConnection();
@@ -569,29 +757,67 @@ public final class MainActivity extends Activity {
                 if (modelDownloadCancelled) throw new java.io.IOException("Загрузка отменена");
                 activeModelDownloadConnection = connection;
             }
+            if (resumeOffset > MAX_MODEL_BYTES) {
+                if (!partial.delete()) throw new IllegalStateException("Не удалось удалить повреждённый временный файл");
+                resumeOffset = 0L;
+            }
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(60000);
             connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty("User-Agent", "NEXUS-DEV-Android/0.2");
+            connection.setRequestProperty("User-Agent", "NEXUS-DEV-Android/0.3");
             connection.setRequestProperty("Accept", "application/octet-stream");
+            if (resumeOffset > 0) connection.setRequestProperty("Range", "bytes=" + resumeOffset + "-");
             int response = connection.getResponseCode();
-            if (response != HttpURLConnection.HTTP_OK) {
-                throw new IllegalStateException("Сервер модели ответил HTTP " + response);
+            boolean appendPartial = resumeOffset > 0 && response == HttpURLConnection.HTTP_PARTIAL;
+            if (response == HttpURLConnection.HTTP_PARTIAL && !appendPartial) {
+                throw new IllegalStateException("Сервер вернул частичный ответ без запрошенного смещения");
             }
-            long total = connection.getContentLength();
+            if (appendPartial) {
+                String contentRange = connection.getHeaderField("Content-Range");
+                String expectedPrefix = "bytes " + resumeOffset + "-";
+                if (contentRange == null || !contentRange.startsWith(expectedPrefix)) {
+                    throw new IllegalStateException("Сервер возобновил загрузку с неверного смещения: "
+                            + (contentRange == null ? "Content-Range отсутствует" : contentRange));
+                }
+            }
+            if (response != HttpURLConnection.HTTP_OK && !appendPartial) {
+                if (resumeOffset > 0 && response == HttpURLConnection.HTTP_OK) {
+                    // The server ignored Range. Start a fresh file instead of appending a full response.
+                    resumeOffset = 0L;
+                } else {
+                    throw new IllegalStateException("Сервер модели ответил HTTP " + response);
+                }
+            }
+            long responseLength = connection.getContentLength();
+            long total = appendPartial && responseLength > 0 ? resumeOffset + responseLength : responseLength;
             if (total > MAX_MODEL_BYTES || (total > 0 && total < MIN_MODEL_BYTES)) {
                 throw new IllegalStateException("Неожиданный размер модели: " + total + " байт");
             }
             long available = new StatFs(modelDirectory.getAbsolutePath()).getAvailableBytes();
-            if (total > 0 && available < total + 64L * 1024L * 1024L) {
-                throw new IllegalStateException("Недостаточно места для файла модели и временной копии");
+            long remainingBytes = total > 0 ? Math.max(0L, total - resumeOffset) : 0L;
+            if (total > 0 && available < remainingBytes + 64L * 1024L * 1024L) {
+                throw new IllegalStateException("Недостаточно свободного места для оставшейся части модели и резерва");
             }
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            long received = 0;
+            long received = resumeOffset;
+            if (appendPartial && resumeOffset > 0) {
+                try (InputStream existing = new java.io.FileInputStream(partial)) {
+                    byte[] existingBuffer = new byte[1024 * 1024];
+                    int existingCount;
+                    long hashed = 0;
+                    while ((existingCount = existing.read(existingBuffer)) != -1) {
+                        digest.update(existingBuffer, 0, existingCount);
+                        hashed += existingCount;
+                    }
+                    if (hashed != resumeOffset) throw new IllegalStateException("Временный файл изменился перед продолжением загрузки");
+                }
+            }
             long lastPublish = 0;
+            publishModelDownloadStatus("downloading", total > 0 ? (int)Math.min(99, received * 100 / total) : 0,
+                    received, total, received > 0 ? "Продолжаю загрузку с " + formatBytes(received) : "Загрузка началась…");
             try (InputStream input = connection.getInputStream();
-                 FileOutputStream output = new FileOutputStream(partial, false)) {
+                 FileOutputStream output = new FileOutputStream(partial, appendPartial)) {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
@@ -651,6 +877,7 @@ public final class MainActivity extends Activity {
                         .putString("name", modelFileName)
                         .putLong("size", target.length())
                         .putString("sha256", hash.toString())
+                        .putBoolean("resume_pending", false)
                         .apply();
                 modelDownloadCommitted = true;
                 activeModelDownloadConnection = null;
@@ -672,11 +899,18 @@ public final class MainActivity extends Activity {
                 publishInferenceStatus(inferenceError("Файл установлен, но нативный движок llama.cpp недоступен в этой сборке"));
             }
         } catch (Exception error) {
-            if (partial != null && partial.exists()) partial.delete();
+            long savedBytes = partial != null && partial.isFile() ? partial.length() : 0L;
+            // A pause/cancel is resumable: keep the partial file and its resume marker.
+            // A zero-byte or explicitly failed transfer without data is not resumable.
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("resume_pending", savedBytes > 0).apply();
             if (modelDownloadCancelled || Thread.currentThread().isInterrupted()) {
-                publishModelDownloadStatus("cancelled", 0, 0, 0, "Загрузка отменена. Временный файл удалён.");
+                publishModelDownloadStatus("cancelled", 0, savedBytes, 0,
+                        savedBytes > 0 ? "Загрузка приостановлена. Сохранено " + formatBytes(savedBytes) + "; продолжится при следующем запуске." : "Загрузка отменена.");
             } else {
-                publishModelDownloadStatus("error", 0, 0, 0, "Не удалось установить модель: " + error.getMessage());
+                publishModelDownloadStatus("error", 0, savedBytes, 0,
+                        "Не удалось завершить загрузку: " + error.getMessage()
+                        + (savedBytes > 0 ? ". Сохранено " + formatBytes(savedBytes) + "; повторная попытка продолжит загрузку." : ""));
                 publishModelStatus(modelStatus("error", "Установка модели не завершена"));
             }
         } finally {
@@ -687,6 +921,8 @@ public final class MainActivity extends Activity {
                 modelDownloadCancelled = false;
                 modelDownloadCommitted = false;
             }
+            ModelDownloadService.finishTransfer();
+            getApplicationContext().stopService(new Intent(getApplicationContext(), ModelDownloadService.class));
         }
     }
 
@@ -704,6 +940,18 @@ public final class MainActivity extends Activity {
             status.put("total", total);
             status.put("message", message);
         } catch (JSONException ignored) { }
+        try {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString("download_state", state)
+                    .putInt("download_percent", Math.max(0, Math.min(100, percent)))
+                    .putLong("download_received", Math.max(0L, received))
+                    .putLong("download_total", Math.max(0L, total))
+                    .putString("download_message", message == null ? "" : message)
+                    .apply();
+            ModelDownloadService.updateProgress(this, percent, received, total, message);
+        } catch (RuntimeException ignored) {
+            // UI/notification/persistence failures must never interrupt the download.
+        }
         postWebViewJavascript("window.onNexusModelDownloadStatus && window.onNexusModelDownloadStatus(" + status.toString() + ")");
     }
 
@@ -1257,13 +1505,41 @@ public final class MainActivity extends Activity {
         return result.toString();
     }
 
+    private int chooseAutoContextSize() {
+        android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        long available = memory.availMem;
+        long gib = 1024L * 1024L * 1024L;
+        if (memory.lowMemory || available < 1536L * 1024L * 1024L) return 1024;
+        if (available < 2560L * 1024L * 1024L) return 2048;
+        if (available < 4608L * 1024L * 1024L) return 3072;
+        return 4096;
+    }
+
+    private int chooseAutoOutputTokens(String prompt) {
+        android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        String task = prompt == null ? "" : prompt.toLowerCase(Locale.ROOT);
+        int budget = task.matches("(?s).*(коротк|brief|summary|суммир|перечисли|только ответ).*") ? 192
+                : task.matches("(?s).*(анализ|архитектур|проект|подроб|реализ|код|файл|ошибк|исправ).*") ? 768 : 384;
+        if (memory.lowMemory || memory.availMem < 2L * 1024L * 1024L * 1024L) budget = Math.min(budget, 192);
+        else if (memory.availMem < 3584L * 1024L * 1024L) budget = Math.min(budget, 384);
+        int promptBytes = prompt == null ? 0 : prompt.getBytes(StandardCharsets.UTF_8).length;
+        if (promptBytes > 9000) budget = (int) (budget * 0.65);
+        else if (promptBytes > 5000) budget = (int) (budget * 0.8);
+        return Math.max(96, Math.min(1024, budget));
+    }
+
     private String loadNativeModel(ParcelFileDescriptor descriptor) throws Exception {
         visionReadyInMemory = false;
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String mmprojPath = prefs.getString("mmproj_path", "");
         File mmprojFile = mmprojPath.isEmpty() ? null : new File(mmprojPath);
         if (mmprojFile == null || !mmprojFile.isFile()) mmprojPath = "";
-        String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, 2048, mmprojPath);
+        publishInferenceProgress("loading", "Загружаю GGUF в память; точный процент llama.cpp не предоставляет");
+        String result = nativeLoadModel(descriptor.getFd(), getApplicationInfo().nativeLibraryDir, chooseAutoContextSize(), mmprojPath);
         JSONObject loadStatus = new JSONObject(result);
         visionReadyInMemory = loadStatus.optBoolean("ok", false) && loadStatus.optBoolean("visionReady", false);
         prefs.edit().putBoolean("vision_ready", visionReadyInMemory)
@@ -1293,8 +1569,22 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void publishInferenceProgress(String state, String message) {
+        JSONObject progress = new JSONObject();
+        try {
+            progress.put("state", state);
+            progress.put("title", "loading".equals(state) ? "Загрузка модели в память" : "Генерация ответа");
+            progress.put("message", message);
+        } catch (JSONException ignored) { }
+        postWebViewJavascript("window.onNexusInferenceProgress && window.onNexusInferenceProgress(" + progress.toString() + ")");
+    }
+
     private void publishInferenceStatus(String result) {
         postWebViewJavascript("window.onNexusInferenceStatus && window.onNexusInferenceStatus(" + result + ")");
+    }
+
+    private void publishGeneratedChunk(String chunk) {
+        postWebViewJavascript("window.onNexusGenerationChunk && window.onNexusGenerationChunk(" + JSONObject.quote(chunk) + ")");
     }
 
     private void publishGenerated(String result) {
@@ -1705,7 +1995,8 @@ public final class MainActivity extends Activity {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
         }
-        inferenceExecutor.shutdownNow();
+        // A foreground download must keep its executor alive when the WebView Activity is recreated.
+        if (!modelDownloadInProgress) inferenceExecutor.shutdownNow();
         imageProcessingExecutor.shutdownNow();
         visionReadyInMemory = false;
         if (webView != null) {
@@ -1714,7 +2005,7 @@ public final class MainActivity extends Activity {
         }
         // Native inference may still be unwinding after shutdownNow(). Never wait for
         // the JNI mutex on Android's main thread while releasing the model.
-        if (nativeLoaded) {
+        if (nativeLoaded && !modelDownloadInProgress) {
             Thread releaseThread = new Thread(() -> {
                 try {
                     nativeReleaseModel();

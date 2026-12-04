@@ -27,9 +27,35 @@
       "build-policy.cjs",
       "workspace-snapshot.cjs",
       "workspace-atomic-write.cjs",
-      "sandbox-capability.cjs"
+      "sandbox-capability.cjs",
+      "local-model-runtime.cjs",
+      "model-download.cjs",
+      "token-management.cjs"
     ],
     "extraResources": [
+      {
+        "from": "runtime/llama",
+        "to": "llama-runtime",
+        "filter": [
+          "llama-cli.exe",
+          "*.dll"
+        ]
+      },
+      {
+        "from": "../agent-core",
+        "to": "agent-core",
+        "filter": [
+          "android-build-service.js",
+          "sandbox-build-runner.js",
+          "docker-sandbox-adapter.js",
+          "task-test-coordinator.js",
+          "Dockerfile.android-builder",
+          "build-android-builder.ps1",
+          "builder-warmup/**/*",
+          "project-proposal-verifier.js",
+          "build-repair-advisor.js"
+        ]
+      },
       {
         "from": "../android/app/src/main/assets",
         "to": "app-ui",

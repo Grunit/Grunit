@@ -28,7 +28,7 @@
     if (!options || typeof options !== "object") throw new TypeError("Project options are required");
     const appName = cleanAppName(options.appName);
     const packageName = cleanPackageName(options.packageName);
-    const packagePath = packageName.replace(/\./g, "/");
+    const packagePath = packageName.split(".").join("/");
     const javaFile = packagePath + "/MainActivity.java";
     const files = {
       "settings.gradle": `pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -103,7 +103,107 @@ public final class MainActivity extends Activity {
     });
   }
 
-  const api = { generateAndroidProject, cleanAppName, cleanPackageName };
+  function parseAiProjectProposal(responseText, options) {
+    if (!options || typeof options !== "object") throw new TypeError("Project options are required");
+    const appName = cleanAppName(options.appName);
+    const packageName = cleanPackageName(options.packageName);
+    let text = String(responseText || "").trim();
+    const fence = String.fromCharCode(96).repeat(3);
+    text = text.replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
+      .replace(new RegExp("\\s*" + fence + "$"), "").trim();
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new TypeError("Модель не вернула JSON с файлами проекта");
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    const files = parsed && parsed.files;
+    if (!files || Object.getPrototypeOf(files) !== Object.prototype) {
+      throw new TypeError("В ответе модели отсутствует объект files");
+    }
+
+    const entries = Object.entries(files);
+    if (entries.length < 6 || entries.length > 20) {
+      throw new RangeError("Проект должен содержать от 6 до 20 файлов");
+    }
+    const allowedRootFiles = new Set(["settings.gradle", "build.gradle", "gradle.properties", "README.md"]);
+    let sourceBytes = 0;
+    for (const [filePath, source] of entries) {
+      if (typeof filePath !== "string" || !filePath || filePath.length > 240 ||
+          filePath.startsWith("/") || filePath.includes(String.fromCharCode(92)) || /^[a-z]:/i.test(filePath)) {
+        throw new Error("Небезопасный путь файла: " + String(filePath));
+      }
+      const parts = filePath.split("/");
+      if (parts.some(part => !part || part === "." || part === ".." || !/^[a-zA-Z0-9_.@+-]+$/.test(part))) {
+        throw new Error("Небезопасный путь файла: " + filePath);
+      }
+      if (!filePath.startsWith("app/") && !allowedRootFiles.has(filePath)) {
+        throw new Error("Файл вне разрешённой структуры Android-проекта: " + filePath);
+      }
+      if (typeof source !== "string") throw new TypeError("Содержимое файла должно быть текстом: " + filePath);
+      sourceBytes += new TextEncoder().encode(source).length;
+      if (sourceBytes > 5 * 1024 * 1024) throw new RangeError("Исходники проекта превышают 5 МБ");
+    }
+
+    const packagePath = packageName.split(".").join("/");
+    const mainActivityPath = "app/src/main/java/" + packagePath + "/MainActivity.java";
+    const required = [
+      "settings.gradle",
+      "build.gradle",
+      "gradle.properties",
+      "app/build.gradle",
+      "app/src/main/AndroidManifest.xml",
+      mainActivityPath
+    ];
+    for (const requiredPath of required) {
+      if (typeof files[requiredPath] !== "string") {
+        throw new Error("Модель не создала обязательный файл: " + requiredPath);
+      }
+    }
+    if (!files[mainActivityPath].includes("package " + packageName + ";")) {
+      throw new Error("MainActivity.java использует другой package name");
+    }
+    if (!files["build.gradle"].includes("com.android.application") ||
+        !files["build.gradle"].includes("8.7.3")) {
+      throw new Error("Нужен Android Gradle Plugin 8.7.3, доступный в офлайн-кеше");
+    }
+    if (!files["settings.gradle"].includes("pluginManagement") ||
+        !files["settings.gradle"].includes("google()") ||
+        !files["settings.gradle"].includes("mavenCentral()")) {
+      throw new Error("settings.gradle должен содержать офлайн-совместимые репозитории Android Gradle Plugin");
+    }
+    if (!files["app/build.gradle"].includes("id 'com.android.application'") ||
+        !files["app/build.gradle"].includes("namespace '" + packageName + "'") ||
+        !files["app/build.gradle"].includes("applicationId '" + packageName + "'") ||
+        !files["app/build.gradle"].includes("compileSdk 35") ||
+        !files["app/build.gradle"].includes("minSdk 23") ||
+        !files["app/build.gradle"].includes("targetSdk 35")) {
+      throw new Error("Конфигурация app/build.gradle не соответствует package name и Android SDK 35");
+    }
+    const dependencyLines = files["app/build.gradle"].split(/\r?\n/).map(line => line.trim());
+    if (dependencyLines.some(line => ["implementation ", "implementation(", "api ", "api(", "compileOnly ", "compileOnly("].some(prefix => line.startsWith(prefix)))) {
+      throw new Error("В первой офлайн-сборке нельзя подключать внешние Gradle-зависимости");
+    }
+    const manifest = files["app/src/main/AndroidManifest.xml"];
+    if (!manifest.includes("<manifest") || !manifest.includes("<application") ||
+        !manifest.includes('android:exported="true"') ||
+        !manifest.includes("android.intent.action.MAIN") ||
+        !manifest.includes("android.intent.category.LAUNCHER")) {
+      throw new Error("AndroidManifest.xml должен содержать экспортируемую стартовую Activity");
+    }
+
+    return Object.freeze({
+      kind: "android-java",
+      appName,
+      packageName,
+      files: Object.freeze(Object.fromEntries(entries)),
+      fileCount: entries.length,
+      totalBytes: sourceBytes,
+      requiresApproval: true,
+      writesFiles: false,
+      runsBuild: false
+    });
+  }
+
+  const api = { generateAndroidProject, parseAiProjectProposal, cleanAppName, cleanPackageName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.NexusProjectGenerator = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(DEFINED LLAMA_CPP_SOURCE AND EXISTS "${LLAMA_CPP_SOURCE}/CMakeLists.txt")
+    # The Android APK's native inference engine should use optimized machine code
+    # even when the Java/Kotlin application variant is the debug build.
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
     set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
@@ -17,8 +20,11 @@ if(DEFINED LLAMA_CPP_SOURCE AND EXISTS "${LLAMA_CPP_SOURCE}/CMakeLists.txt")
     set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
     set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
     set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
-    set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
-    set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+    set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU ON CACHE BOOL "" FORCE)
+    # Use the NDK ARM64 target optimizations in one statically linked CPU backend.
+    # ALL_VARIANTS requires dynamic backend loading, which is disabled for Android.
+    set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
     set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
     add_subdirectory("${LLAMA_CPP_SOURCE}" llama.cpp)
@@ -34,7 +40,7 @@ target_compile_definitions(nexus_native PRIVATE NEXUS_HAS_LLAMA=${NEXUS_HAS_LLAM
 target_compile_options(nexus_native PRIVATE -Wall -Wextra)
 if(NEXUS_HAS_LLAMA)
     target_include_directories(nexus_native PRIVATE "${LLAMA_CPP_SOURCE}/include" "${LLAMA_CPP_SOURCE}/ggml/include" "${LLAMA_CPP_SOURCE}/tools/mtmd")
-    target_link_libraries(nexus_native PRIVATE llama mtmd android log)
+    target_link_libraries(nexus_native PRIVATE llama mtmd ggml-cpu android log)
 else()
     target_link_libraries(nexus_native PRIVATE android log)
 endif()
