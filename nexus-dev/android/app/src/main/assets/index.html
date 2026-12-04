@@ -988,9 +988,35 @@ import { buildRepairPrompt, parseBuildRepairResponse, applyBuildRepair } from '.
    if(result.status==='completed'){window.nexusProposalChecksPassed=true;write('Структурная проверка пройдена. Для новой сборки нажми кнопку APK и подтверди её отдельно.');}
    return result.status==='completed';
   }catch(error){status.textContent='Проверка остановлена: '+(error.message||String(error));write('ОШИБКА: '+(error.message||String(error)));return false;}
-  finally{runButton.disabled=false;}
+  finally{runButton.disabled=false;syncBuildGate(window.nexusProposalChecksPassed===true);}
  }
  window.nexusRunProposalChecks=runProposalChecks;
+ const buildButton=document.querySelector('#buildScaffold');
+ function syncBuildGate(passed){
+  window.nexusProposalChecksPassed=passed===true;
+  if(buildButton)buildButton.disabled=!window.scaffoldProposal||!window.nexusProposalChecksPassed||!(window.NexusDesktop&&typeof NexusDesktop.buildAndroidProject==='function');
+ }
+ syncBuildGate(false);
+ // A fresh AI proposal must pass the same Task Engine checks before build is enabled.
+ const originalProposalReady=window.onNexusAiScaffoldReady;
+ if(typeof originalProposalReady==='function'){
+  window.onNexusAiScaffoldReady=function(proposal){
+   syncBuildGate(false);
+   const result=originalProposalReady.apply(this,arguments);
+   Promise.resolve().then(async()=>{
+    if(!window.scaffoldProposal||window.scaffoldProposal!==proposal)return;
+    status.textContent='Исходники созданы. Автоматически запускаю структурную проверку перед сборкой.';
+    const passed=await runProposalChecks();
+    syncBuildGate(passed);
+    if(passed)status.textContent='Все структурные проверки пройдены. Теперь можно отдельно подтвердить сборку APK.';
+    else status.textContent='Проверка не пройдена. Сборка заблокирована; изучи журнал Test Engine.';
+   });
+   return result;
+  };
+ }
+ if(window.scaffoldProposal){
+  Promise.resolve().then(async()=>syncBuildGate(await runProposalChecks()));
+ }
  runButton.addEventListener('click',runProposalChecks);
  window.nexusVerifyBuildResult=async function(buildResult){
   const buildCoordinator=createTaskTestCoordinator({
