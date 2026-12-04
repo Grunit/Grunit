@@ -48,3 +48,13 @@ test("AI project button is enabled and wired when the shared Android generate br
   assert.match(html, /if\(generateAiScaffold&&\(\(window\.NexusAndroid&&typeof NexusAndroid\.generate==='function'\)/);
   assert.match(html, /window\.nexusAiScaffoldPending=true;[\s\S]*?NexusAndroid\.generate\(prompt\)/);
 });
+
+test("Local Programmer is placed inside the unified project-creation workspace", () => {
+  assert.match(html, /id='creationLocalProgrammer'/);
+  assert.match(html, /#creationGenerate \.creation-stage-body/);
+  assert.match(html, /id='usePromptForProject'/);
+  assert.match(html, /id='askAboutProjectDescription'/);
+  assert.match(html, /createButton\.click\(\)/);
+  assert.match(html, /generateAnswer\.click\(\)/);
+  assert.match(html, /localAiPanel\.append\(actions,inferenceProgress,inferenceOutput\)/);
+});
