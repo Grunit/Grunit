@@ -841,7 +841,7 @@ if(scaffoldButton){
 </script>
 <script type="module">
 import { createTaskTestCoordinator } from './task-test-coordinator.js';
-import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLauncher } from './project-proposal-verifier.js';
+import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLauncher, verifyBuildReceipt } from './project-proposal-verifier.js';
 (function(){
  const shell=document.querySelector('#creationWorkflow'); if(!shell)return;
  const panel=document.createElement('section');
@@ -852,6 +852,15 @@ import { verifyProposalPaths, verifyRequiredAndroidFiles, verifyPackageAndLaunch
  const status=panel.querySelector('#taskTestEngineStatus'), log=panel.querySelector('#taskTestEngineLog');
  const write=(line)=>{log.textContent=(log.textContent+'\n'+line).split('\n').slice(-20).join('\n');log.scrollTop=log.scrollHeight;};
  const validators={paths:verifyProposalPaths,'android-files':verifyRequiredAndroidFiles,launcher:verifyPackageAndLauncher};
+ window.nexusVerifyBuildResult=async function(buildResult){
+  const buildCoordinator=createTaskTestCoordinator({
+   execute:async()=>buildResult,
+   verify:async(_task,receipt)=>{const check=verifyBuildReceipt(receipt,window.scaffoldProposal&&window.scaffoldProposal.packageName);write((check.passed?'✓ ':'✗ ')+'Проверка результата APK — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
+  });
+  const checked=await buildCoordinator.run([{id:'apk-receipt',title:'Проверка собранного APK'}],{parallel:1,maxRepairs:0});
+  window.nexusBuildTestPassed=checked.status==='completed';
+  return window.nexusBuildTestPassed;
+ };
  const coordinator=createTaskTestCoordinator({
   execute:async task=>{const proposal=window.scaffoldProposal;if(!proposal)throw new Error('Сначала сгенерируй предпросмотр Android-проекта.');write('▶ '+task.title);return proposal;},
   verify:async(task,proposal)=>{const check=validators[task.id](proposal);write((check.passed?'✓ ':'✗ ')+task.title+' — '+check.summary);for(const detail of check.details||[])write('  · '+detail);return check;}
