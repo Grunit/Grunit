@@ -34,5 +34,5 @@ test("Android camera is a dedicated bottom navigation view",()=>{
 
 test("Windows removes the Android-only Camera tab and view",()=>{
   assert.match(desktopMain,/cameraView\) cameraView\.remove\(\)/);
-  assert.match(desktopMain,/data-nav-target="camera"\"]\)\?\.remove\(\)/);
+  assert.match(desktopMain,/data-nav-target="camera"\]'\)\?\.remove\(\)/);
 });
