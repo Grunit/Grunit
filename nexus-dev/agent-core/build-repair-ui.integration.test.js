@@ -65,3 +65,13 @@ test("Unified creation flow offers AI planning beside the project description", 
   assert.match(html, /primaryProjectCard\.append\(planOutput\)/);
   assert.match(html, /Составить план AI/);
 });
+
+test("Unified creation workspace script has valid JavaScript syntax", () => {
+  const marker = "/* Keep every project-creation operation";
+  const markerIndex = html.indexOf(marker);
+  assert.ok(markerIndex >= 0, "unified workspace script exists");
+  const start = html.lastIndexOf("<script>", markerIndex);
+  const end = html.indexOf("</script>", markerIndex);
+  assert.ok(start >= 0 && end > markerIndex, "unified workspace script is closed");
+  assert.doesNotThrow(() => new Script(html.slice(start + 8, end), { filename: "NEXUS DEV unified creation workspace" }));
+});
