@@ -110,7 +110,7 @@ function isRepairableSourcePath(path) {
     path.split("/").every(part => !!part && part !== "." && part !== ".." && /^[a-zA-Z0-9_.-]+$/.test(part));
 }
 function redactRepairLog(value) {
-  return String(value ?? "").slice(-12000)
+  return String(value ?? "").slice(-3500)
     .replace(/((?:password|passwd|token|secret|api[_-]?key)\s*[:=]\s*)[^\s]+/gi, "$1[REDACTED]")
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]");
 }
@@ -120,7 +120,7 @@ export function buildRepairPrompt(proposal, buildResult) {
   }
   const logs = redactRepairLog(buildResult?.logs || buildResult?.error || "Gradle не вернул подробный журнал.");
   const sources = [];
-  let budget = 16000;
+  let budget = 5500;
   for (const [path, content] of Object.entries(proposal.files)) {
     if (!isRepairableSourcePath(path) || typeof content !== "string" || budget <= 0) continue;
     const source = content.slice(0, budget);
@@ -135,7 +135,7 @@ export function buildRepairPrompt(proposal, buildResult) {
     "Package: " + String(proposal.packageName || "").slice(0, 180),
     "ЖУРНАЛ GRADLE:\n" + logs,
     "ИСХОДНЫЕ ФАЙЛЫ:\n" + JSON.stringify(sources)
-  ].join("\n\n").slice(0, 30000);
+  ].join("\n\n").slice(0, 11000);
 }
 export function parseBuildRepairResponse(raw, proposal) {
   if (typeof raw !== "string" || !raw.trim() || raw.length > MAX_REPAIR_RESPONSE_CHARS) {
