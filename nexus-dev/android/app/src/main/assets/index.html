@@ -605,7 +605,7 @@ window.onNexusAiScaffoldReady=function(proposal){
 window.nexusReplaceScaffoldProposal=function(next){
  if(!next||!next.files)throw new Error('Некорректное исправленное предложение проекта');
  scaffoldProposal=next;window.scaffoldProposal=next;window.nexusProposalChecksPassed=false;
- scaffoldFiles.textContent=Object.entries(next.files).map(([path,source])=>'📄 '+path+' ('+source.length+' символов)\\n'+source.split('\\n').slice(0,4).join('\\n')+(source.split('\\n').length>4?'\\n…':'')).join('\\n\\n');
+ scaffoldFiles.textContent=Object.entries(next.files).map(([path,source])=>'📄 '+path+' ('+source.length+' символов)'+String.fromCharCode(10)+source.split(String.fromCharCode(10)).slice(0,4).join(String.fromCharCode(10))+(source.split(String.fromCharCode(10)).length>4?String.fromCharCode(10)+'…':'')).join(String.fromCharCode(10)+String.fromCharCode(10));
  scaffoldStatus.textContent='Исправления приняты в предпросмотр. Файлы на диске не изменены. Повторно проверь проект и подтверди новую сборку.';
  copyScaffold.disabled=false;
  if(applyScaffold)applyScaffold.disabled=!(window.NexusAndroid&&typeof NexusAndroid.applyWorkspaceUpdates==='function');
