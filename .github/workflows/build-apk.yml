@@ -134,13 +134,25 @@ jobs:
           cmake --build (Join-Path $source "build") --config Release --target llama-cli --parallel
           $cli = Get-ChildItem (Join-Path $source "build") -Recurse -Filter "llama-cli.exe" | Select-Object -First 1
           if ($null -eq $cli) { throw "llama-cli.exe was not produced by the pinned llama.cpp build" }
-          # Print direct imports so missing app-local dependencies can be diagnosed.
+          # Locate dumpbin even when the Visual Studio developer shell is not on PATH.
           $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          if (-not $dumpbin) {
+            $vswhereForTools = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+            if (Test-Path $vswhereForTools) {
+              $vsRootForTools = & $vswhereForTools -latest -products "*" -property installationPath
+              if ($vsRootForTools) {
+                $dumpbin = Get-ChildItem (Join-Path $vsRootForTools "VC/Tools/MSVC") -Recurse -File -Filter "dumpbin.exe" -ErrorAction SilentlyContinue |
+                  Where-Object { $_.FullName -match "[\\\\/]Hostx64[\\\\/]x64[\\\\/]dumpbin\\.exe$" } |
+                  Sort-Object FullName -Descending | Select-Object -First 1
+              }
+            }
+          }
           if ($dumpbin) {
+            $dumpbinPath = if ($dumpbin.Source) { $dumpbin.Source } else { $dumpbin.FullName }
             Write-Host "llama-cli.exe direct DLL dependencies:"
-            & $dumpbin.Source /dependents $cli.FullName
+            & $dumpbinPath /dependents $cli.FullName
           } else {
-            Write-Warning "dumpbin.exe is unavailable; using clean-PATH startup check."
+            Write-Warning "dumpbin.exe is unavailable; clean-PATH startup check will identify loader failure."
           }
           $destination = Join-Path $env:GITHUB_WORKSPACE "nexus-dev/windows/runtime/llama"
           New-Item -ItemType Directory -Force -Path $destination | Out-Null
