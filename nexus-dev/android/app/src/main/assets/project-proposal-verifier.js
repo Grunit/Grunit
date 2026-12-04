@@ -89,3 +89,13 @@ export function verifyAndroidProposal(proposal) {
   ].map(([id, verify]) => ({ id, ...verify(proposal) }));
   return { passed: checks.every(check => check.passed), checks };
 }
+
+export function verifyBuildReceipt(result, expectedPackage) {
+  const errors = [];
+  if (!result || result.ok !== true) errors.push("Сборка не сообщила об успешном завершении.");
+  if (!expectedPackage || result?.packageName !== expectedPackage) errors.push("APK packageName не совпадает с проверенным проектом.");
+  if (!Number.isSafeInteger(result?.apkBytes) || result.apkBytes < 4 || result.apkBytes > 300 * 1024 * 1024) errors.push("Размер APK отсутствует или выходит за допустимые пределы.");
+  if (typeof result?.savedPath !== "string" || !result.savedPath.trim()) errors.push("Не подтверждён путь сохранённого APK.");
+  return errors.length ? fail("Результат сборки не прошёл проверку.", errors) :
+    pass("APK сохранён; packageName и размер подтверждены.", [result.savedPath, result.apkBytes + " байт"]);
+}
