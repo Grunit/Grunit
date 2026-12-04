@@ -901,6 +901,36 @@ import { buildRepairPrompt, parseBuildRepairResponse, applyBuildRepair } from '.
   const checked=await buildCoordinator.run([{id:'apk-receipt',title:'Проверка собранного APK'}],{parallel:1,maxRepairs:0});
   window.nexusBuildTestPassed=checked.status==='completed';return window.nexusBuildTestPassed;
  };
+ window.nexusRunBuildWorkflow=async function(proposal,approved){
+  let buildResult=null;
+  const buildCoordinator=createTaskTestCoordinator({
+   execute:async task=>{
+    if(task.id==='gradle-build'){
+     write('▶ Запуск изолированной офлайн-сборки Gradle');
+     try{buildResult=await NexusDesktop.buildAndroidProject(proposal,approved===true);return buildResult;}
+     catch(error){buildResult={ok:false,error:error&&error.message?error.message:String(error),logs:''};throw error;}
+    }
+    return buildResult;
+   },
+   verify:async(task,output)=>{
+    if(task.id==='gradle-build'){
+     const passed=!!output&&output.ok===true;
+     write((passed?'✓ ':'✗ ')+'Gradle build — '+(passed?'сборка завершилась':String(output&&output.error||'сборка не завершена').slice(0,400)));
+     return {passed,summary:passed?'Gradle build completed':String(output&&output.error||'Gradle build failed').slice(0,400)};
+    }
+    const check=verifyBuildReceipt(output,proposal&&proposal.packageName);
+    write((check.passed?'✓ ':'✗ ')+'Проверка результата APK — '+check.summary);
+    for(const detail of check.details||[])write('  · '+detail);
+    return check;
+   }
+  });
+  const taskResult=await buildCoordinator.run([
+   {id:'gradle-build',title:'Офлайн-сборка Android-проекта в Docker'},
+   {id:'apk-receipt',title:'Проверка APK, packageName и сохранённого файла',dependsOn:['gradle-build']}
+  ],{parallel:1,maxRepairs:0});
+  window.nexusBuildTestPassed=taskResult.status==='completed';
+  return {passed:window.nexusBuildTestPassed,taskResult,buildResult};
+ };
  window.nexusShowBuildRepair=function(buildResult){
   failedBuildResult=buildResult||{};pendingProposal=null;repairPanel.hidden=false;approveRepair.hidden=true;repairPreview.textContent='';
   repairStatus.textContent='Сборка завершилась ошибкой. Можно попросить загруженную локальную модель предложить безопасное исправление исходников.';
