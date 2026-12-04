@@ -647,7 +647,7 @@ if(generateAiScaffold&&((window.NexusAndroid&&typeof NexusAndroid.generatePropos
   scaffoldFiles.textContent='Ожидаю ответ локальной модели…';
   if(window.NexusAndroid&&typeof NexusAndroid.generateProposal==='function'){
    window.nexusAiScaffoldPending=true;
-   try{NexusAndroid.generateProposal(prompt);}
+   try{NexusAndroid.generate(prompt);}
    catch(error){window.nexusAiScaffoldPending=false;generateAiScaffold.disabled=false;generateAiScaffold.textContent='Сгенерировать код AI';scaffoldStatus.textContent='Не удалось запустить генерацию: '+error.message;}
    return;
   }
