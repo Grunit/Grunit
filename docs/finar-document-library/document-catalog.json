@@ -1,0 +1,215 @@
+{
+  "schemaVersion": "1.0",
+  "jurisdiction": "RU",
+  "defaultRegion": "72",
+  "currency": "RUB",
+  "documents": [
+    {
+      "id": "usn_declaration",
+      "title": "Декларация УСН",
+      "category": "tax",
+      "formCode": "КНД 1152017",
+      "period": "annual",
+      "official": true,
+      "versionRule": "tax_year>=2025: Приказ ФНС № ЕД-7-3/1017@ от 26.11.2025",
+      "formats": [
+        "PDF",
+        "XML"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "usn_tax_notice",
+      "title": "Уведомление об исчисленных суммах",
+      "category": "tax",
+      "formCode": "КНД 1110355",
+      "period": "as_required",
+      "official": true,
+      "versionRule": "Действующая форма ФНС на дату представления",
+      "formats": [
+        "PDF",
+        "XML"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "usn_regime_notice",
+      "title": "Уведомление/сообщение по УСН",
+      "category": "tax",
+      "formCode": "КНД 1154004",
+      "period": "event_based",
+      "official": true,
+      "versionRule": "Приказ ФНС № ЕД-1-3/285@; действует с 31.07.2026",
+      "formats": [
+        "PDF",
+        "XML"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "kudir_usn",
+      "title": "КУДиР при УСН",
+      "category": "tax_register",
+      "formCode": "Приказ ФНС № ЕА-7-3/816@, приложение № 2",
+      "period": "annual",
+      "official": true,
+      "versionRule": "Проверять актуальность приказа для выбранного налогового периода",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "tax_calculation",
+      "title": "Расчёт авансов и налога УСН",
+      "category": "internal_report",
+      "formCode": null,
+      "period": "quarterly_and_annual",
+      "official": false,
+      "versionRule": "Внутренний расчёт ФИНАР; правила должны быть версионированы",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "invoice",
+      "title": "Счёт на оплату",
+      "category": "sales",
+      "formCode": null,
+      "period": "per_document",
+      "official": false,
+      "versionRule": "Внутренний шаблон",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": false
+    },
+    {
+      "id": "service_act",
+      "title": "Акт выполненных работ / оказанных услуг",
+      "category": "primary",
+      "formCode": null,
+      "period": "per_document",
+      "official": false,
+      "versionRule": "Свободная форма с реквизитами статьи 9 закона 402-ФЗ",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": false
+    },
+    {
+      "id": "goods_waybill",
+      "title": "Товарная накладная",
+      "category": "primary",
+      "formCode": "ТОРГ-12 или внутренняя форма",
+      "period": "per_document",
+      "official": false,
+      "versionRule": "Выбор формы в настройках; обязательные реквизиты статьи 9 закона 402-ФЗ",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": false
+    },
+    {
+      "id": "upd",
+      "title": "УПД",
+      "category": "tax_primary",
+      "formCode": "УПД по действующему формату ФНС",
+      "period": "per_document",
+      "official": true,
+      "versionRule": "Поддерживать версии электронного формата отдельно",
+      "formats": [
+        "PDF",
+        "XML"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "reconciliation",
+      "title": "Акт сверки взаиморасчётов",
+      "category": "reconciliation",
+      "formCode": null,
+      "period": "period_based",
+      "official": false,
+      "versionRule": "Внутренний шаблон",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": false
+    },
+    {
+      "id": "contract",
+      "title": "Договор",
+      "category": "legal",
+      "formCode": null,
+      "period": "per_contract",
+      "official": false,
+      "versionRule": "Шаблон с редактируемыми условиями",
+      "formats": [
+        "PDF",
+        "DOCX"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "payment_order",
+      "title": "Платёжное поручение",
+      "category": "bank",
+      "formCode": null,
+      "period": "per_payment",
+      "official": false,
+      "versionRule": "Печатная подготовка; отправка только через интеграцию банка",
+      "formats": [
+        "PDF"
+      ],
+      "requiresReview": true
+    },
+    {
+      "id": "stock_receipt",
+      "title": "Приходная накладная",
+      "category": "warehouse",
+      "formCode": null,
+      "period": "per_operation",
+      "official": false,
+      "versionRule": "Внутренняя форма с обязательными реквизитами первичного документа",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": false
+    },
+    {
+      "id": "stock_issue",
+      "title": "Расходная накладная",
+      "category": "warehouse",
+      "formCode": null,
+      "period": "per_operation",
+      "official": false,
+      "versionRule": "Внутренняя форма с обязательными реквизитами первичного документа",
+      "formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "requiresReview": false
+    }
+  ],
+  "regionalTaxRates": {
+    "72": {
+      "region": "Тюменская область",
+      "taxYear": 2026,
+      "usnIncome": 0.04,
+      "usnIncomeMinusExpenses": 0.05,
+      "minimumTaxIncomeMinusExpenses": 0.01,
+      "deflator": 1.09,
+      "source": "https://www.nalog.gov.ru/rn72/news/activities_fts/16601141/",
+      "note": "Проверять условия льготы и право конкретного ИП; значения не переносить на другие регионы/периоды."
+    }
+  }
+}
