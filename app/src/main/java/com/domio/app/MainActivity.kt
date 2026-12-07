@@ -548,7 +548,6 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 }
 
 @Composable
-@Composable
 private fun SalesInvoicesScreen(
     invoices: List<SalesInvoice>,
     onAdd: (SalesInvoice) -> Unit,
@@ -581,6 +580,9 @@ private fun SalesInvoicesScreen(
         item {
             Button(onClick = {
                 try {
+                    require(invoices.none { it.number.equals(number.trim(), ignoreCase = true) }) {
+                        "Счёт с таким номером уже существует"
+                    }
                     val invoice = SalesInvoice(
                         id = java.util.UUID.randomUUID().toString(),
                         number = number.trim(),
@@ -643,6 +645,7 @@ private fun SalesInvoicesScreen(
     }
 }
 
+@Composable
 private fun KudirScreen(
     entries: List<KudirEntry>,
     onExport: () -> Unit,
