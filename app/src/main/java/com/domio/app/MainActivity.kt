@@ -509,6 +509,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 )
                 "Документы" -> SalesInvoicesScreen(
                     invoices = invoices,
+                    counterparties = counterparties,
                     paymentOnly = invoicePaymentFocus,
                     acts = workActs,
                     deliveryNotes = deliveryNotes,
@@ -819,6 +820,7 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 @Composable
 private fun SalesInvoicesScreen(
     invoices: List<SalesInvoice>,
+    counterparties: List<Counterparty>,
     paymentOnly: Boolean,
     acts: List<WorkAct>,
     deliveryNotes: List<GoodsDeliveryNote>,
@@ -835,6 +837,8 @@ private fun SalesInvoicesScreen(
     var number by remember(invoices.size) { mutableStateOf("СЧ-${(invoices.size + 1).toString().padStart(3, '0')}") }
     var recipient by remember { mutableStateOf("") }
     var inn by remember { mutableStateOf("") }
+    var selectedCounterpartyId by remember { mutableStateOf<String?>(null) }
+    var counterpartyMenuExpanded by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("1") }
@@ -872,8 +876,54 @@ private fun SalesInvoicesScreen(
             FilterChip(selected = itemType == InvoiceItemType.GOODS, onClick = { itemType = InvoiceItemType.GOODS }, label = { Text("Товар") })
         } }
         if (!paymentOnly) item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        if (!paymentOnly) item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        if (!paymentOnly) item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item {
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = selectedCounterpartyId?.let { id -> counterparties.firstOrNull { it.id == id }?.name }.orEmpty()
+                        .ifBlank { if (counterparties.isEmpty()) "Нет сохранённых контрагентов" else "Выбрать из сохранённых" },
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Контрагент из справочника") },
+                    trailingIcon = { IconButton(onClick = { counterpartyMenuExpanded = true }) { Icon(Icons.Filled.Menu, contentDescription = "Выбрать контрагента") } },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Box(Modifier.matchParentSize().clickable { counterpartyMenuExpanded = true })
+                DropdownMenu(
+                    expanded = counterpartyMenuExpanded,
+                    onDismissRequest = { counterpartyMenuExpanded = false },
+                    modifier = Modifier.heightIn(max = 300.dp)
+                ) {
+                    if (counterparties.isEmpty()) {
+                        DropdownMenuItem(text = { Text("Сначала добавьте контрагента в справочник") }, onClick = { counterpartyMenuExpanded = false })
+                    } else {
+                        DropdownMenuItem(text = { Text("Не выбирать") }, onClick = {
+                            selectedCounterpartyId = null
+                            counterpartyMenuExpanded = false
+                        })
+                        counterparties.sortedBy { it.name.lowercase() }.forEach { saved ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(saved.name, fontWeight = FontWeight.SemiBold)
+                                        Text("ИНН ${saved.inn}", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                },
+                                onClick = {
+                                    selectedCounterpartyId = saved.id
+                                    recipient = saved.name
+                                    inn = saved.inn
+                                    error = ""
+                                    counterpartyMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (!paymentOnly) item { OutlinedTextField(recipient, { recipient = it; selectedCounterpartyId = null; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); selectedCounterpartyId = null; error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
         if (!paymentOnly) item { OutlinedTextField(quantity, { quantity = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Количество (например, 1 или 2,5)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(unit, { unit = it; error = "" }, label = { Text("Единица измерения (шт., час, кг)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
@@ -909,7 +959,7 @@ private fun SalesInvoicesScreen(
                     invoice.validate()
                     onAdd(invoice)
                     number = "СЧ-${(invoices.size + 2).toString().padStart(3, '0')}"
-                    recipient = ""; inn = ""; description = ""; amount = ""; quantity = "1"; unit = "шт."; unitPrice = ""; dueDate = ""; error = ""
+                    recipient = ""; inn = ""; selectedCounterpartyId = null; description = ""; amount = ""; quantity = "1"; unit = "шт."; unitPrice = ""; dueDate = ""; error = ""
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
         }
