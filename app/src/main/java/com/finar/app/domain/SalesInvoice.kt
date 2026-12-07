@@ -3,6 +3,7 @@ package com.finar.app.domain
 import java.time.LocalDate
 
 enum class InvoiceStatus { DRAFT, ISSUED, PAID, CANCELLED }
+enum class InvoiceItemType { SERVICE, GOODS }
 
 /** Internal sales-invoice register record; not a legally formatted invoice document. */
 data class SalesInvoice(
@@ -16,7 +17,8 @@ data class SalesInvoice(
     val amount: MoneyAmount,
     val status: InvoiceStatus = InvoiceStatus.DRAFT,
     val paidDate: LocalDate? = null,
-    val linkedOperationId: String? = null
+    val linkedOperationId: String? = null,
+    val itemType: InvoiceItemType = InvoiceItemType.SERVICE
 ) {
     fun validate() {
         require(id.isNotBlank()) { "Не указан идентификатор счёта" }
