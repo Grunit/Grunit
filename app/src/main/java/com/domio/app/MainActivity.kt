@@ -2048,19 +2048,9 @@ private fun TaxProfileScreen(
                 )
             }.getOrNull()
         }
-        val accrualById = storedTaxLedgerAccruals.associateBy { it.id }
-        val confirmedQuarterPayments = storedTaxLedgerPayments.mapNotNull { payment ->
-            val accrual = accrualById[payment.accrualId] ?: return@mapNotNull null
-            if (accrual.kind != TaxAccrualKind.USN_ADVANCE ||
-                accrual.taxYear != profile.taxYear ||
-                payment.confirmation !in setOf(TaxPaymentConfirmation.USER_CONFIRMED, TaxPaymentConfirmation.BANK_CONFIRMED)
-            ) return@mapNotNull null
-            com.finar.app.domain.RecordedTaxPayment(
-                date = payment.paidAt,
-                amount = payment.amount,
-                kind = com.finar.app.domain.TaxPaymentKind.USN_ADVANCE
-            )
-        }
+        val confirmedQuarterPayments = TaxAccrualLedger.toRecordedUsnAdvances(
+            profile.taxYear, storedTaxLedgerAccruals, storedTaxLedgerPayments
+        )
         operationPayments + confirmedQuarterPayments
     }
     val calendarEvents = TaxCalendarPlanner.events(profile.taxYear)
