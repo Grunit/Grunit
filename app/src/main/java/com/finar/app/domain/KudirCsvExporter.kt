@@ -26,7 +26,7 @@ object KudirCsvExporter {
             }
         }
         val body = rows.joinToString("\r\n") { row ->
-            row.joinToString(";") { value -> "\\"" + value.replace("\\"", "\\"\"") + "\\"" }
+            row.joinToString(";") { value -> "\"" + value.replace("\"", "\"\"") + "\"" }
         }
         return "\uFEFF" + body + "\r\n"
     }
