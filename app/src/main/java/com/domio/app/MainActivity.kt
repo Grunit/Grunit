@@ -1480,7 +1480,10 @@ private suspend fun findDadataParty(apiKey: String, inn: String): DadataParty? =
                 okved = data.optString("okved").takeIf(String::isNotBlank),
                 kpp = data.optString("kpp").takeIf(String::isNotBlank),
                 ogrn = data.optString("ogrn").takeIf(String::isNotBlank),
-                entityType = data.optString("type").takeIf(String::isNotBlank)
+                entityType = data.optString("type").takeIf(String::isNotBlank),
+                registrationState = data.optJSONObject("state")?.optString("status")?.takeIf(String::isNotBlank),
+                registrationDate = data.optJSONObject("state")?.optString("registration_date")?.takeIf { it.isNotBlank() && it != "0" },
+                liquidationDate = data.optJSONObject("state")?.optString("liquidation_date")?.takeIf { it.isNotBlank() && it != "0" }
             )
         } finally {
             connection.disconnect()
@@ -1495,8 +1498,33 @@ private data class DadataParty(
     val entityType: String?,
     val region: String?,
     val municipality: String?,
-    val okved: String?
+    val okved: String?,
+    val registrationState: String?,
+    val registrationDate: String?,
+    val liquidationDate: String?
 )
+
+private fun isValidRussianInn(inn: String): Boolean {
+    if (!inn.matches(Regex("^(?:\\\\d{10}|\\\\d{12})$"))) return false
+    val digits = inn.map { it.digitToInt() }
+    fun checksum(weights: List<Int>, length: Int): Int =
+        (weights.indices.sumOf { weights[it] * digits[it] } % 11) % 10
+    return if (inn.length == 10) {
+        checksum(listOf(2, 4, 10, 3, 5, 9, 4, 6, 8), 10) == digits[9]
+    } else {
+        checksum(listOf(7, 2, 4, 10, 3, 5, 9, 4, 6, 8), 12) == digits[10] &&
+            checksum(listOf(3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8), 12) == digits[11]
+    }
+}
+
+private fun registrationStateLabel(state: String?): String = when (state?.uppercase()) {
+    "ACTIVE" -> "Действующая организация"
+    "LIQUIDATING" -> "В процессе ликвидации"
+    "LIQUIDATED" -> "Ликвидирована"
+    "BANKRUPT" -> "Банкротство"
+    "REORGANIZING" -> "В процессе реорганизации"
+    else -> "Статус не определён по данным сервиса"
+}
 
 private fun loadCounterparties(context: Context): List<Counterparty> = try {
     val a = JSONArray(securePreferences(context).getString(COUNTERPARTIES_KEY, "[]") ?: "[]")
@@ -1561,6 +1589,9 @@ private fun CounterpartiesScreen(
     var apiKey by remember { mutableStateOf(securePreferences(context).getString(DADATA_API_KEY_PREF, "") ?: "") }
     var keySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
     var searching by remember { mutableStateOf(false) }
+    var verifiedState by remember { mutableStateOf<String?>(null) }
+    var verifiedRegistrationDate by remember { mutableStateOf<String?>(null) }
+    var verifiedLiquidationDate by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
     var keyMessage by remember { mutableStateOf("") }
     var counterpartySearch by remember { mutableStateOf("") }
@@ -1587,12 +1618,18 @@ private fun CounterpartiesScreen(
             }, modifier = Modifier.fillMaxWidth()) { Text(if (keySaved) "Обновить API-ключ" else "Сохранить API-ключ") }
         }
         if (keyMessage.isNotBlank()) item { Text(keyMessage, color = if (keySaved) Green else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); message = "" },
-            label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(inn, {
+            inn = it.filter(Char::isDigit).take(12)
+            message = ""
+            verifiedState = null
+            verifiedRegistrationDate = null
+            verifiedLiquidationDate = null
+        }, label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
             Button(onClick = {
                 when {
                     inn.length != 10 && inn.length != 12 -> message = "Укажите ИНН из 10 или 12 цифр"
+                    !isValidRussianInn(inn) -> message = "ИНН не прошёл проверку контрольных цифр. Проверьте ввод."
                     !keySaved || securePreferences(context).getString(DADATA_API_KEY_PREF, null).isNullOrBlank() -> message = "Сначала сохраните API-ключ DaData"
                     else -> {
                         searching = true; message = "Ищем организацию…"
@@ -1608,7 +1645,10 @@ private fun CounterpartiesScreen(
                                     entityType = party.entityType.orEmpty()
                                     region = party.region.orEmpty()
                                     okved = party.okved.orEmpty()
-                                    message = "Данные найдены. Проверьте поля и сохраните карточку."
+                                    verifiedState = party.registrationState
+                                    verifiedRegistrationDate = party.registrationDate
+                                    verifiedLiquidationDate = party.liquidationDate
+                                    message = "Проверка выполнена по DaData. Сверьте реквизиты перед сохранением."
                                 }
                             }.onFailure { error ->
                                 message = when (error) {
@@ -1625,7 +1665,24 @@ private fun CounterpartiesScreen(
                 else Text("Найти и заполнить по ИНН")
             }
         }
-        if (message.isNotBlank()) item { Text(message, color = if (message.startsWith("Данные найдены")) Green else Ink, style = MaterialTheme.typography.bodySmall) }
+        if (message.isNotBlank()) item { Text(message, color = if (verifiedState != null) Green else Ink, style = MaterialTheme.typography.bodySmall) }
+        if (verifiedState != null) item {
+            val stateLabel = registrationStateLabel(verifiedState)
+            val inactive = verifiedState in listOf("LIQUIDATED", "BANKRUPT")
+            Card(
+                colors = CardDefaults.cardColors(containerColor = if (inactive) Color(0xFFFFF0EC) else AccentSoft),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (inactive) Color(0xFFF2C4B8) else BorderSoft)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Результат проверки", color = Ink, fontWeight = FontWeight.Bold)
+                    Text(stateLabel, color = if (inactive) Color(0xFFB54732) else Green, fontWeight = FontWeight.SemiBold)
+                    verifiedRegistrationDate?.let { Text("Регистрация: ${java.time.Instant.ofEpochMilli(it.toLongOrNull() ?: 0L).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                    verifiedLiquidationDate?.let { Text("Дата прекращения: ${java.time.Instant.ofEpochMilli(it.toLongOrNull() ?: 0L).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}", color = Color(0xFFB54732), style = MaterialTheme.typography.bodySmall) }
+                    Text("Источник: DaData. Это справочная проверка статуса, а не юридическое заключение.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         item { OutlinedTextField(name, { name = it }, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
         item { OutlinedTextField(address, { address = it }, label = { Text("Юридический адрес") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
         item { OutlinedTextField(region, { region = it }, label = { Text("Регион регистрации") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
