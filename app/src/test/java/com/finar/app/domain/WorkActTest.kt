@@ -29,7 +29,15 @@ class WorkActTest {
         draft().copy(customerInn = "123456789012").validate()
     }
 
-    @Test fun itemizedLinesMustMatchActTotal() {\n        val line = InvoiceLine("Разработка", java.math.BigDecimal("2"), "час.", MoneyAmount.fromKopecks(125000))\n        draft().copy(lines = listOf(line)).validate()\n        assertThrows(IllegalArgumentException::class.java) { draft().copy(lines = listOf(line.copy(quantity = java.math.BigDecimal("1")))).validate() }\n    }\n\n    @Test fun legacyActWithoutLinesRemainsValid() { draft().copy(lines = emptyList()).validate() }\n\n    @Test fun canCancelDraftOrSignedAct() {
+    @Test fun itemizedLinesMustMatchActTotal() {
+        val line = InvoiceLine("Разработка", java.math.BigDecimal("2"), "час.", MoneyAmount.fromKopecks(125000))
+        draft().copy(lines = listOf(line)).validate()
+        assertThrows(IllegalArgumentException::class.java) { draft().copy(lines = listOf(line.copy(quantity = java.math.BigDecimal("1")))).validate() }
+    }
+
+    @Test fun legacyActWithoutLinesRemainsValid() { draft().copy(lines = emptyList()).validate() }
+
+    @Test fun canCancelDraftOrSignedAct() {
         assertEquals(WorkActStatus.CANCELLED, draft().cancel().status)
         assertEquals(WorkActStatus.CANCELLED, draft().sign().cancel().status)
     }
