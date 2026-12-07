@@ -247,7 +247,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { SectionTitle("История операций") }
                     if(entries.isEmpty()) item { EmptyState("История пуста", "Сохранённые операции будут отображаться здесь.") }
                     items(entries, key = { it.id }) { entry -> OperationCard(entry,
-                        counterparties.firstOrNull { it.id == entry.counterpartyId }?.name,
+                        counterparties.firstOrNull { it.id == entry.counterpartyId }?.name ?: entry.counterpartyName,
                         accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
                         entries.any { it.reversalOfId == entry.id },
                         { entries = reverseOperation(entry, entries) },
