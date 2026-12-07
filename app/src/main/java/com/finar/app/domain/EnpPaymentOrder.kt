@@ -28,6 +28,10 @@ data class EnpPaymentOrder(
     val amount: MoneyAmount,
     val paymentDate: LocalDate,
     val taxPeriodTitle: String,
+    val payerBankName: String = "",
+    val payerBik: String = "",
+    val payerAccount: String = "",
+    val payerCorrespondentAccount: String = "",
     val recipient: EnpRecipientRequisites = EnpRecipientRequisites()
 ) {
     init {
@@ -35,6 +39,12 @@ data class EnpPaymentOrder(
         require(payerInn.matches(Regex("\\d{12}"))) { "Для ИП нужен ИНН из 12 цифр" }
         require(amount.kopecks > 0) { "Сумма платежа должна быть больше нуля" }
         require(taxPeriodTitle.isNotBlank())
+        val payerBankFields = listOf(payerBankName, payerBik, payerAccount)
+        require(payerBankFields.all { it.isBlank() } || (
+            payerBankName.isNotBlank() && payerBik.matches(Regex("\\d{9}")) &&
+                payerAccount.matches(Regex("\\d{20}")) &&
+                (payerCorrespondentAccount.isBlank() || payerCorrespondentAccount.matches(Regex("\\d{20}")))
+        )) { "Проверьте банк, БИК и расчётный счёт плательщика" }
         require(recipient.inn.matches(Regex("\\d{10}")))
         require(recipient.kpp.matches(Regex("\\d{9}")))
         require(recipient.bik.matches(Regex("\\d{9}")))
