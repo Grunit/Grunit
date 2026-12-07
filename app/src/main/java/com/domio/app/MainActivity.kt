@@ -2125,7 +2125,7 @@ private fun writeWorkActPdf(context: Context, uri: android.net.Uri, act: WorkAct
         uri = uri,
         title = "АКТ ВЫПОЛНЕННЫХ РАБОТ",
         number = act.number,
-        date = act.actDate,
+        date = act.actDate.toString(),
         seller = act.sellerSnapshot,
         customerName = act.customerName,
         customerInn = act.customerInn,
@@ -2142,7 +2142,7 @@ private fun writeDeliveryNotePdf(context: Context, uri: android.net.Uri, note: G
         uri = uri,
         title = "ТОВАРНАЯ НАКЛАДНАЯ",
         number = note.number,
-        date = note.documentDate,
+        date = note.documentDate.toString(),
         seller = note.sellerSnapshot,
         customerName = note.customerName,
         customerInn = note.customerInn,
@@ -2160,7 +2160,7 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
         uri = uri,
         title = "СЧЁТ НА ОПЛАТУ",
         number = invoice.number,
-        date = invoice.issueDate,
+        date = invoice.issueDate.toString(),
         seller = seller,
         customerName = invoice.recipientName,
         customerInn = invoice.recipientInn,
@@ -2503,95 +2503,6 @@ private fun PdfPreviewDialog(
     }
 }
 
-private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: SalesInvoice, seller: IpRequisites) {
-    seller.validate()
-    val output = context.contentResolver.openOutputStream(uri)
-        ?: throw IllegalStateException("Не удалось открыть файл для записи")
-    val document = android.graphics.pdf.PdfDocument()
-    try {
-        val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
-        val canvas = page.canvas
-        val margin = 42f
-        val width = 511f
-        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(35, 48, 68)
-            textSize = 11f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-        }
-        val small = android.graphics.Paint(normal).apply { textSize = 9f; color = android.graphics.Color.rgb(95, 108, 126) }
-        val heading = android.graphics.Paint(normal).apply {
-            textSize = 20f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-        }
-        val bold = android.graphics.Paint(normal).apply {
-            textSize = 12f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-        }
-        var y = 58f
-        canvas.drawText("СЧЁТ НА ОПЛАТУ № ${invoice.number}", margin, y, heading)
-        y += 24f
-        canvas.drawText("от ${invoice.issueDate}", margin, y, normal)
-        y += 28f
-        fun paragraph(value: String, paint: android.graphics.Paint = normal) {
-            if (value.isBlank()) return
-            var line = ""
-            value.split(Regex("\\s+")).forEach { word ->
-                val candidate = if (line.isEmpty()) word else "$line $word"
-                if (paint.measureText(candidate) > width && line.isNotEmpty()) {
-                    canvas.drawText(line, margin, y, paint)
-                    y += paint.textSize + 5f
-                    line = word
-                } else line = candidate
-            }
-            if (line.isNotEmpty()) { canvas.drawText(line, margin, y, paint); y += paint.textSize + 5f }
-        }
-        paragraph("Поставщик: ИП ${seller.fullName}", bold)
-        paragraph("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
-        paragraph("Адрес: ${seller.legalAddress}")
-        paragraph("Телефон: ${seller.phone} · E-mail: ${seller.email}")
-        if (seller.bankName.isNotBlank()) {
-            paragraph("Банк: ${seller.bankName}")
-            paragraph("БИК: ${seller.bik} · Расчётный счёт: ${seller.settlementAccount}")
-            paragraph("Корреспондентский счёт: ${seller.correspondentAccount}")
-        }
-        y += 12f
-        paragraph("Покупатель: ${invoice.recipientName}", bold)
-        if (!invoice.recipientInn.isNullOrBlank()) paragraph("ИНН покупателя: ${invoice.recipientInn}")
-        y += 10f
-        canvas.drawLine(margin, y, margin + width, y, normal)
-        y += 24f
-        paragraph("Позиции счёта", bold)
-        if (invoice.lines.isNotEmpty()) {
-            invoice.lines.forEachIndexed { index, line ->
-                paragraph("${index + 1}. ${line.description}")
-                paragraph("   ${line.quantity.stripTrailingZeros().toPlainString()} ${line.unit} × ${formatMoney(line.unitPrice.kopecks)} руб. = ${formatMoney(line.total().kopecks)} руб.")
-            }
-        } else {
-            paragraph("1. ${invoice.description}")
-            paragraph("   ${formatMoney(invoice.amount.kopecks)} руб.")
-        }
-        paragraph("Сумма к оплате: ${formatMoney(invoice.amount.kopecks)} руб.")
-        paragraph("Итого: ${formatMoney(invoice.amount.kopecks)} руб.", bold)
-        if (invoice.dueDate != null) paragraph("Срок оплаты: ${invoice.dueDate}")
-        y += 18f
-        paragraph("Статус в реестре: " + when (invoice.status) {
-            InvoiceStatus.DRAFT -> "Черновик"
-            InvoiceStatus.ISSUED -> "Выставлен"
-            InvoiceStatus.PAID -> "Оплачен"
-            InvoiceStatus.CANCELLED -> "Отменён"
-        }, small)
-        y += 18f
-        paragraph("Сформировано приложением ФИНИП. Это внутренний шаблон счёта; проверьте реквизиты и применимость налоговых формулировок перед отправкой.", small)
-        canvas.drawText("ФИНИП", margin, 800f, bold)
-        document.finishPage(page)
-        document.writeTo(output)
-    } finally {
-        output.close()
-        document.close()
-    }
-}
-
-@Composable
 private fun TaxProfileScreen(
     context: Context,
     operations: List<StoredOperation>,
