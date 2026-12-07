@@ -1436,7 +1436,7 @@ private fun TaxProfileScreen(context: Context) {
                 }
             }
             item { SectionTitle("Оценка налога после взносов") }
-            item { OutlinedTextField(expensesText, { expensesText = it }, label = { Text("Расходы для УСН, ₽ (если применимо)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { Text("Для объекта «Доходы минус расходы» используются подтверждённые расходы, указанные выше. Для объекта «Доходы» расходы на эту оценку не влияют.", color = Muted, style = MaterialTheme.typography.bodySmall) }
             item { OutlinedTextField(paidAdvancesText, { paidAdvancesText = it }, label = { Text("Уже уплаченные авансы УСН за год, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
             item {
                 if (estimatedTax != null) {
