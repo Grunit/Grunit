@@ -22,7 +22,7 @@ data class WorkAct(
         require(customerName.isNotBlank()) { "Укажите заказчика" }
         require(description.isNotBlank()) { "Укажите описание выполненных работ" }
         require(amount.kopecks > 0) { "Сумма акта должна быть больше нуля" }
-        require(customerInn == null || customerInn.matches(Regex("""\\d{10}|\\d{12}"""))) {
+        require(customerInn == null || customerInn.matches(Regex("""\d{10}|\d{12}"""))) {
             "ИНН должен содержать 10 или 12 цифр"
         }
     }
