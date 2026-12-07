@@ -19,7 +19,7 @@ class TaxCalendarPlannerTest {
             MoneyAmount.parseRubles("1300000"),
             MoneyAmount.ZERO
         )
-        assertEquals(100_000L, amount.kopecks)
+        assertEquals(1_000_000L, amount.kopecks)
     }
 
     @Test fun incomeMinusExpensesUsesNetBaseAndExcludesOwnContributionsFromBase() {
@@ -29,7 +29,7 @@ class TaxCalendarPlannerTest {
             MoneyAmount.parseRubles("1300000"),
             MoneyAmount.parseRubles("500000")
         )
-        assertEquals(5_000L, amount.kopecks)
+        assertEquals(500_000L, amount.kopecks)
     }
 
     @Test fun onePercentIsZeroBelowThresholdAndCappedAtAnnualMaximum() {
