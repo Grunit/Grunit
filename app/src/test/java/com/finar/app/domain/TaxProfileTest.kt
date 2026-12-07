@@ -76,7 +76,7 @@ class TaxProfileTest {
         assertEquals(listOf("1"), reference?.incomeRates)
         assertEquals(listOf("5"), reference?.incomeMinusExpensesRates)
         assertEquals(true, reference?.requiresEligibilityCheck)
-        assertEquals(null, UsnTaxRuleCatalog.find(TaxProfile(region = "Новосибирская область")))
+        assertEquals("6.00", UsnTaxRuleCatalog.find(TaxProfile(region = "Новосибирская область"))?.ratePercent?.toPlainString())
     }
 
     @Test fun regionsWithoutPublishedReducedRateAreStillExplicitlyRepresented() {
