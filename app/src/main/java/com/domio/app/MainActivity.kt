@@ -942,6 +942,14 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 }
 
 @Composable
+private data class InvoiceLineDraft(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val description: String = "",
+    val quantity: String = "1",
+    val unit: String = "шт.",
+    val unitPrice: String = ""
+)
+
 private fun SalesInvoicesScreen(
     invoices: List<SalesInvoice>,
     counterparties: List<Counterparty>,
@@ -967,9 +975,17 @@ private fun SalesInvoicesScreen(
     var counterpartyMenuExpanded by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
-    var quantity by remember { mutableStateOf("1") }
-    var unit by remember { mutableStateOf("шт.") }
-    var unitPrice by remember { mutableStateOf("") }
+    var invoiceLines by remember { mutableStateOf(listOf(InvoiceLineDraft())) }
+    val calculatedLines = invoiceLines.mapNotNull { draft ->
+        runCatching {
+            require(draft.description.isNotBlank())
+            val qty = BigDecimal(draft.quantity.trim().replace(',', '.'))
+            require(qty > BigDecimal.ZERO && draft.unitPrice.isNotBlank())
+            InvoiceLine(draft.description.trim(), qty, draft.unit, MoneyAmount.parseRubles(draft.unitPrice))
+        }.getOrNull()
+    }
+    val calculatedTotalKopecks = calculatedLines.sumOf { it.total().kopecks }
+    val allLinesValid = invoiceLines.isNotEmpty() && calculatedLines.size == invoiceLines.size
     var dueDate by remember { mutableStateOf("") }
     var itemType by remember { mutableStateOf(InvoiceItemType.SERVICE) }
     var error by remember { mutableStateOf("") }
@@ -1051,10 +1067,52 @@ private fun SalesInvoicesScreen(
         if (!paymentOnly) item { OutlinedTextField(recipient, { recipient = it; selectedCounterpartyId = null; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); selectedCounterpartyId = null; error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
-        if (!paymentOnly) item { OutlinedTextField(quantity, { quantity = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Количество (например, 1 или 2,5)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        if (!paymentOnly) item { OutlinedTextField(unit, { unit = it; error = "" }, label = { Text("Единица измерения (шт., час, кг)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        if (!paymentOnly) item { OutlinedTextField(unitPrice, { unitPrice = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Цена за единицу, ₽ (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        if (!paymentOnly) item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Итоговая сумма, ₽") }, supportingText = { Text("Если указана цена за единицу, итог должен совпадать с количеством × ценой.") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { SectionTitle("Позиции счёта") }
+        if (!paymentOnly) {
+            items(invoiceLines, key = { it.id }) { draft ->
+                var unitMenuExpanded by remember(draft.id) { mutableStateOf(false) }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Позиция " + (invoiceLines.indexOfFirst { it.id == draft.id } + 1), fontWeight = FontWeight.SemiBold)
+                            if (invoiceLines.size > 1) TextButton(onClick = { invoiceLines = invoiceLines.filterNot { it.id == draft.id }; error = "" }) { Text("Удалить") }
+                        }
+                        OutlinedTextField(draft.description, { value -> invoiceLines = invoiceLines.map { if (it.id == draft.id) it.copy(description = value) else it }; error = "" }, label = { Text("Наименование позиции") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            OutlinedTextField(draft.quantity, { value -> invoiceLines = invoiceLines.map { if (it.id == draft.id) it.copy(quantity = value.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) else it }; error = "" }, label = { Text("Количество") }, modifier = Modifier.weight(1f), singleLine = true)
+                            Box(Modifier.weight(1f)) {
+                                OutlinedTextField(draft.unit, {}, readOnly = true, label = { Text("Ед. изм.") }, trailingIcon = { TextButton(onClick = { unitMenuExpanded = true }) { Text("⌄") } }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Box(Modifier.matchParentSize().clickable { unitMenuExpanded = true })
+                                DropdownMenu(expanded = unitMenuExpanded, onDismissRequest = { unitMenuExpanded = false }) {
+                                    listOf("шт.", "усл.").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { invoiceLines = invoiceLines.map { if (it.id == draft.id) it.copy(unit = option) else it }; unitMenuExpanded = false }) }
+                                }
+                            }
+                        }
+                        OutlinedTextField(draft.unitPrice, { value -> invoiceLines = invoiceLines.map { if (it.id == draft.id) it.copy(unitPrice = value.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) else it }; error = "" }, label = { Text("Цена за единицу, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        val lineTotal = runCatching {
+                            val qty = BigDecimal(draft.quantity.trim().replace(',', '.'))
+                            require(qty > BigDecimal.ZERO && draft.unitPrice.isNotBlank())
+                            InvoiceLine(draft.description, qty, draft.unit, MoneyAmount.parseRubles(draft.unitPrice)).total()
+                        }.getOrNull()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Сумма позиции", color = Muted)
+                            Text(lineTotal?.let { formatMoney(it.kopecks) + " ₽" } ?: "—", fontWeight = FontWeight.Bold, color = Green)
+                        }
+                    }
+                }
+            }
+        }
+        if (!paymentOnly) item { OutlinedButton(onClick = { invoiceLines = invoiceLines + InvoiceLineDraft(); error = "" }, modifier = Modifier.fillMaxWidth()) { Text("+ Добавить строку") } }
+        if (!paymentOnly) item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Итого по счёту", fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text(formatMoney(calculatedTotalKopecks) + " ₽", fontWeight = FontWeight.Bold, color = Green)
+                }
+            }
+        }
+        if (!paymentOnly) item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("Общее описание / комментарий (необязательно)") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        if (!paymentOnly) item { OutlinedTextField(formatMoney(calculatedTotalKopecks), {}, readOnly = true, label = { Text("Итоговая сумма, ₽ (автоматически)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(dueDate, { dueDate = it; error = "" }, label = { Text("Срок оплаты (ГГГГ-ММ-ДД, необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item {
             Button(onClick = {
@@ -1062,14 +1120,9 @@ private fun SalesInvoicesScreen(
                     require(invoices.none { it.number.equals(number.trim(), ignoreCase = true) }) {
                         "Счёт с таким номером уже существует"
                     }
-                    val lineItems = if (unitPrice.trim().isNotBlank()) listOf(
-                        InvoiceLine(
-                            description = description.trim(),
-                            quantity = BigDecimal(quantity.trim().replace(',', '.')),
-                            unit = unit.trim(),
-                            unitPrice = MoneyAmount.parseRubles(unitPrice)
-                        )
-                    ) else emptyList()
+                    require(allLinesValid) { "Заполните наименование, количество и цену для каждой позиции" }
+                    require(calculatedTotalKopecks > 0L) { "Итог счёта должен быть больше нуля" }
+                    val lineItems = calculatedLines
                     val invoice = SalesInvoice(
                         id = java.util.UUID.randomUUID().toString(),
                         number = number.trim(),
@@ -1077,15 +1130,15 @@ private fun SalesInvoicesScreen(
                         dueDate = dueDate.trim().takeIf { it.isNotBlank() }?.let(LocalDate::parse),
                         recipientName = recipient.trim(),
                         recipientInn = inn.trim().takeIf { it.isNotBlank() },
-                        description = description.trim(),
-                        amount = MoneyAmount.parseRubles(amount),
+                        description = description.trim().ifBlank { lineItems.joinToString("; ") { it.description } },
+                        amount = MoneyAmount.fromKopecks(calculatedTotalKopecks),
                         itemType = itemType,
                         lines = lineItems
                     )
                     invoice.validate()
                     onAdd(invoice)
                     number = "СЧ-${(invoices.size + 2).toString().padStart(3, '0')}"
-                    recipient = ""; inn = ""; selectedCounterpartyId = null; description = ""; amount = ""; quantity = "1"; unit = "шт."; unitPrice = ""; dueDate = ""; error = ""
+                    recipient = ""; inn = ""; selectedCounterpartyId = null; description = ""; amount = ""; invoiceLines = listOf(InvoiceLineDraft()); dueDate = ""; error = ""
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
         }
