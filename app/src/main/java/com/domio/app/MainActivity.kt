@@ -350,7 +350,8 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             }
                         }
                     },
-                    notice = counterpartyNotice
+                    notice = counterpartyNotice,
+                    onDelete = { id -> counterparties = counterparties.filterNot { it.id == id } }
                 )
                 "Счета" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Банковские счета") }
@@ -890,7 +891,8 @@ private fun CounterpartiesScreen(
     context: Context,
     counterparties: List<Counterparty>,
     onSave: (String, String, String?, String?, String?, String?) -> Unit,
-    notice: String
+    notice: String,
+    onDelete: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var inn by remember { mutableStateOf("") }
@@ -981,7 +983,7 @@ private fun CounterpartiesScreen(
                         person.ogrn?.let { Text("ОГРН: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
                         person.address?.let { Text(it, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     }
-                    TextButton(onClick = { /* deletion is handled in the list's parent */ }) { Text("") }
+                    TextButton(onClick = { onDelete(person.id) }) { Text("Удалить") }
                 }
             }
         }
