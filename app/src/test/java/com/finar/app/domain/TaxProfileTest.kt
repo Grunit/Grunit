@@ -40,4 +40,22 @@ class TaxProfileTest {
             TaxProfile(taxYear = 1800).validate()
         }
     }
+    @Test fun regionPickerContainsAllFederalSubjectsWithoutDuplicates() {
+        assertEquals(89, RussianTaxRegions.all.size)
+        assertEquals(89, RussianTaxRegions.all.toSet().size)
+        assertEquals(true, RussianTaxRegions.all.contains("Тюменская область"))
+    }
+
+    @Test fun taxRulesAreNotGuessedForUnverifiedRegions() {
+        val profile = TaxProfile(region = "Новосибирская область", taxYear = 2026)
+        assertEquals(null, UsnTaxRuleCatalog.find(profile))
+    }
+
+    @Test fun tyumenRatesRemainBoundToTaxObjectAndYear() {
+        val incomeRule = UsnTaxRuleCatalog.find(TaxProfile(region = "Тюменская область", usnObject = UsnObject.INCOME))
+        val expenseRule = UsnTaxRuleCatalog.find(TaxProfile(region = "Тюменская область", usnObject = UsnObject.INCOME_MINUS_EXPENSES))
+        assertEquals("4.00", incomeRule?.ratePercent?.toPlainString())
+        assertEquals("5.00", expenseRule?.ratePercent?.toPlainString())
+    }
+
 }
