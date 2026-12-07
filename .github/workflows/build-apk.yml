@@ -1,9 +1,9 @@
-name: Build FINAR signed Android APK
+name: Build FINIP signed Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, finar, buhgalteriya-ip]
+    branches: [main, finip, buhgalteriya-ip]
 
 permissions:
   contents: read
@@ -38,9 +38,9 @@ jobs:
           test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Keystore password secret is missing"; exit 1; }
           test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Key alias secret is missing"; exit 1; }
           test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Key password secret is missing"; exit 1; }
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/finar-release.jks"
-          test -s "$RUNNER_TEMP/finar-release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/finar-release.jks" >> "$GITHUB_ENV"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/finip-release.jks"
+          test -s "$RUNNER_TEMP/finip-release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/finip-release.jks" >> "$GITHUB_ENV"
           echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
@@ -60,6 +60,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FINAR-signed-release-apk
+          name: FINIP-signed-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
