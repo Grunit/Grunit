@@ -25,7 +25,7 @@ data class SalesInvoice(
         require(description.isNotBlank()) { "Укажите назначение счёта" }
         require(amount.kopecks > 0) { "Сумма счёта должна быть больше нуля" }
         require(dueDate == null || !dueDate.isBefore(issueDate)) { "Срок оплаты не может быть раньше даты счёта" }
-        require(recipientInn == null || recipientInn.matches(Regex("""\\d{10}|\\d{12}"""))) {
+        require(recipientInn == null || recipientInn.matches(Regex("""\d{10}|\d{12}"""))) {
             "ИНН должен содержать 10 или 12 цифр"
         }
         if (status == InvoiceStatus.PAID) {
