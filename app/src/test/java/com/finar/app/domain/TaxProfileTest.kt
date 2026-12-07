@@ -55,7 +55,7 @@ class TaxProfileTest {
 
     @Test fun allSelectableRegionsHaveSafe2026BaseRule() {
         RussianTaxRegions.all.forEach { region ->
-            assertEquals(region, region, UsnTaxRuleCatalog.find(TaxProfile(region = region))?.region)
+            assertEquals(region, UsnTaxRuleCatalog.find(TaxProfile(region = region))?.region)
         }
     }
 
