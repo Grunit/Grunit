@@ -615,6 +615,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         }
                     },
                     onAdd = { invoice -> invoices = invoices + invoice },
+                    onUpdate = { invoice -> invoices = invoices.map { if (it.id == invoice.id) invoice else it } },
                     onIssue = { id -> invoices = invoices.map { if (it.id == id) it.issue() else it } },
                     onPaid = { id ->
                         val invoice = invoices.firstOrNull { it.id == id && it.status == InvoiceStatus.ISSUED }
@@ -959,6 +960,7 @@ private fun SalesInvoicesScreen(
     onCreateAct: (SalesInvoice) -> Unit,
     onCreateDeliveryNote: (SalesInvoice) -> Unit,
     onAdd: (SalesInvoice) -> Unit,
+    onUpdate: (SalesInvoice) -> Unit,
     onIssue: (String) -> Unit,
     onPaid: (String) -> Unit,
     onCancel: (String) -> Unit,
@@ -991,6 +993,8 @@ private fun SalesInvoicesScreen(
     var error by remember { mutableStateOf("") }
     var invoiceSearch by remember { mutableStateOf("") }
     var invoiceFilter by remember { mutableStateOf("Все") }
+    var editingInvoiceId by remember { mutableStateOf<String?>(null) }
+    var openedInvoice by remember { mutableStateOf<SalesInvoice?>(null) }
     val unpaid = invoices.filter { it.status == InvoiceStatus.ISSUED }.sumOf { it.amount.kopecks }
     val visibleInvoices = invoices.filter { invoice ->
         val query = invoiceSearch.trim()
@@ -1012,7 +1016,7 @@ private fun SalesInvoicesScreen(
             Metric("Ожидается", formatMoney(unpaid) + " ₽", Ink, Modifier.weight(1f))
         } }
         if (pdfMessage.isNotBlank()) item { Text(pdfMessage, color = if (pdfMessage.startsWith("Ошибка")) MaterialTheme.colorScheme.error else Green, style = MaterialTheme.typography.bodySmall) }
-        if (!paymentOnly) item { SectionTitle("Новый счёт") }
+        if (!paymentOnly) item { SectionTitle(if (editingInvoiceId == null) "Новый счёт" else "Редактирование черновика") }
         if (!paymentOnly) item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = itemType == InvoiceItemType.SERVICE, onClick = { itemType = InvoiceItemType.SERVICE }, label = { Text("Услуга") })
             FilterChip(selected = itemType == InvoiceItemType.GOODS, onClick = { itemType = InvoiceItemType.GOODS }, label = { Text("Товар") })
@@ -1084,7 +1088,7 @@ private fun SalesInvoicesScreen(
                                 OutlinedTextField(draft.unit, {}, readOnly = true, label = { Text("Ед. изм.") }, trailingIcon = { TextButton(onClick = { unitMenuExpanded = true }) { Text("⌄") } }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 Box(Modifier.matchParentSize().clickable { unitMenuExpanded = true })
                                 DropdownMenu(expanded = unitMenuExpanded, onDismissRequest = { unitMenuExpanded = false }) {
-                                    listOf("шт.", "усл.").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { invoiceLines = invoiceLines.map { if (it.id == draft.id) it.copy(unit = option) else it }; unitMenuExpanded = false }) }
+                                    listOf("шт.", "усл. ед.").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { invoiceLines = invoiceLines.map { if (it.id == draft.id) it.copy(unit = option) else it }; unitMenuExpanded = false }) }
                                 }
                             }
                         }
@@ -1117,30 +1121,34 @@ private fun SalesInvoicesScreen(
         if (!paymentOnly) item {
             Button(onClick = {
                 try {
-                    require(invoices.none { it.number.equals(number.trim(), ignoreCase = true) }) {
+                    require(invoices.none { it.id != editingInvoiceId && it.number.equals(number.trim(), ignoreCase = true) }) {
                         "Счёт с таким номером уже существует"
                     }
                     require(allLinesValid) { "Заполните наименование, количество и цену для каждой позиции" }
                     require(calculatedTotalKopecks > 0L) { "Итог счёта должен быть больше нуля" }
                     val lineItems = calculatedLines
+                    val previous = invoices.firstOrNull { it.id == editingInvoiceId }
+                    require(previous == null || previous.status == InvoiceStatus.DRAFT) { "Редактировать можно только черновик" }
                     val invoice = SalesInvoice(
-                        id = java.util.UUID.randomUUID().toString(),
+                        id = previous?.id ?: java.util.UUID.randomUUID().toString(),
                         number = number.trim(),
-                        issueDate = LocalDate.now(),
+                        issueDate = previous?.issueDate ?: LocalDate.now(),
                         dueDate = dueDate.trim().takeIf { it.isNotBlank() }?.let(LocalDate::parse),
                         recipientName = recipient.trim(),
                         recipientInn = inn.trim().takeIf { it.isNotBlank() },
                         description = description.trim().ifBlank { lineItems.joinToString("; ") { it.description } },
                         amount = MoneyAmount.fromKopecks(calculatedTotalKopecks),
+                        status = previous?.status ?: InvoiceStatus.DRAFT,
                         itemType = itemType,
                         lines = lineItems
                     )
                     invoice.validate()
-                    onAdd(invoice)
-                    number = "СЧ-${(invoices.size + 2).toString().padStart(3, '0')}"
+                    if (previous == null) onAdd(invoice) else onUpdate(invoice)
+                    editingInvoiceId = null
+                    number = "СЧ-${(invoices.size + if (previous == null) 2 else 1).toString().padStart(3, '0')}"
                     recipient = ""; inn = ""; selectedCounterpartyId = null; description = ""; amount = ""; invoiceLines = listOf(InvoiceLineDraft()); dueDate = ""; error = ""
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (editingInvoiceId == null) "Сохранить черновик" else "Сохранить изменения") }
         }
         if (!paymentOnly && error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         item { SectionTitle("Реестр счетов · ${invoices.size}") }
@@ -1204,13 +1212,64 @@ private fun SalesInvoicesScreen(
                         }
                         else -> Unit
                     }
-                    TextButton(onClick = { onExportPdf(invoice.id) }) { Text("Сохранить PDF") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { openedInvoice = invoice }) { Text("Открыть счёт") }
+                        TextButton(onClick = { onExportPdf(invoice.id) }) { Text("Сохранить PDF") }
+                    }
                 }
             }
         }
         if (!paymentOnly) item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
         item { Text("Это внутренний реестр счетов. При отметке оплаты ФИНАР создаёт связанную доходную операцию и запись в рабочей КУДиР. Это не подтверждение поступления из банка: сверку выписки нужно выполнить отдельно. PDF-шаблон пока не является юридически проверенной формой.",
             color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+    }
+    openedInvoice?.let { invoice ->
+        AlertDialog(
+            onDismissRequest = { openedInvoice = null },
+            title = { Text("Счёт №${invoice.number}") },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Получатель: ${invoice.recipientName}", fontWeight = FontWeight.SemiBold)
+                    invoice.recipientInn?.let { Text("ИНН: $it", color = Muted) }
+                    Text("Дата: ${invoice.issueDate}" + (invoice.dueDate?.let { " · оплатить до $it" } ?: ""), color = Muted)
+                    Text("Статус: " + when(invoice.status) {
+                        InvoiceStatus.DRAFT -> "Черновик"
+                        InvoiceStatus.ISSUED -> "Выставлен"
+                        InvoiceStatus.PAID -> "Оплачен"
+                        InvoiceStatus.CANCELLED -> "Отменён"
+                    }, color = Green, fontWeight = FontWeight.SemiBold)
+                    Divider()
+                    Text("Позиции счёта", fontWeight = FontWeight.Bold)
+                    if (invoice.lines.isNotEmpty()) invoice.lines.forEachIndexed { index, line ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("${index + 1}. ${line.description}", fontWeight = FontWeight.SemiBold)
+                            Text("${line.quantity.stripTrailingZeros().toPlainString()} ${line.unit} × ${formatMoney(line.unitPrice.kopecks)} ₽ = ${formatMoney(line.total().kopecks)} ₽", color = Muted)
+                        }
+                    } else Text(invoice.description)
+                    Divider()
+                    Text("ИТОГО: ${formatMoney(invoice.amount.kopecks)} ₽", fontWeight = FontWeight.ExtraBold, color = Green)
+                }
+            },
+            confirmButton = {
+                if (invoice.status == InvoiceStatus.DRAFT) TextButton(onClick = {
+                    number = invoice.number
+                    recipient = invoice.recipientName
+                    inn = invoice.recipientInn.orEmpty()
+                    selectedCounterpartyId = counterparties.firstOrNull { it.inn == invoice.recipientInn }?.id
+                    description = invoice.description
+                    dueDate = invoice.dueDate?.toString().orEmpty()
+                    itemType = invoice.itemType
+                    invoiceLines = if (invoice.lines.isEmpty()) listOf(InvoiceLineDraft(description = invoice.description, quantity = "1", unitPrice = formatMoney(invoice.amount.kopecks))) else invoice.lines.map { line ->
+                        InvoiceLineDraft(description = line.description, quantity = line.quantity.stripTrailingZeros().toPlainString(), unit = line.unit, unitPrice = formatMoney(line.unitPrice.kopecks))
+                    }
+                    editingInvoiceId = invoice.id
+                    openedInvoice = null
+                    error = ""
+                }) { Text("Редактировать") }
+                else TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") }
+            },
+            dismissButton = { if (invoice.status == InvoiceStatus.DRAFT) TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") } }
+        )
     }
 }
 
