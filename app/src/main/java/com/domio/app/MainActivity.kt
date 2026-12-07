@@ -700,6 +700,41 @@ private fun loadWorkActs(context: Context): List<WorkAct> = try {
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр актов", error) }
 
+private fun loadDeliveryNotes(context: Context): List<GoodsDeliveryNote> = try {
+    val raw = securePreferences(context).getString(DELIVERY_NOTES_KEY, "[]") ?: "[]"
+    val array = JSONArray(raw)
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        GoodsDeliveryNote(
+            id = item.getString("id"),
+            number = item.getString("number"),
+            documentDate = LocalDate.parse(item.getString("documentDate")),
+            customerName = item.getString("customerName"),
+            customerInn = item.optString("customerInn").takeIf { it.isNotBlank() },
+            description = item.getString("description"),
+            amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
+            status = runCatching { DeliveryNoteStatus.valueOf(item.optString("status", "DRAFT")) }.getOrDefault(DeliveryNoteStatus.DRAFT),
+            linkedInvoiceId = item.getString("linkedInvoiceId")
+        ).also { it.validate() }
+    }
+} catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр товарных накладных", error) }
+
+private fun saveDeliveryNotes(context: Context, notes: List<GoodsDeliveryNote>) {
+    val array = JSONArray()
+    notes.forEach { note ->
+        note.validate()
+        array.put(JSONObject().apply {
+            put("id", note.id); put("number", note.number); put("documentDate", note.documentDate.toString())
+            put("customerName", note.customerName); put("customerInn", note.customerInn)
+            put("description", note.description); put("amountKopecks", note.amount.kopecks)
+            put("status", note.status.name); put("linkedInvoiceId", note.linkedInvoiceId)
+        })
+    }
+    check(securePreferences(context).edit().putString(DELIVERY_NOTES_KEY, array.toString()).commit()) {
+        "Не удалось сохранить товарные накладные"
+    }
+}
+
 private fun saveWorkActs(context: Context, acts: List<WorkAct>) {
     val array = JSONArray()
     acts.forEach { act ->
