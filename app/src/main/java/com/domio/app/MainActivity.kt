@@ -10,6 +10,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,9 +25,12 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -370,6 +374,7 @@ private fun FinarApp() {
                         Metric("Доходы", "${formatMoney(income)} ₽", Green, Modifier.weight(1f))
                         Metric("Расходы", "${formatMoney(expense)} ₽", Color(0xFFB85A45), Modifier.weight(1f))
                     } }
+                    item { FinancialDistributionChart(income, expense) }
                     item { SectionTitle("Быстрые операции") }
                     item { QuickActionHero("Налоговый календарь", "Автоматический расчёт УСН, взносов и ближайших сроков", "↗") { tab = "Налоги" } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2640,6 +2645,94 @@ private fun saveTaxProfile(context: Context, profile: TaxProfile) {
     }
     check(securePreferences(context).edit().putString(TAX_PROFILE_KEY, json.toString()).commit()) { "Не удалось сохранить налоговый профиль" }
 }
+@Composable
+private fun FinancialDistributionChart(incomeKopecks: Long, expenseKopecks: Long) {
+    val total = (incomeKopecks.coerceAtLeast(0L) + expenseKopecks.coerceAtLeast(0L)).coerceAtLeast(0L)
+    val incomeTarget = if (total == 0L) 0f else incomeKopecks.coerceAtLeast(0L).toFloat() / total.toFloat()
+    val incomeSweep by animateFloatAsState(
+        targetValue = incomeTarget * 360f,
+        animationSpec = tween(durationMillis = 950),
+        label = "income_distribution"
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Структура движения денег", color = Ink, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                Text("Соотношение всех внесённых доходов и расходов", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Box(Modifier.size(124.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stroke = Stroke(width = 17.dp.toPx())
+                        drawArc(
+                            color = Color(0xFFEAF0EF),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = stroke
+                        )
+                        if (total > 0L) {
+                            drawArc(
+                                color = Green,
+                                startAngle = -90f,
+                                sweepAngle = incomeSweep,
+                                useCenter = false,
+                                style = stroke
+                            )
+                            drawArc(
+                                color = Color(0xFFE49A78),
+                                startAngle = -90f + incomeSweep,
+                                sweepAngle = 360f - incomeSweep,
+                                useCenter = false,
+                                style = stroke
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(if (total == 0L) "—" else "${(incomeTarget * 100).toInt()}%", color = Ink, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                        Text("доходы", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(9.dp).background(Green, RoundedCornerShape(50)))
+                        Column(Modifier.weight(1f)) {
+                            Text("Доходы", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Text("${formatMoney(incomeKopecks)} ₽", color = Ink, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(9.dp).background(Color(0xFFE49A78), RoundedCornerShape(50)))
+                        Column(Modifier.weight(1f)) {
+                            Text("Расходы", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Text("${formatMoney(expenseKopecks)} ₽", color = Ink, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        if (total == 0L) "Добавьте операции, чтобы увидеть аналитику."
+                        else "Данные рассчитаны по операциям, сохранённым в приложении.",
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable private fun Metric(title: String, value: String, color: Color, modifier: Modifier) {
     Card(
         modifier, colors = CardDefaults.cardColors(containerColor = Color.White),
