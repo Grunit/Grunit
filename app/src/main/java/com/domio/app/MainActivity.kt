@@ -182,7 +182,7 @@ private fun FinarApp() {
             NavigationBar(containerColor = Color.White, tonalElevation = 10.dp) {
                 val tabs = listOf("Обзор", "Операции", "Справочники", "Ещё")
                 tabs.forEach { item ->
-                    NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")),
+                    NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")) || (item == "Ещё" && tab in listOf("КУДиР", "Документы", "Налоги")),
                         onClick = { tab = item },
                         icon = { Icon(imageVector = when(item) { "Обзор" -> Icons.Filled.Home; "Операции" -> Icons.Filled.List; "Справочники" -> Icons.Filled.Settings; else -> Icons.Filled.Menu }, contentDescription = item) },
                         label = { Text(item, maxLines = 1) })
