@@ -477,6 +477,7 @@ private fun loadTaxProfile(context: Context): TaxProfile = try {
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать налоговый профиль", error) }
 
 private fun saveTaxProfile(context: Context, profile: TaxProfile) {
+    profile.validate()
     val json = JSONObject().apply {
         put("usnObject", profile.usnObject.name); put("region", profile.region);
         put("municipality", profile.municipality); put("primaryOkved", profile.primaryOkved);
