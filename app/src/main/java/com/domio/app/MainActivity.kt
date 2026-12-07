@@ -130,7 +130,11 @@ private fun FinarApp() {
                     item { InfoCard("Налоговый календарь", "Сроки и расчёты появятся после настройки налогового профиля", "Открыть") { tab = "Налоги" } }
                     item { SectionTitle("Последние операции") }
                     if(entries.isEmpty()) item { EmptyState("Операций пока нет", "Добавьте первое поступление или расход.") }
-                    items(entries.take(5), key = { it.id }) { entry -> OperationCard(entry, counterparties.firstOrNull { it.id == entry.counterpartyId }?.name, accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank }) }
+                    items(entries.take(5), key = { it.id }) { entry -> OperationCard(entry,
+                        counterparties.firstOrNull { it.id == entry.counterpartyId }?.name,
+                        accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
+                        entries.any { it.reversalOfId == entry.id },
+                        { entries = reverseOperation(entry, entries) }) }
                 }
                 "Операции" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Новая операция") }
@@ -174,7 +178,11 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { Text("Записи сохраняются на этом устройстве. Облачная синхронизация пока не подключена.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     item { SectionTitle("История операций") }
                     if(entries.isEmpty()) item { EmptyState("История пуста", "Сохранённые операции будут отображаться здесь.") }
-                    items(entries, key = { it.id }) { entry -> OperationCard(entry, counterparties.firstOrNull { it.id == entry.counterpartyId }?.name, accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank }) }
+                    items(entries, key = { it.id }) { entry -> OperationCard(entry,
+                        counterparties.firstOrNull { it.id == entry.counterpartyId }?.name,
+                        accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
+                        entries.any { it.reversalOfId == entry.id },
+                        { entries = reverseOperation(entry, entries) }) }
                 }
                 "Справочники" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { SectionTitle("Справочники") }
