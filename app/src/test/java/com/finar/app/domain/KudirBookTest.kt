@@ -45,6 +45,24 @@ class KudirBookTest {
         assertTrue(KudirBook.synchronize(listOf(draft), emptyList()).isEmpty())
     }
 
+    @Test fun editedOperationUpdatesKudirAndResetsExpenseReview() {
+        val source = operation("edited", LedgerDirection.EXPENSE)
+        val original = KudirBook.synchronize(listOf(source), emptyList()).single().copy(
+            expenseStatus = KudirExpenseStatus.ELIGIBLE,
+            supportingDocument = "content://invoice"
+        )
+        val changed = source.copy(
+            eventDate = LocalDate.parse("2026-05-12"),
+            amount = MoneyAmount.parseRubles("2000"),
+            description = "Обновлённая покупка"
+        )
+        val updated = KudirBook.synchronize(listOf(changed), listOf(original)).single()
+        assertEquals(changed.eventDate, updated.eventDate)
+        assertEquals(changed.amount, updated.amount)
+        assertEquals(changed.description, updated.description)
+        assertEquals(KudirExpenseStatus.NEEDS_REVIEW, updated.expenseStatus)
+    }
+
     @Test fun preservesExistingManualRowsAndAddsNewSources() {
         val manual = KudirEntry(
             id = "manual-1",
