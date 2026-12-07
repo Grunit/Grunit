@@ -700,6 +700,11 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val note = deliveryNotes.firstOrNull { it.id == id }
                         if (note != null) deliveryNotePdfLauncher.launch("Накладная-${note.number}.pdf")
                     },
+                    onConfirmShipment = { id, quantities ->
+                        deliveryNotes = deliveryNotes.map { note ->
+                            if (note.id == id) note.confirmActualShipment(note.lines.mapIndexed { index, line -> line.copy(quantity = quantities[index]) }) else note
+                        }
+                    },
                     pdfMessage = invoicePdfMessage
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
@@ -1031,6 +1036,7 @@ private fun SalesInvoicesScreen(
     onExportPdf: (String) -> Unit,
     onExportActPdf: (String) -> Unit,
     onExportNotePdf: (String) -> Unit,
+    onConfirmShipment: (String, List<BigDecimal>) -> Unit,
     pdfMessage: String
 ) {
     var number by remember(invoices.size) { mutableStateOf(nextDocumentNumber(invoices.map { it.number })) }
@@ -1058,6 +1064,9 @@ private fun SalesInvoicesScreen(
     var invoiceFilter by remember { mutableStateOf("Все") }
     var editingInvoiceId by remember { mutableStateOf<String?>(null) }
     var openedInvoice by remember { mutableStateOf<SalesInvoice?>(null) }
+    var editingShipment by remember { mutableStateOf<GoodsDeliveryNote?>(null) }
+    var shipmentQuantities by remember { mutableStateOf(emptyList<String>()) }
+    var shipmentError by remember { mutableStateOf("") }
     val unpaid = invoices.filter { it.status == InvoiceStatus.ISSUED }.sumOf { it.amount.kopecks }
     val visibleInvoices = invoices.filter { invoice ->
         val query = invoiceSearch.trim()
@@ -1253,7 +1262,12 @@ private fun SalesInvoicesScreen(
                             TextButton(onClick = { onExportActPdf(generatedAct.id) }) { Text("Сохранить акт PDF") }
                         }
                         InvoiceItemType.GOODS -> if (generatedNote != null) {
-                            Text("Товарная накладная №${generatedNote.number} · ${generatedNote.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                            Text("Товарная накладная №${generatedNote.number} · ${if (generatedNote.status == DeliveryNoteStatus.DELIVERED) "Отгружено" else generatedNote.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                            if (generatedNote.status == DeliveryNoteStatus.DRAFT && generatedNote.lines.isNotEmpty()) TextButton(onClick = {
+                                editingShipment = generatedNote
+                                shipmentQuantities = generatedNote.lines.map { it.quantity.stripTrailingZeros().toPlainString() }
+                                shipmentError = ""
+                            }) { Text("Указать фактическое количество") }
                             TextButton(onClick = { onExportNotePdf(generatedNote.id) }) { Text("Сохранить накладную PDF") }
                         }
                     }
@@ -1287,6 +1301,39 @@ private fun SalesInvoicesScreen(
         if (!paymentOnly) item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
         item { Text("Это внутренний реестр счетов. При отметке оплаты ФИНИП создаёт связанную доходную операцию и запись в рабочей КУДиР. Это не подтверждение поступления из банка: сверку выписки нужно выполнить отдельно. PDF-шаблон пока не является юридически проверенной формой.",
             color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+    }
+    editingShipment?.let { note ->
+        AlertDialog(
+            onDismissRequest = { editingShipment = null },
+            title = { Text("Фактическая отгрузка · №${note.number}") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Укажите фактическое количество по каждой позиции. Цена и наименование останутся из исходного счёта.", color = Muted)
+                    note.lines.forEachIndexed { index, line ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(line.description, fontWeight = FontWeight.SemiBold)
+                            Text("По счёту: ${line.quantity.stripTrailingZeros().toPlainString()} ${line.unit}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(value = shipmentQuantities.getOrElse(index) { "" }, onValueChange = { value -> shipmentQuantities = shipmentQuantities.toMutableList().also { it[index] = value } }, label = { Text("Фактически отгружено") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        }
+                    }
+                    if (shipmentError.isNotBlank()) Text(shipmentError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val parsed = runCatching {
+                        require(shipmentQuantities.size == note.lines.size) { "Заполните количество по всем позициям" }
+                        shipmentQuantities.map { BigDecimal(it.trim().replace(',', '.')) }
+                    }
+                    parsed.onSuccess { quantities ->
+                        runCatching { onConfirmShipment(note.id, quantities) }
+                            .onSuccess { editingShipment = null }
+                            .onFailure { shipmentError = it.message ?: "Не удалось подтвердить отгрузку" }
+                    }.onFailure { shipmentError = it.message ?: "Проверьте фактическое количество" }
+                }) { Text("Подтвердить отгрузку") }
+            },
+            dismissButton = { TextButton(onClick = { editingShipment = null }) { Text("Отмена") } }
+        )
     }
     openedInvoice?.let { invoice ->
         AlertDialog(
