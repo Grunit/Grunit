@@ -1451,8 +1451,20 @@ private fun TaxProfileScreen(
     val calendarEvents = TaxCalendarPlanner.events(profile.taxYear)
     val fixedContribution = TaxCalendarPlanner.fixedContribution(profile.taxYear)
     val installments = TaxCalendarPlanner.quarterlyFixedInstallments(profile.taxYear)
-    val automaticPeriods = remember(profile, kudirEntries, taxPayments) {
-        runCatching { com.finar.app.domain.AutomaticUsnTaxCalculator.calculate(profile, kudirEntries, taxPayments) }.getOrNull()
+    val taxPaymentOperationIds = remember(operations) {
+        operations.filter { operation ->
+            if (operation.direction != LedgerDirection.EXPENSE) false
+            else {
+                val text = (operation.category + " " + operation.description).lowercase()
+                text.contains("усн") || text.contains("страх") || text.contains("взнос")
+            }
+        }.map { it.id }.toSet()
+    }
+    val taxRelevantKudir = remember(kudirEntries, taxPaymentOperationIds) {
+        kudirEntries.filterNot { it.sourceOperationId in taxPaymentOperationIds }
+    }
+    val automaticPeriods = remember(profile, taxRelevantKudir, taxPayments) {
+        runCatching { com.finar.app.domain.AutomaticUsnTaxCalculator.calculate(profile, taxRelevantKudir, taxPayments) }.getOrNull()
     }
     val currentPeriodIndex = when (LocalDate.now().monthValue) {
         in 1..3 -> 0
@@ -1730,6 +1742,50 @@ private fun EditOperationDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
     )
+}
+
+@Composable
+private fun QuickActionHero(title: String, subtitle: String, symbol: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Brush.linearGradient(listOf(Color(0xFF123D45), Color(0xFF168568))), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 17.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        Surface(color = Color(0x33FFFFFF), shape = RoundedCornerShape(14.dp), modifier = Modifier.size(48.dp)) {
+            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Text(symbol, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+            Text(subtitle, color = Color(0xFFD9F1E8), style = MaterialTheme.typography.bodySmall)
+        }
+        Text("›", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Light)
+    }
+}
+
+@Composable
+private fun QuickActionTile(title: String, subtitle: String, symbol: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(color = AccentSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(38.dp)) {
+                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text(symbol, color = Green, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(title, color = Ink, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(subtitle, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+        }
+    }
 }
 
 @Composable private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
