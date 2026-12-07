@@ -38,6 +38,7 @@ import com.finar.app.domain.BankCsvImporter
 import com.finar.app.domain.BankCsvImportResult
 import com.finar.app.domain.MoneyAmount
 import com.finar.app.domain.TaxProfile
+import com.finar.app.domain.RussianTaxRegions
 import com.finar.app.domain.UsnObject
 import com.finar.app.domain.KudirBook
 import com.finar.app.domain.KudirEntry
@@ -1519,8 +1520,8 @@ private fun TaxProfileScreen(
                                     Text("Регион регистрации ИП", color = Muted, style = MaterialTheme.typography.labelSmall)
                                     Text(profile.region, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 }
-                                Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = Green,
-                                    modifier = Modifier.size(18.dp).rotate(270f))
+                                Icon(Icons.Filled.Menu, contentDescription = "Выбрать регион", tint = Green,
+                                    modifier = Modifier.size(18.dp))
                             }
                         }
                         DropdownMenu(
