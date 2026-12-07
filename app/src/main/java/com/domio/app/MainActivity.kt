@@ -337,7 +337,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
                 if (counterpartyName != null) Text("Контрагент: " + counterpartyName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (accountName != null) Text("Счёт: " + accountName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (entry.reversalOfId != null) Text("Сторнирующая запись", color = Color(0xFFB85A45), style = MaterialTheme.typography.labelSmall)
-                else if (isReversed) Text("Операция сторнирована", color = Muted, style = MaterialTheme.typography.labelSmall)
+                else if (isReversed) Text("Операция сторнирована", color = Color(0xFF65758B), style = MaterialTheme.typography.labelSmall)
                 else TextButton(onClick = { confirmReverse = true }, contentPadding = PaddingValues(0.dp)) { Text("Сторнировать") }
             }
             Text((if(positive) "+" else "−") + formatMoney(entry.amountKopecks) + " ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
