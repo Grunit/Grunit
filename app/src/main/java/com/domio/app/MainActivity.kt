@@ -560,7 +560,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pdfMessage = invoicePdfMessage
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
-                else -> TaxProfileScreen(context, entries, kudirEntries)
+                else -> TaxProfileScreen(context, entries, kudirEntries, onEditTaxPayment = { editingOperation = it })
             }
         }
     }
@@ -1614,7 +1614,8 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
 private fun TaxProfileScreen(
     context: Context,
     operations: List<StoredOperation>,
-    kudirEntries: List<KudirEntry>
+    kudirEntries: List<KudirEntry>,
+    onEditTaxPayment: (StoredOperation) -> Unit
 ) {
     var profile by remember { mutableStateOf(loadTaxProfile(context)) }
     var saved by remember { mutableStateOf(false) }
@@ -1622,6 +1623,24 @@ private fun TaxProfileScreen(
     var paymentMessage by remember { mutableStateOf("") }
     var regionExpanded by remember { mutableStateOf(false) }
 
+    val insurancePaymentOperations = remember(operations) {
+        operations.filter { operation ->
+            if (operation.direction != LedgerDirection.EXPENSE) false
+            else {
+                val text = (operation.category + " " + operation.description).lowercase()
+                text.contains("страх") || text.contains("взнос")
+            }
+        }.sortedByDescending { it.date }
+    }
+    val usnPaymentOperations = remember(operations) {
+        operations.filter { operation ->
+            if (operation.direction != LedgerDirection.EXPENSE) false
+            else {
+                val text = (operation.category + " " + operation.description).lowercase()
+                text.contains("усн")
+            }
+        }.sortedByDescending { it.date }
+    }
     val taxPayments = remember(operations) {
         operations.mapNotNull { operation ->
             if (operation.direction != LedgerDirection.EXPENSE) return@mapNotNull null
@@ -1774,6 +1793,21 @@ private fun TaxProfileScreen(
                         Text("Рекомендуемый взнос за квартал: ${formatMoney(installments.first().kopecks)} ₽. ФИНАР показывает план по кварталам, а обязательный срок фиксированного платежа — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         val paid = latest!!.fixedContributionsRecordedPaid.kopecks
                         Text("Отмечено как уплаченное в операциях: ${formatMoney(paid)} ₽", color = if (paid >= fixedContribution.kopecks) Green else Muted, fontWeight = FontWeight.SemiBold)
+                        if (insurancePaymentOperations.isNotEmpty()) {
+                            Divider(color = BorderSoft)
+                            Text("Платежи по страховым взносам", color = Ink, fontWeight = FontWeight.Bold)
+                            insurancePaymentOperations.forEach { payment ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${payment.date} · ${formatMoney(payment.amountKopecks)} ₽", color = Ink, fontWeight = FontWeight.SemiBold)
+                                        Text(payment.description, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(onClick = { onEditTaxPayment(payment) }) { Text("Изменить") }
+                                }
+                            }
+                        } else {
+                            Text("Платежи появятся здесь после добавления расходной операции с категорией «Страховые взносы».", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -1818,6 +1852,30 @@ private fun TaxProfileScreen(
                         Text("${formatMoney(period.taxStillDue.kopecks)} ₽", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                         Text("Срок: $advanceDue · уже учтено авансов: ${formatMoney(period.advancesAlreadyPaid.kopecks)} ₽", color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (period.minimumTaxApplies) Text("Применён минимальный налог 1% от доходов.", color = Color(0xFF9A6A20), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            if (index == automaticPeriods.lastIndex) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("Оплаты авансов УСН", color = Ink, fontWeight = FontWeight.Bold)
+                            Text("Все зарегистрированные платежи УСН собраны здесь. Изменение записи обновит налоговый расчёт.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            if (usnPaymentOperations.isEmpty()) {
+                                Text("Платежей пока нет. Добавьте расходную операцию с категорией «Аванс УСН» или «Налог УСН».", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                usnPaymentOperations.forEach { payment ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("${payment.date} · ${formatMoney(payment.amountKopecks)} ₽", color = Ink, fontWeight = FontWeight.SemiBold)
+                                            Text(payment.description, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        TextButton(onClick = { onEditTaxPayment(payment) }) { Text("Изменить") }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
