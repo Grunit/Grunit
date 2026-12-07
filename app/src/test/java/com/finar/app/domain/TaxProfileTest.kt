@@ -25,19 +25,19 @@ class TaxProfileTest {
 
     @Test fun rejectsNegativeEmployees() {
         assertThrows(IllegalArgumentException::class.java) {
-            TaxProfile(employeesCount = -1)
+            TaxProfile(employeesCount = -1).validate()
         }
     }
 
     @Test fun rejectsMalformedOkved() {
         assertThrows(IllegalArgumentException::class.java) {
-            TaxProfile(primaryOkved = "62..1")
+            TaxProfile(primaryOkved = "62..1").validate()
         }
     }
 
     @Test fun rejectsInvalidTaxYear() {
         assertThrows(IllegalArgumentException::class.java) {
-            TaxProfile(taxYear = 1800)
+            TaxProfile(taxYear = 1800).validate()
         }
     }
 }
