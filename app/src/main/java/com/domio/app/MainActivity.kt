@@ -107,7 +107,7 @@ private const val DELIVERY_NOTES_KEY = "delivery_notes_v1"
 private const val IP_REQUISITES_KEY = "ip_requisites_v1"
 private const val DADATA_API_KEY_PREF = "dadata_api_key_v1"
 
-private data class Counterparty(val id: String, val inn: String, val name: String, val address: String? = null, val kpp: String? = null, val ogrn: String? = null, val entityType: String? = null)
+private data class Counterparty(val id: String, val inn: String, val name: String, val address: String? = null, val kpp: String? = null, val ogrn: String? = null, val entityType: String? = null, val region: String? = null, val okved: String? = null)
 private data class BankAccount(val id: String, val title: String, val bank: String)
 
 private data class StoredOperation(
@@ -449,7 +449,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 "Контрагенты" -> CounterpartiesScreen(
                     context = context,
                     counterparties = counterparties,
-                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue ->
+                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue ->
                         val result = when {
                             innValue.length != 10 && innValue.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
                             nameValue.isBlank() -> "Укажите название или ФИО"
@@ -457,7 +457,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             else -> {
                                 val next = listOf(Counterparty(
                                     java.util.UUID.randomUUID().toString(), innValue, nameValue.trim(),
-                                    addressValue, kppValue, ogrnValue, typeValue
+                                    addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue
                                 )) + counterparties
                                 runCatching { saveCounterparties(context, next) }.fold(
                                     onSuccess = { counterparties = next; "Контрагент сохранён" },
@@ -1114,6 +1114,14 @@ private suspend fun findDadataParty(apiKey: String, inn: String): DadataParty? =
             DadataParty(
                 name = name,
                 address = addressData.optString("value").takeIf(String::isNotBlank),
+                region = com.finar.app.domain.RussianTaxRegions.fromDaData(
+                    addressData.optJSONObject("data")?.optString("region")?.takeIf(String::isNotBlank),
+                    addressData.optJSONObject("data")?.optString("region_type_full")?.takeIf(String::isNotBlank)
+                ),
+                municipality = sequenceOf("city_with_type", "settlement_with_type", "area_with_type")
+                    .mapNotNull { addressData.optJSONObject("data")?.optString(it)?.takeIf(String::isNotBlank) }
+                    .firstOrNull(),
+                okved = data.optString("okved").takeIf(String::isNotBlank),
                 kpp = data.optString("kpp").takeIf(String::isNotBlank),
                 ogrn = data.optString("ogrn").takeIf(String::isNotBlank),
                 entityType = data.optString("type").takeIf(String::isNotBlank)
@@ -1128,7 +1136,10 @@ private data class DadataParty(
     val address: String?,
     val kpp: String?,
     val ogrn: String?,
-    val entityType: String?
+    val entityType: String?,
+    val region: String?,
+    val municipality: String?,
+    val okved: String?
 )
 
 private fun loadCounterparties(context: Context): List<Counterparty> = try {
@@ -1139,7 +1150,9 @@ private fun loadCounterparties(context: Context): List<Counterparty> = try {
             it.optString("address").takeIf(String::isNotBlank),
             it.optString("kpp").takeIf(String::isNotBlank),
             it.optString("ogrn").takeIf(String::isNotBlank),
-            it.optString("entityType").takeIf(String::isNotBlank)
+            it.optString("entityType").takeIf(String::isNotBlank),
+            it.optString("region").takeIf(String::isNotBlank),
+            it.optString("okved").takeIf(String::isNotBlank)
         )
     } }
 } catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
@@ -1147,6 +1160,7 @@ private fun saveCounterparties(context: Context, values: List<Counterparty>) {
     val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply {
         put("id", v.id); put("inn", v.inn); put("name", v.name)
         put("address", v.address); put("kpp", v.kpp); put("ogrn", v.ogrn); put("entityType", v.entityType)
+        put("region", v.region); put("okved", v.okved)
     }) }
     check(securePreferences(context).edit().putString(COUNTERPARTIES_KEY, a.toString()).commit()) {
         "Не удалось записать список контрагентов в защищённое хранилище"
@@ -1168,7 +1182,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
 private fun CounterpartiesScreen(
     context: Context,
     counterparties: List<Counterparty>,
-    onSave: (String, String, String?, String?, String?, String?) -> String,
+    onSave: (String, String, String?, String?, String?, String?, String?, String?) -> String,
     notice: String,
     onDelete: (String) -> Unit
 ) {
@@ -1179,6 +1193,8 @@ private fun CounterpartiesScreen(
     var kpp by remember { mutableStateOf("") }
     var ogrn by remember { mutableStateOf("") }
     var entityType by remember { mutableStateOf("") }
+    var region by remember { mutableStateOf("") }
+    var okved by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf(securePreferences(context).getString(DADATA_API_KEY_PREF, "") ?: "") }
     var keySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
     var searching by remember { mutableStateOf(false) }
@@ -1226,6 +1242,8 @@ private fun CounterpartiesScreen(
                                     kpp = party.kpp.orEmpty()
                                     ogrn = party.ogrn.orEmpty()
                                     entityType = party.entityType.orEmpty()
+                                    region = party.region.orEmpty()
+                                    okved = party.okved.orEmpty()
                                     message = "Данные найдены. Проверьте поля и сохраните карточку."
                                 }
                             }.onFailure { error ->
@@ -1246,14 +1264,17 @@ private fun CounterpartiesScreen(
         if (message.isNotBlank()) item { Text(message, color = if (message.startsWith("Данные найдены")) Green else Ink, style = MaterialTheme.typography.bodySmall) }
         item { OutlinedTextField(name, { name = it }, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
         item { OutlinedTextField(address, { address = it }, label = { Text("Юридический адрес") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        item { OutlinedTextField(region, { region = it }, label = { Text("Регион регистрации") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(okved, { okved = it }, label = { Text("Основной ОКВЭД") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(kpp, { kpp = it.filter(Char::isDigit).take(9) }, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(ogrn, { ogrn = it.filter(Char::isDigit).take(15) }, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { Button(onClick = {
             message = onSave(inn.trim(), name.trim(), address.trim().takeIf(String::isNotBlank),
                 kpp.trim().takeIf(String::isNotBlank), ogrn.trim().takeIf(String::isNotBlank),
-                entityType.takeIf(String::isNotBlank))
+                entityType.takeIf(String::isNotBlank), region.trim().takeIf(String::isNotBlank),
+                okved.trim().takeIf(String::isNotBlank))
             if (message == "Контрагент сохранён") {
-                inn = ""; name = ""; address = ""; kpp = ""; ogrn = ""; entityType = ""
+                inn = ""; name = ""; address = ""; kpp = ""; ogrn = ""; entityType = ""; region = ""; okved = ""
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
         if (notice.isNotBlank()) item { Text(notice, color = Ink) }
@@ -1275,6 +1296,8 @@ private fun CounterpartiesScreen(
                         person.kpp?.let { Text("КПП: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
                         person.ogrn?.let { Text("ОГРН: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
                         person.address?.let { Text(it, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+                        person.region?.let { Text("Регион: $it", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+                        person.okved?.let { Text("ОКВЭД: $it", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     }
                     TextButton(onClick = { onDelete(person.id) }) { Text("Удалить") }
                 }
