@@ -14,7 +14,9 @@ data class WorkAct(
     val description: String,
     val amount: MoneyAmount,
     val status: WorkActStatus = WorkActStatus.DRAFT,
-    val linkedInvoiceId: String? = null
+    val linkedInvoiceId: String? = null,
+    val customerAddress: String? = null,
+    val sellerSnapshot: IpRequisites? = null
 ) {
     fun validate() {
         require(id.isNotBlank()) { "Не указан идентификатор акта" }
