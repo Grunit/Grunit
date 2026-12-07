@@ -76,7 +76,7 @@ object UsnTaxCalculator {
 
         val deduction = if (profile.usnObject == UsnObject.INCOME) {
             val contributions = input.cumulativeEligibleContributions
-            if (input.hasEmployees) {
+            if (input.hasEmployees || profile.employeesCount > 0) {
                 val cap = MoneyAmount.fromKopecks(taxBefore.kopecks / 2)
                 minOf(contributions, cap)
             } else minOf(contributions, taxBefore)
