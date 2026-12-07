@@ -16,7 +16,8 @@ data class WorkAct(
     val status: WorkActStatus = WorkActStatus.DRAFT,
     val linkedInvoiceId: String? = null,
     val customerAddress: String? = null,
-    val sellerSnapshot: IpRequisites? = null
+    val sellerSnapshot: IpRequisites? = null,
+    val lines: List<InvoiceLine> = emptyList()
 ) {
     fun validate() {
         require(id.isNotBlank()) { "Не указан идентификатор акта" }
@@ -24,6 +25,11 @@ data class WorkAct(
         require(customerName.isNotBlank()) { "Укажите заказчика" }
         require(description.isNotBlank()) { "Укажите описание выполненных работ" }
         require(amount.kopecks > 0) { "Сумма акта должна быть больше нуля" }
+        lines.forEach { it.validate() }
+        if (lines.isNotEmpty()) {
+            val linesTotal = lines.fold(0L) { total, line -> Math.addExact(total, line.total().kopecks) }
+            require(linesTotal == amount.kopecks) { "Итог акта должен совпадать с суммой всех позиций" }
+        }
         require(customerInn == null || customerInn.matches(Regex("""\d{10}|\d{12}"""))) {
             "ИНН должен содержать 10 или 12 цифр"
         }
