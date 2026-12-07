@@ -42,6 +42,7 @@ import com.finar.app.domain.KudirExpenseStatus
 import com.finar.app.domain.KudirCsvExporter
 import com.finar.app.domain.SalesInvoice
 import com.finar.app.domain.InvoiceStatus
+import com.finar.app.domain.IpRequisites
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -82,6 +83,7 @@ private const val ACCOUNTS_KEY = "accounts_v1"
 private const val TAX_PROFILE_KEY = "tax_profile_v1"
 private const val KUDIR_KEY = "kudir_entries_v1"
 private const val INVOICES_KEY = "sales_invoices_v1"
+private const val IP_REQUISITES_KEY = "ip_requisites_v1"
 
 private data class Counterparty(val id: String, val inn: String, val name: String)
 private data class BankAccount(val id: String, val title: String, val bank: String)
@@ -199,7 +201,7 @@ private fun FinarApp() {
             NavigationBar(containerColor = Color.White, tonalElevation = 10.dp) {
                 val tabs = listOf("Обзор", "Операции", "Справочники", "Ещё")
                 tabs.forEach { item ->
-                    NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")) || (item == "Ещё" && tab in listOf("КУДиР", "Документы", "Налоги")),
+                    NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")) || (item == "Ещё" && tab in listOf("КУДиР", "Документы", "Налоги", "Реквизиты ИП")),
                         onClick = { tab = item },
                         icon = { Icon(imageVector = when(item) { "Обзор" -> Icons.Filled.Home; "Операции" -> Icons.Filled.List; "Справочники" -> Icons.Filled.Settings; else -> Icons.Filled.Menu }, contentDescription = item) },
                         label = { Text(item, maxLines = 1) })
@@ -313,6 +315,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { InfoCard("КУДиР", "Книга учёта доходов и расходов · проверка расходов", "Открыть") { tab = "КУДиР" } }
                     item { InfoCard("Документы", "Счета, акты и накладные", "Открыть") { tab = "Документы" } }
                     item { InfoCard("Налоги", "Налоговый профиль и расчёты", "Открыть") { tab = "Налоги" } }
+                    item { InfoCard("Реквизиты ИП", "Данные предпринимателя и банковские реквизиты для документов", "Заполнить") { tab = "Реквизиты ИП" } }
                     item { InfoCard("Контрагенты", "Клиенты и поставщики", "Открыть") { tab = "Контрагенты" } }
                     item { InfoCard("Банковские счета", "Справочник расчётных счетов", "Открыть") { tab = "Счета" } }
                 }
@@ -396,6 +399,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     onCancel = { id -> invoices = invoices.map { if (it.id == id) it.cancel() else it } },
                     onOpenKudir = { tab = "КУДиР" }
                 )
+                "Реквизиты ИП" -> IpRequisitesScreen(context)
                 else -> TaxProfileScreen(context)
             }
         }
@@ -785,6 +789,65 @@ private fun saveAccounts(context: Context, values: List<BankAccount>) {
     securePreferences(context).edit().putString(ACCOUNTS_KEY, a.toString()).apply()
 }
 private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
+
+
+@Composable
+private fun IpRequisitesScreen(context: Context) {
+    var details by remember { mutableStateOf(loadIpRequisites(context)) }
+    var saved by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    fun update(next: IpRequisites) { details = next; saved = false; error = "" }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("Реквизиты индивидуального предпринимателя") }
+        item { Text("Заполните данные один раз. Они будут храниться в зашифрованном локальном хранилище и использоваться при подготовке счетов и других документов.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+        item { OutlinedTextField(details.fullName, { update(details.copy(fullName = it)) }, label = { Text("ФИО ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.inn, { update(details.copy(inn = it.filter(Char::isDigit).take(12))) }, label = { Text("ИНН ИП · 12 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.ogrnip, { update(details.copy(ogrnip = it.filter(Char::isDigit).take(15))) }, label = { Text("ОГРНИП · необязательно") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.legalAddress, { update(details.copy(legalAddress = it)) }, label = { Text("Адрес регистрации") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        item { OutlinedTextField(details.phone, { update(details.copy(phone = it)) }, label = { Text("Телефон") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.email, { update(details.copy(email = it)) }, label = { Text("Электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { SectionTitle("Банковские реквизиты") }
+        item { OutlinedTextField(details.bankName, { update(details.copy(bankName = it)) }, label = { Text("Наименование банка") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.bik, { update(details.copy(bik = it.filter(Char::isDigit).take(9))) }, label = { Text("БИК · 9 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.settlementAccount, { update(details.copy(settlementAccount = it.filter(Char::isDigit).take(20))) }, label = { Text("Расчётный счёт · 20 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.correspondentAccount, { update(details.copy(correspondentAccount = it.filter(Char::isDigit).take(20))) }, label = { Text("Корреспондентский счёт · 20 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { Button(onClick = { runCatching { saveIpRequisites(context, details) }.onSuccess { saved = true; error = "" }.onFailure { error = it.message ?: "Не удалось сохранить реквизиты" } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить реквизиты") } }
+        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (saved) item { Text("Реквизиты сохранены на устройстве.", color = Green, style = MaterialTheme.typography.bodySmall) }
+        item { Text("Проверяется формат полей, но реквизиты не сверяются с государственными и банковскими реестрами. Перед отправкой документа проверьте их вручную.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+private fun loadIpRequisites(context: Context): IpRequisites = try {
+    val raw = securePreferences(context).getString(IP_REQUISITES_KEY, null)
+    if (raw.isNullOrBlank()) IpRequisites() else JSONObject(raw).let { obj ->
+        IpRequisites(
+            fullName = obj.optString("fullName"),
+            inn = obj.optString("inn"),
+            ogrnip = obj.optString("ogrnip"),
+            legalAddress = obj.optString("legalAddress"),
+            phone = obj.optString("phone"),
+            email = obj.optString("email"),
+            bankName = obj.optString("bankName"),
+            bik = obj.optString("bik"),
+            settlementAccount = obj.optString("settlementAccount"),
+            correspondentAccount = obj.optString("correspondentAccount")
+        )
+    }
+} catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реквизиты ИП", error) }
+
+private fun saveIpRequisites(context: Context, details: IpRequisites) {
+    details.validate()
+    val json = JSONObject().apply {
+        put("fullName", details.fullName); put("inn", details.inn); put("ogrnip", details.ogrnip)
+        put("legalAddress", details.legalAddress); put("phone", details.phone); put("email", details.email)
+        put("bankName", details.bankName); put("bik", details.bik)
+        put("settlementAccount", details.settlementAccount); put("correspondentAccount", details.correspondentAccount)
+    }
+    check(securePreferences(context).edit().putString(IP_REQUISITES_KEY, json.toString()).commit()) {
+        "Не удалось сохранить реквизиты ИП"
+    }
+}
 
 @Composable
 private fun TaxProfileScreen(context: Context) {
