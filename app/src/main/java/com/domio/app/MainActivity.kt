@@ -1541,11 +1541,14 @@ private fun TaxProfileScreen(
                             }
                         }
                     }
+                    val regionalRates = com.finar.app.domain.RegionalUsnRateReference.find(profile.region, profile.taxYear)
+                    val incomeRateText = regionalRates?.incomeRates?.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "отдельная пониженная ставка в сводке не указана"
+                    val expenseRateText = regionalRates?.incomeMinusExpensesRates?.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "отдельная пониженная ставка в сводке не указана"
                     Text(
-                        if (com.finar.app.domain.UsnTaxRuleCatalog.find(profile) != null)
-                            "Для выбранного региона найдена проверенная ставка на " + profile.taxYear + " год."
+                        if (regionalRates != null)
+                            "Справочник " + profile.taxYear + ": «Доходы» — " + incomeRateText + "; «Доходы минус расходы» — " + expenseRateText + ". Это возможные льготные ставки, а не автоматическое назначение: проверьте ОКВЭД и условия регионального закона."
                         else
-                            "Ставка будет применена только после проверки регионального закона, налогового года и условий по ОКВЭД.",
+                            "Для этого года региональная запись отсутствует. До проверки официального закона льготу применять нельзя.",
                         color = Muted, style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(profile.municipality, { profile = profile.copy(municipality = it); saved = false }, label = { Text("Муниципалитет / город") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1660,11 +1663,15 @@ private fun TaxProfileScreen(
         item { SectionTitle("Источники и ограничения расчёта") }
         item {
             val selectedRule = com.finar.app.domain.UsnTaxRuleCatalog.find(profile)
+            val regionalRates = com.finar.app.domain.RegionalUsnRateReference.find(profile.region, profile.taxYear)
+            val incomeRates = regionalRates?.incomeRates?.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "в сводке нет отдельной пониженной ставки"
+            val expenseRates = regionalRates?.incomeMinusExpensesRates?.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "в сводке нет отдельной пониженной ставки"
             InfoCard(
                 "УСН · " + profile.region,
-                if (selectedRule != null) "Подтверждённая ставка на " + profile.taxYear + " год: " + selectedRule.ratePercent.toPlainString() + "% для выбранного объекта УСН. Источник: " + selectedRule.sourceTitle + "."
-                else "Регион выбран. Ставка и льготы для этого региона ещё проходят проверку по официальному региональному закону.",
-                "ФНС"
+                if (selectedRule != null) "Подтверждённая ставка для расчёта: " + selectedRule.ratePercent.toPlainString() + "%. Источник: " + selectedRule.sourceTitle + "."
+                else if (regionalRates != null) "Справочные варианты на " + profile.taxYear + " год: «Доходы» — " + incomeRates + "; «Доходы минус расходы» — " + expenseRates + ". Выбор льготной ставки зависит от категории ИП, ОКВЭД и дополнительных условий закона. Пока право не подтверждено, автоматический расчёт не использует эти варианты."
+                else "Для региона и года пока нет записи в справочнике. Льготную ставку автоматически не подставляем.",
+                "Справочник регионов"
             ) {}
         }
         item { InfoCard("НДС на УСН", "Порог освобождения в 2026 году — 20 млн ₽. При превышении требуется отдельный расчёт НДС.", "Проверить") {} }
