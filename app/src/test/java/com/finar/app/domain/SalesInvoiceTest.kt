@@ -1,6 +1,7 @@
 package com.finar.app.domain
 
 import java.time.LocalDate
+import java.math.BigDecimal
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -39,6 +40,28 @@ class SalesInvoiceTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             draft().copy(amount = MoneyAmount.ZERO).validate()
+        }
+    }
+
+    @Test fun itemizedInvoiceTotalsMustMatch() {
+        val line = InvoiceLine("Консультация", BigDecimal("2.5"), "час", MoneyAmount.parseRubles("1000"))
+        assertEquals(250000L, line.total().kopecks)
+        val invoice = draft().copy(
+            amount = MoneyAmount.parseRubles("2500"),
+            lines = listOf(line)
+        )
+        invoice.validate()
+        assertThrows(IllegalArgumentException::class.java) {
+            invoice.copy(amount = MoneyAmount.parseRubles("2400")).validate()
+        }
+    }
+
+    @Test fun invoiceLineRejectsInvalidQuantityAndUnitPrice() {
+        assertThrows(IllegalArgumentException::class.java) {
+            InvoiceLine("Товар", BigDecimal.ZERO, "шт.", MoneyAmount.parseRubles("10")).validate()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InvoiceLine("Товар", BigDecimal.ONE, "шт.", MoneyAmount.ZERO).validate()
         }
     }
 
