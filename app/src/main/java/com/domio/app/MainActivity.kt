@@ -1,6 +1,8 @@
 package com.finar.app
 
 import android.content.Context
+import android.content.Intent
+import java.io.File
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import androidx.core.content.FileProvider
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -682,6 +685,24 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     },
                     onCancel = { id -> invoices = invoices.map { if (it.id == id) it.cancel() else it } },
                     onOpenKudir = { tab = "КУДиР" },
+                    onPreviewPdf = { id ->
+                        val invoice = invoices.firstOrNull { it.id == id }
+                        if (invoice != null) {
+                            val result = runCatching {
+                                val previewDir = File(context.cacheDir, "invoice-previews").apply { mkdirs() }
+                                val safeId = invoice.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                                val previewFile = File(previewDir, "invoice-$safeId.pdf")
+                                val previewUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", previewFile)
+                                writeInvoicePdf(context, previewUri, invoice, loadIpRequisites(context))
+                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(previewUri, "application/pdf")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(viewIntent, "Просмотр счёта PDF"))
+                            }
+                            invoicePdfMessage = result.fold({ "Открываю PDF счёта №${invoice.number}" }, { "Не удалось открыть PDF: ${it.message ?: "установите приложение для просмотра PDF"}" })
+                        }
+                    },
                     onExportPdf = { id ->
                         selectedInvoiceForPdf = id
                         invoicePdfMessage = ""
@@ -1034,6 +1055,7 @@ private fun SalesInvoicesScreen(
     onPaid: (String) -> Unit,
     onCancel: (String) -> Unit,
     onOpenKudir: () -> Unit,
+    onPreviewPdf: (String) -> Unit,
     onExportPdf: (String) -> Unit,
     onExportActPdf: (String) -> Unit,
     onExportNotePdf: (String) -> Unit,
@@ -1293,8 +1315,9 @@ private fun SalesInvoicesScreen(
                         else -> Unit
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { openedInvoice = invoice }) { Text("Открыть счёт") }
-                        TextButton(onClick = { onExportPdf(invoice.id) }) { Text("Сохранить PDF") }
+                        TextButton(onClick = { onPreviewPdf(invoice.id) }) { Text("Открыть счёт") }
+                        TextButton(onClick = { openedInvoice = invoice }) { Text("Изменить") }
+                        TextButton(onClick = { onExportPdf(invoice.id) }) { Text("Скачать PDF") }
                     }
                 }
             }
@@ -1339,7 +1362,7 @@ private fun SalesInvoicesScreen(
     openedInvoice?.let { invoice ->
         AlertDialog(
             onDismissRequest = { openedInvoice = null },
-            title = { Text("Счёт №${invoice.number}") },
+            title = { Text("Данные счёта №${invoice.number}") },
             text = {
                 Column(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Получатель: ${invoice.recipientName}", fontWeight = FontWeight.SemiBold)
