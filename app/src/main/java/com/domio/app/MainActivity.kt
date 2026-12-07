@@ -55,6 +55,11 @@ import com.finar.app.domain.GoodsDeliveryNote
 import com.finar.app.domain.DeliveryNoteStatus
 import com.finar.app.domain.TaxCalendarPlanner
 import com.finar.app.domain.EnpPaymentOrder
+import com.finar.app.domain.TaxAccrual
+import com.finar.app.domain.TaxAccrualKind
+import com.finar.app.domain.TaxAccrualPayment
+import com.finar.app.domain.TaxPaymentConfirmation
+import com.finar.app.domain.TaxAccrualLedger
 import com.finar.app.domain.UsnTaxCalculator
 import com.finar.app.domain.UsnPeriodInput
 import com.finar.app.domain.UsnTaxRuleCatalog
@@ -1987,6 +1992,11 @@ private fun TaxProfileScreen(
     var regionExpanded by remember { mutableStateOf(false) }
     var selectedTaxPeriodIndex by remember { mutableStateOf<Int?>(null) }
     var pendingEnpPaymentOrder by remember { mutableStateOf<EnpPaymentOrder?>(null) }
+    var accrualLedgerRevision by remember { mutableIntStateOf(0) }
+    var showPaymentEntry by remember { mutableStateOf(false) }
+    var paymentEntryAmount by remember { mutableStateOf("") }
+    var paymentEntryError by remember { mutableStateOf("") }
+    var paymentEntryAccrualId by remember { mutableStateOf<String?>(null) }
     val enpPaymentOrderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val order = pendingEnpPaymentOrder
         if (uri != null && order != null) {
@@ -2315,6 +2325,8 @@ private fun TaxProfileScreen(
         item { InfoCard("НДС на УСН", "Порог освобождения в 2026 году — 20 млн ₽. При превышении требуется отдельный расчёт НДС.", "Проверить") {} }
         item { Text("Автоматический расчёт УСН и страховых взносов включается только для региона и налогового года, по которым в ФИНАР добавлены проверенные правила. НДС после превышения порога, налоги и взносы с выплат работникам, имущество и транспорт требуют отдельных исходных данных и модулей; они не должны подменяться приблизительными суммами.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
+    val storedAccruals = remember(accrualLedgerRevision) { loadTaxAccruals(context) }
+    val storedAccrualPayments = remember(accrualLedgerRevision) { loadTaxAccrualPayments(context) }
     val openedPeriod = selectedTaxPeriodIndex?.let { index -> automaticPeriods?.getOrNull(index) }
     if (openedPeriod != null) {
         AlertDialog(
@@ -2330,6 +2342,30 @@ private fun TaxProfileScreen(
                     Text("Ранее учтено авансов: ${formatMoney(openedPeriod.advancesAlreadyPaid.kopecks)} ₽", color = Muted)
                     Text("К доплате по расчёту: ${formatMoney(openedPeriod.taxStillDue.kopecks)} ₽", color = Green, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     Text("Фактическую задолженность и распределение ЕНП проверьте в личном кабинете ФНС: приложение пока не получает статусы ЕНС автоматически.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    val periodIndex = selectedTaxPeriodIndex ?: 0
+                    val accrualId = "${profile.taxYear}-usn-${periodIndex + 1}"
+                    val existingAccrual = storedAccruals.firstOrNull { it.id == accrualId }
+                    val currentAccrual = existingAccrual ?: TaxAccrual(
+                        id = accrualId,
+                        taxYear = profile.taxYear,
+                        periodCode = "Q${periodIndex + 1}",
+                        title = "Аванс УСН · ${openedPeriod.periodLabel}",
+                        kind = if (periodIndex == 3) TaxAccrualKind.USN_ANNUAL else TaxAccrualKind.USN_ADVANCE,
+                        amount = openedPeriod.taxStillDue,
+                        dueDate = openedPeriod.periodEnd.plusMonths(1).withDayOfMonth(28)
+                    )
+                    val balance = TaxAccrualLedger.balance(currentAccrual, storedAccrualPayments)
+                    Text("Учтено в ФИНАР: ${formatMoney(balance.confirmedPaid.kopecks)} ₽", color = Muted)
+                    Text("Остаток по карточке: ${formatMoney(balance.remaining.kopecks)} ₽", color = Green, fontWeight = FontWeight.SemiBold)
+                    Text("Статус: " + when (balance.status) {
+                        com.finar.app.domain.TaxAccrualStatus.UNPAID -> "Не оплачено"
+                        com.finar.app.domain.TaxAccrualStatus.PARTIALLY_PAID -> "Частично оплачено"
+                        com.finar.app.domain.TaxAccrualStatus.PAID -> "Отмечено оплаченным"
+                    }, color = Ink, fontWeight = FontWeight.SemiBold)
+                    balance.payments.forEach { payment ->
+                        Text("${payment.paidAt} · ${formatMoney(payment.amount.kopecks)} ₽ · подтверждено пользователем",
+                            color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (usnPaymentOperations.isNotEmpty()) {
                         Divider(color = BorderSoft)
                         Text("Зарегистрированные платежи УСН", fontWeight = FontWeight.Bold, color = Ink)
@@ -2365,10 +2401,138 @@ private fun TaxProfileScreen(
                 }) { Text("Сформировать платёжное поручение") }
             },
             dismissButton = {
-                TextButton(onClick = { selectedTaxPeriodIndex = null }) { Text("Закрыть") }
+                Row {
+                    TextButton(onClick = {
+                        val index = selectedTaxPeriodIndex ?: 0
+                        paymentEntryAccrualId = "${profile.taxYear}-usn-${index + 1}"
+                        paymentEntryAmount = ""
+                        paymentEntryError = ""
+                        showPaymentEntry = true
+                    }) { Text("Зарегистрировать оплату") }
+                    TextButton(onClick = { selectedTaxPeriodIndex = null }) { Text("Закрыть") }
+                }
             }
         )
     }
+    if (showPaymentEntry && openedPeriod != null) {
+        AlertDialog(
+            onDismissRequest = { showPaymentEntry = false },
+            title = { Text("Подтвердить оплату") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Внеси сумму из банковской квитанции или выписки. ФИНАР сохранит её как подтверждённую тобой оплату, но не будет выдавать её за автоматическую сверку с ЕНС.", color = Muted)
+                    OutlinedTextField(
+                        value = paymentEntryAmount,
+                        onValueChange = { paymentEntryAmount = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' } },
+                        label = { Text("Оплачено, ₽") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    if (paymentEntryError.isNotBlank()) Text(paymentEntryError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val accrualId = paymentEntryAccrualId ?: error("Не выбран период")
+                        val index = selectedTaxPeriodIndex ?: error("Не выбран период")
+                        val accrual = storedAccruals.firstOrNull { it.id == accrualId } ?: TaxAccrual(
+                            id = accrualId,
+                            taxYear = profile.taxYear,
+                            periodCode = "Q${index + 1}",
+                            title = "Аванс УСН · ${openedPeriod.periodLabel}",
+                            kind = if (index == 3) TaxAccrualKind.USN_ANNUAL else TaxAccrualKind.USN_ADVANCE,
+                            amount = openedPeriod.taxStillDue,
+                            dueDate = openedPeriod.periodEnd.plusMonths(1).withDayOfMonth(28)
+                        )
+                        val amount = MoneyAmount.parseRubles(paymentEntryAmount)
+                        val payment = TaxAccrualPayment(
+                            id = java.util.UUID.randomUUID().toString(),
+                            accrualId = accrual.id,
+                            amount = amount,
+                            paidAt = LocalDate.now(),
+                            confirmation = TaxPaymentConfirmation.USER_CONFIRMED
+                        )
+                        val updatedPayments = TaxAccrualLedger.registerPayment(accrual, storedAccrualPayments, payment)
+                        val updatedAccruals = if (storedAccruals.any { it.id == accrual.id }) storedAccruals
+                            else storedAccruals + accrual
+                        saveTaxAccrualLedger(context, updatedAccruals, updatedPayments)
+                        accrualLedgerRevision++
+                        paymentMessage = "Оплата сохранена в истории этого периода. Проверь распределение ЕНП в личном кабинете ФНС."
+                        showPaymentEntry = false
+                    }.onFailure { paymentEntryError = it.message ?: "Не удалось зарегистрировать оплату" }
+                }) { Text("Сохранить оплату") }
+            },
+            dismissButton = { TextButton(onClick = { showPaymentEntry = false }) { Text("Отмена") } }
+        )
+    }
+}
+
+private const val TAX_ACCRUALS_KEY = "tax_accruals_v1"
+private const val TAX_ACCRUAL_PAYMENTS_KEY = "tax_accrual_payments_v1"
+
+private fun loadTaxAccruals(context: Context): List<TaxAccrual> {
+    val raw = securePreferences(context).getString(TAX_ACCRUALS_KEY, null) ?: return emptyList()
+    val array = JSONArray(raw)
+    return (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        TaxAccrual(
+            id = item.getString("id"),
+            taxYear = item.getInt("taxYear"),
+            periodCode = item.getString("periodCode"),
+            title = item.getString("title"),
+            kind = TaxAccrualKind.valueOf(item.getString("kind")),
+            amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
+            dueDate = LocalDate.parse(item.getString("dueDate"))
+        )
+    }
+}
+
+private fun loadTaxAccrualPayments(context: Context): List<TaxAccrualPayment> {
+    val raw = securePreferences(context).getString(TAX_ACCRUAL_PAYMENTS_KEY, null) ?: return emptyList()
+    val array = JSONArray(raw)
+    return (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        TaxAccrualPayment(
+            id = item.getString("id"),
+            accrualId = item.getString("accrualId"),
+            amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
+            paidAt = LocalDate.parse(item.getString("paidAt")),
+            confirmation = TaxPaymentConfirmation.valueOf(item.getString("confirmation")),
+            externalDocumentId = item.optString("externalDocumentId").takeIf { it.isNotBlank() }
+        )
+    }
+}
+
+private fun saveTaxAccrualLedger(
+    context: Context,
+    accruals: List<TaxAccrual>,
+    payments: List<TaxAccrualPayment>
+) {
+    val accrualArray = JSONArray().apply {
+        accruals.forEach { accrual ->
+            put(JSONObject().apply {
+                put("id", accrual.id); put("taxYear", accrual.taxYear)
+                put("periodCode", accrual.periodCode); put("title", accrual.title)
+                put("kind", accrual.kind.name); put("amountKopecks", accrual.amount.kopecks)
+                put("dueDate", accrual.dueDate.toString())
+            })
+        }
+    }
+    val paymentArray = JSONArray().apply {
+        payments.forEach { payment ->
+            put(JSONObject().apply {
+                put("id", payment.id); put("accrualId", payment.accrualId)
+                put("amountKopecks", payment.amount.kopecks); put("paidAt", payment.paidAt.toString())
+                put("confirmation", payment.confirmation.name)
+                put("externalDocumentId", payment.externalDocumentId ?: "")
+            })
+        }
+    }
+    check(securePreferences(context).edit()
+        .putString(TAX_ACCRUALS_KEY, accrualArray.toString())
+        .putString(TAX_ACCRUAL_PAYMENTS_KEY, paymentArray.toString())
+        .commit()) { "Не удалось сохранить историю налоговых оплат" }
 }
 
 private fun writeEnpPaymentOrderPdf(context: Context, uri: android.net.Uri, order: EnpPaymentOrder) {
