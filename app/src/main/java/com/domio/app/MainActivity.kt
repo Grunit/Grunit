@@ -39,7 +39,8 @@ private data class BankAccount(val id: String, val title: String, val bank: Stri
 
 private data class StoredOperation(
     val id: String, val date: String, val direction: LedgerDirection,
-    val amountKopecks: Long, val description: String, val category: String = "Без категории"
+    val amountKopecks: Long, val description: String, val category: String = "Без категории",
+    val counterpartyId: String? = null, val accountId: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -67,6 +68,8 @@ private fun FinarApp() {
     LaunchedEffect(counterparties) { saveCounterparties(context, counterparties) }
     LaunchedEffect(accounts) { saveAccounts(context, accounts) }
     var category by remember { mutableStateOf("Продажи") }
+    var selectedCounterpartyId by remember { mutableStateOf<String?>(null) }
+    var selectedAccountId by remember { mutableStateOf<String?>(null) }
     var inn by remember { mutableStateOf("") }
     var counterpartyMessage by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
@@ -121,7 +124,7 @@ private fun FinarApp() {
                     item { InfoCard("Налоговый календарь", "Сроки и расчёты появятся после настройки налогового профиля", "Открыть") { tab = "Налоги" } }
                     item { SectionTitle("Последние операции") }
                     if(entries.isEmpty()) item { EmptyState("Операций пока нет", "Добавьте первое поступление или расход.") }
-                    items(entries.take(5), key = { it.id }) { OperationCard(it) }
+                    items(entries.take(5), key = { it.id }) { entry -> OperationCard(entry, counterparties.firstOrNull { it.id == entry.counterpartyId }?.name, accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank }) }
                 }
                 "Операции" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Новая операция") }
@@ -136,6 +139,16 @@ private fun FinarApp() {
                         val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Налоги", "Прочие расходы")
                         choices.forEach { choice -> FilterChip(selected = category == choice, onClick = { category = choice }, label = { Text(choice) }) }
                     } }
+                    item { Text("Контрагент", color = Ink, fontWeight = FontWeight.SemiBold) }
+item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FilterChip(selected = selectedCounterpartyId == null, onClick = { selectedCounterpartyId = null }, label = { Text("Не выбран") })
+    counterparties.forEach { person -> FilterChip(selected = selectedCounterpartyId == person.id, onClick = { selectedCounterpartyId = person.id }, label = { Text(person.name) }) }
+} }
+item { Text("Банковский счёт", color = Ink, fontWeight = FontWeight.SemiBold) }
+item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FilterChip(selected = selectedAccountId == null, onClick = { selectedAccountId = null }, label = { Text("Не выбран") })
+    accounts.forEach { account -> FilterChip(selected = selectedAccountId == account.id, onClick = { selectedAccountId = account.id }, label = { Text(account.title + " · " + account.bank) }) }
+} }
                     item { Text("Дата операции: ${LocalDate.now()}", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     if(error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
                     item {
@@ -146,7 +159,8 @@ private fun FinarApp() {
                                     eventDate = LocalDate.now(), direction = direction, amount = parsed,
                                     description = note.trim(), status = LedgerStatus.CONFIRMED
                                 )
-                                entries = listOf(StoredOperation(record.id, record.eventDate.toString(), record.direction, record.amount.kopecks, record.description, category)) + entries
+                                entries = listOf(StoredOperation(record.id, record.eventDate.toString(), record.direction, record.amount.kopecks, record.description, category, selectedCounterpartyId, selectedAccountId)) + entries
+                                selectedCounterpartyId = null; selectedAccountId = null
                                 amount = ""; note = ""; error = ""
                             } catch (e: Exception) { error = e.message ?: "Не удалось сохранить операцию" }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") }
@@ -154,7 +168,7 @@ private fun FinarApp() {
                     item { Text("Записи сохраняются на этом устройстве. Облачная синхронизация пока не подключена.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     item { SectionTitle("История операций") }
                     if(entries.isEmpty()) item { EmptyState("История пуста", "Сохранённые операции будут отображаться здесь.") }
-                    items(entries, key = { it.id }) { OperationCard(it) }
+                    items(entries, key = { it.id }) { entry -> OperationCard(entry, counterparties.firstOrNull { it.id == entry.counterpartyId }?.name, accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank }) }
                 }
                 "Контрагенты" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Контрагенты") }
@@ -221,7 +235,7 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"))
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() })
     }
 } catch (_: Exception) { emptyList() }
 
@@ -230,7 +244,7 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     entries.forEach { entry ->
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
-            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category)
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId)
         })
     }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
@@ -268,15 +282,17 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
         }
     }
 }
-@Composable private fun OperationCard(entry: StoredOperation) {
+@Composable private fun OperationCard(entry: StoredOperation, counterpartyName: String? = null, accountName: String? = null) {
     val positive = entry.direction == LedgerDirection.INCOME
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(entry.description, color = Ink, fontWeight = FontWeight.SemiBold)
                 Text(entry.date + " · " + entry.category, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                if (counterpartyName != null) Text("Контрагент: " + counterpartyName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                if (accountName != null) Text("Счёт: " + accountName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
             }
-            Text("${if(positive) "+" else "−"}${formatMoney(entry.amountKopecks)} ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
+            Text((if(positive) "+" else "−") + formatMoney(entry.amountKopecks) + " ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
         }
     }
 }
