@@ -29,6 +29,20 @@ data class GoodsDeliveryNote(
         require(status == DeliveryNoteStatus.DRAFT) { "Подтвердить можно только черновик накладной" }
         require(actualLines.isNotEmpty()) { "Добавьте хотя бы одну фактически отгруженную позицию" }
         actualLines.forEach { it.validate() }
+        if (lines.isNotEmpty()) {
+            require(actualLines.size == lines.size) { "Число позиций отгрузки должно совпадать со счётом" }
+            lines.zip(actualLines).forEach { (ordered, actual) ->
+                require(actual.description == ordered.description && actual.unit == ordered.unit) {
+                    "Нельзя менять наименование или единицу измерения позиции"
+                }
+                require(actual.unitPrice == ordered.unitPrice) {
+                    "Цена фактической отгрузки должна совпадать с ценой в счёте"
+                }
+                require(actual.quantity <= ordered.quantity) {
+                    "Фактическое количество не может превышать количество в счёте"
+                }
+            }
+        }
         val actualTotal = actualLines.fold(0L) { sum, line ->
             Math.addExact(sum, line.total().kopecks)
         }
