@@ -408,8 +408,8 @@ private fun FinarApp() {
                         }
                     }
                     item { Text("Поддерживается CSV. Файл XLSX пока не поддерживается. Перед импортом приложение покажет новые строки, дубликаты и ошибки.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
-                    if (bankImportMessage.isNotBlank()) item { Text(bankImportMessage, color = MaterialTheme.colorScheme.error) }
-                    item { SectionTitle("Новая операция") }
+                    if (bankImportMessage.isNotBlank()) item { Text(bankImportMessage, color = if (bankImportMessage.startsWith("Оплата")) Green else MaterialTheme.colorScheme.error) }
+                    item { SectionTitle(if (isSupplierPayment) "Новая оплата поставщику" else "Новая операция") }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = direction == LedgerDirection.INCOME, onClick = { direction = LedgerDirection.INCOME }, label = { Text("Доход") })
                         FilterChip(selected = direction == LedgerDirection.EXPENSE, onClick = { direction = LedgerDirection.EXPENSE }, label = { Text("Расход") })
@@ -444,6 +444,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = {
                             try {
                                 if (isSupplierPayment) {
+                                    require(direction == LedgerDirection.EXPENSE) { "Оплата поставщику должна быть расходной операцией" }
                                     require(selectedCounterpartyId != null) { "Выберите поставщика из сохранённых контрагентов" }
                                     require(note.isNotBlank()) { "Укажите назначение платежа" }
                                     require(recipientBik.length == 9) { "Укажите корректный БИК получателя" }
