@@ -118,7 +118,7 @@ private const val DELIVERY_NOTES_KEY = "delivery_notes_v1"
 private const val IP_REQUISITES_KEY = "ip_requisites_v1"
 private const val DADATA_API_KEY_PREF = "dadata_api_key_v1"
 
-private data class Counterparty(val id: String, val inn: String, val name: String, val address: String? = null, val kpp: String? = null, val ogrn: String? = null, val entityType: String? = null, val region: String? = null, val okved: String? = null)
+private data class Counterparty(val id: String, val inn: String, val name: String, val address: String? = null, val kpp: String? = null, val ogrn: String? = null, val entityType: String? = null, val region: String? = null, val okved: String? = null, val bankName: String? = null, val bik: String? = null, val bankAccount: String? = null, val correspondentAccount: String? = null)
 private data class BankAccount(val id: String, val title: String, val bank: String)
 
 private data class StoredOperation(
@@ -537,15 +537,21 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 "Контрагенты" -> CounterpartiesScreen(
                     context = context,
                     counterparties = counterparties,
-                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue ->
+                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue, bankNameValue, bikValue, accountValue, correspondentValue ->
+                        val bankDetailsEntered = listOf(bankNameValue, bikValue, accountValue, correspondentValue).any { !it.isNullOrBlank() }
                         val result = when {
                             innValue.length != 10 && innValue.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
+                            !isValidRussianInn(innValue) -> "ИНН не прошёл проверку контрольных цифр"
                             nameValue.isBlank() -> "Укажите название или ФИО"
+                            bankDetailsEntered && (bikValue.isNullOrBlank() || accountValue.isNullOrBlank()) -> "Для проверки счёта укажите БИК и расчётный счёт"
+                            !bikValue.isNullOrBlank() && !isValidRussianBankAccount(bikValue, accountValue.orEmpty()) -> "Расчётный счёт не прошёл проверку контрольной суммы"
+                            !correspondentValue.isNullOrBlank() && !isValidRussianBankAccount(bikValue.orEmpty(), correspondentValue) -> "Корреспондентский счёт не прошёл проверку контрольной суммы"
                             counterparties.any { it.inn == innValue } -> "Контрагент с таким ИНН уже есть"
                             else -> {
                                 val next = listOf(Counterparty(
                                     java.util.UUID.randomUUID().toString(), innValue, nameValue.trim(),
-                                    addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue
+                                    addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue,
+                                    bankNameValue, bikValue, accountValue, correspondentValue
                                 )) + counterparties
                                 runCatching { saveCounterparties(context, next) }.fold(
                                     onSuccess = { counterparties = next; "Контрагент сохранён" },
@@ -1517,6 +1523,16 @@ private fun isValidRussianInn(inn: String): Boolean {
     }
 }
 
+private fun isValidRussianBankAccount(bik: String, account: String): Boolean {
+    if (!bik.matches(Regex("\\d{9}")) || !account.matches(Regex("\\d{20}"))) return false
+    val controlDigits = bik.takeLast(3) + account
+    val weights = intArrayOf(7, 1, 3)
+    val checksum = controlDigits.mapIndexed { index, char ->
+        char.digitToInt() * weights[index % weights.size]
+    }.sum() % 10
+    return checksum == 0
+}
+
 private fun registrationStateLabel(state: String?): String = when (state?.uppercase()) {
     "ACTIVE" -> "Действующая организация"
     "LIQUIDATING" -> "В процессе ликвидации"
@@ -1536,7 +1552,11 @@ private fun loadCounterparties(context: Context): List<Counterparty> = try {
             it.optString("ogrn").takeIf(String::isNotBlank),
             it.optString("entityType").takeIf(String::isNotBlank),
             it.optString("region").takeIf(String::isNotBlank),
-            it.optString("okved").takeIf(String::isNotBlank)
+            it.optString("okved").takeIf(String::isNotBlank),
+            it.optString("bankName").takeIf(String::isNotBlank),
+            it.optString("bik").takeIf(String::isNotBlank),
+            it.optString("bankAccount").takeIf(String::isNotBlank),
+            it.optString("correspondentAccount").takeIf(String::isNotBlank)
         )
     } }
 } catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНИП", error) }
@@ -1545,6 +1565,8 @@ private fun saveCounterparties(context: Context, values: List<Counterparty>) {
         put("id", v.id); put("inn", v.inn); put("name", v.name)
         put("address", v.address); put("kpp", v.kpp); put("ogrn", v.ogrn); put("entityType", v.entityType)
         put("region", v.region); put("okved", v.okved)
+        put("bankName", v.bankName); put("bik", v.bik); put("bankAccount", v.bankAccount)
+        put("correspondentAccount", v.correspondentAccount)
     }) }
     check(securePreferences(context).edit().putString(COUNTERPARTIES_KEY, a.toString()).commit()) {
         "Не удалось записать список контрагентов в защищённое хранилище"
@@ -1573,7 +1595,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
 private fun CounterpartiesScreen(
     context: Context,
     counterparties: List<Counterparty>,
-    onSave: (String, String, String?, String?, String?, String?, String?, String?) -> String,
+    onSave: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?, String?) -> String,
     notice: String,
     onDelete: (String) -> Unit
 ) {
@@ -1586,6 +1608,10 @@ private fun CounterpartiesScreen(
     var entityType by remember { mutableStateOf("") }
     var region by remember { mutableStateOf("") }
     var okved by remember { mutableStateOf("") }
+    var bankName by remember { mutableStateOf("") }
+    var bik by remember { mutableStateOf("") }
+    var bankAccount by remember { mutableStateOf("") }
+    var correspondentAccount by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf(securePreferences(context).getString(DADATA_API_KEY_PREF, "") ?: "") }
     var keySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
     var searching by remember { mutableStateOf(false) }
@@ -1701,13 +1727,22 @@ private fun CounterpartiesScreen(
         }
         item { OutlinedTextField(kpp, { kpp = it.filter(Char::isDigit).take(9) }, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(ogrn, { ogrn = it.filter(Char::isDigit).take(15) }, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { SectionTitle("Банковские реквизиты (необязательно)") }
+        item { OutlinedTextField(bankName, { bankName = it }, label = { Text("Банк получателя") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(bik, { bik = it.filter(Char::isDigit).take(9) }, label = { Text("БИК · 9 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(bankAccount, { bankAccount = it.filter(Char::isDigit).take(20) }, label = { Text("Расчётный счёт · 20 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(correspondentAccount, { correspondentAccount = it.filter(Char::isDigit).take(20) }, label = { Text("Корреспондентский счёт · 20 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { Text("Проверка контролирует формат и контрольную сумму счёта. Она не подтверждает владельца счёта.", color = Muted, style = MaterialTheme.typography.bodySmall) }
         item { Button(onClick = {
             message = onSave(inn.trim(), name.trim(), address.trim().takeIf(String::isNotBlank),
                 kpp.trim().takeIf(String::isNotBlank), ogrn.trim().takeIf(String::isNotBlank),
                 entityType.takeIf(String::isNotBlank), region.trim().takeIf(String::isNotBlank),
-                okved.trim().takeIf(String::isNotBlank))
+                okved.trim().takeIf(String::isNotBlank), bankName.trim().takeIf(String::isNotBlank),
+                bik.trim().takeIf(String::isNotBlank), bankAccount.trim().takeIf(String::isNotBlank),
+                correspondentAccount.trim().takeIf(String::isNotBlank))
             if (message == "Контрагент сохранён") {
                 inn = ""; name = ""; address = ""; kpp = ""; ogrn = ""; entityType = ""; region = ""; okved = ""
+                bankName = ""; bik = ""; bankAccount = ""; correspondentAccount = ""
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
         if (notice.isNotBlank()) item { Text(notice, color = Ink) }
@@ -1728,6 +1763,10 @@ private fun CounterpartiesScreen(
                             color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         person.kpp?.let { Text("КПП: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
                         person.ogrn?.let { Text("ОГРН: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+                        person.bankName?.let { Text("Банк: $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        person.bik?.let { Text("БИК: $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        person.bankAccount?.let { Text("Счёт: $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        person.correspondentAccount?.let { Text("Корр. счёт: $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
                         person.address?.let { Text(it, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                         person.region?.let { Text("Регион: $it", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                         person.okved?.let { Text("ОКВЭД: $it", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
