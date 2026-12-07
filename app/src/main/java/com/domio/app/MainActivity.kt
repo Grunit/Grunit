@@ -135,6 +135,7 @@ private fun FinarApp() {
     var bankImportMessage by remember { mutableStateOf("") }
     var kudirEntries by remember { mutableStateOf(loadKudirEntries(context)) }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
+    var kudirExportMessage by remember { mutableStateOf("") }
     LaunchedEffect(entries) {
         saveOperations(context, entries)
         val sources = entries.map { operation ->
@@ -161,11 +162,12 @@ private fun FinarApp() {
     }
     val kudirExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
-            runCatching {
+            val result = runCatching {
                 val output = context.contentResolver.openOutputStream(uri)
                     ?: throw IllegalStateException("Не удалось создать файл")
                 output.use { it.write(KudirCsvExporter.export(kudirEntries).toByteArray(Charsets.UTF_8)) }
             }
+            kudirExportMessage = result.fold({ "Книга экспортирована в CSV" }, { "Ошибка экспорта: ${it.message ?: "не удалось сохранить файл"}" })
         }
     }
     val bankCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -351,7 +353,8 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 }
                 "КУДиР" -> KudirScreen(
                     entries = kudirEntries,
-                    onExport = { kudirExportLauncher.launch("КУДиР.csv") },
+                    onExport = { kudirExportMessage = ""; kudirExportLauncher.launch("КУДиР.csv") },
+                    exportMessage = kudirExportMessage,
                     onAttachDocument = { rowId ->
                         selectedKudirDocumentId = rowId
                         kudirDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "application/octet-stream"))
@@ -506,6 +509,7 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 private fun KudirScreen(
     entries: List<KudirEntry>,
     onExport: () -> Unit,
+    exportMessage: String,
     onAttachDocument: (String) -> Unit,
     onExpenseStatusChange: (String, KudirExpenseStatus) -> Unit
 ) {
@@ -522,6 +526,10 @@ private fun KudirScreen(
             OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
                 Text("Экспортировать книгу в CSV")
             }
+        }
+        if (exportMessage.isNotBlank()) item {
+            Text(exportMessage, color = if (exportMessage.startsWith("Ошибка")) MaterialTheme.colorScheme.error else Green,
+                style = MaterialTheme.typography.bodySmall)
         }
         item {
             Text("Записи создаются из подтверждённых операций. Расходы не уменьшают налоговую базу, пока вы не проверите документы и право на учёт.",
