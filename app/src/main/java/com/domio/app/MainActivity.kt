@@ -547,7 +547,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 "Контрагенты" -> CounterpartiesScreen(
                     context = context,
                     counterparties = counterparties,
-                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue, bankNameValue, bikValue, accountValue, correspondentValue ->
+                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue, bankNameValue, bikValue, accountValue, correspondentValue, editingId ->
                         val bankDetailsEntered = listOf(bankNameValue, bikValue, accountValue, correspondentValue).any { !it.isNullOrBlank() }
                         val result = when {
                             innValue.length != 10 && innValue.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
@@ -556,15 +556,17 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             bankDetailsEntered && (bikValue.isNullOrBlank() || accountValue.isNullOrBlank()) -> "Для проверки счёта укажите БИК и расчётный счёт"
                             !bikValue.isNullOrBlank() && !isValidRussianBankAccount(bikValue, accountValue.orEmpty()) -> "Расчётный счёт не прошёл проверку контрольной суммы"
                             !correspondentValue.isNullOrBlank() && !isValidRussianBankAccount(bikValue.orEmpty(), correspondentValue) -> "Корреспондентский счёт не прошёл проверку контрольной суммы"
-                            counterparties.any { it.inn == innValue } -> "Контрагент с таким ИНН уже есть"
+                            counterparties.any { it.inn == innValue && it.id != editingId } -> "Контрагент с таким ИНН уже есть"
                             else -> {
-                                val next = listOf(Counterparty(
-                                    java.util.UUID.randomUUID().toString(), innValue, nameValue.trim(),
+                                val updated = Counterparty(
+                                    editingId ?: java.util.UUID.randomUUID().toString(), innValue, nameValue.trim(),
                                     addressValue, kppValue, ogrnValue, typeValue, regionValue, okvedValue,
                                     bankNameValue, bikValue, accountValue, correspondentValue
-                                )) + counterparties
+                                )
+                                val next = if (editingId == null) listOf(updated) + counterparties
+                                    else counterparties.map { if (it.id == editingId) updated else it }
                                 runCatching { saveCounterparties(context, next) }.fold(
-                                    onSuccess = { counterparties = next; "Контрагент сохранён" },
+                                    onSuccess = { counterparties = next; editingId = null; "Контрагент сохранён" },
                                     onFailure = { "Ошибка сохранения: ${it.message ?: "не удалось записать данные"}" }
                                 )
                             }
@@ -1605,7 +1607,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
 private fun CounterpartiesScreen(
     context: Context,
     counterparties: List<Counterparty>,
-    onSave: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?, String?) -> String,
+    onSave: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?, String?, String?) -> String,
     notice: String,
     onDelete: (String) -> Unit
 ) {
@@ -1622,6 +1624,7 @@ private fun CounterpartiesScreen(
     var bik by remember { mutableStateOf("") }
     var bankAccount by remember { mutableStateOf("") }
     var correspondentAccount by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<String?>(null) }
     var apiKey by remember { mutableStateOf(securePreferences(context).getString(DADATA_API_KEY_PREF, "") ?: "") }
     var keySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
     var searching by remember { mutableStateOf(false) }
@@ -1767,12 +1770,16 @@ private fun CounterpartiesScreen(
                 entityType.takeIf(String::isNotBlank), region.trim().takeIf(String::isNotBlank),
                 okved.trim().takeIf(String::isNotBlank), bankName.trim().takeIf(String::isNotBlank),
                 bik.trim().takeIf(String::isNotBlank), bankAccount.trim().takeIf(String::isNotBlank),
-                correspondentAccount.trim().takeIf(String::isNotBlank))
+                correspondentAccount.trim().takeIf(String::isNotBlank), editingId)
             if (message == "Контрагент сохранён") {
                 inn = ""; name = ""; address = ""; kpp = ""; ogrn = ""; entityType = ""; region = ""; okved = ""
-                bankName = ""; bik = ""; bankAccount = ""; correspondentAccount = ""
+                bankName = ""; bik = ""; bankAccount = ""; correspondentAccount = ""; editingId = null
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (editingId == null) "Сохранить контрагента" else "Сохранить изменения") } }
+        if (editingId != null) item { OutlinedButton(onClick = {
+            editingId = null; inn = ""; name = ""; address = ""; kpp = ""; ogrn = ""; entityType = ""; region = ""; okved = ""
+            bankName = ""; bik = ""; bankAccount = ""; correspondentAccount = ""; message = "Редактирование отменено"
+        }, modifier = Modifier.fillMaxWidth()) { Text("Отменить редактирование") } }
         if (notice.isNotBlank()) item { Text(notice, color = Ink) }
         item { SectionTitle("Сохранённые контрагенты · ${counterparties.size}") }
         if (counterparties.isNotEmpty()) item { OutlinedTextField(
@@ -1799,7 +1806,17 @@ private fun CounterpartiesScreen(
                         person.region?.let { Text("Регион: $it", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                         person.okved?.let { Text("ОКВЭД: $it", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     }
-                    TextButton(onClick = { onDelete(person.id) }) { Text("Удалить") }
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                        TextButton(onClick = {
+                            editingId = person.id; inn = person.inn; name = person.name
+                            address = person.address.orEmpty(); kpp = person.kpp.orEmpty(); ogrn = person.ogrn.orEmpty()
+                            entityType = person.entityType.orEmpty(); region = person.region.orEmpty(); okved = person.okved.orEmpty()
+                            bankName = person.bankName.orEmpty(); bik = person.bik.orEmpty()
+                            bankAccount = person.bankAccount.orEmpty(); correspondentAccount = person.correspondentAccount.orEmpty()
+                            verifiedState = null; message = "Редактирование: ${person.name}"
+                        }) { Text("Изменить") }
+                        TextButton(onClick = { onDelete(person.id) }) { Text("Удалить") }
+                    }
                 }
             }
         }
