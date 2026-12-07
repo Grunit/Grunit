@@ -2120,133 +2120,59 @@ private fun saveIpRequisites(context: Context, details: IpRequisites) {
 
  
 private fun writeWorkActPdf(context: Context, uri: android.net.Uri, act: WorkAct) {
-    val output = context.contentResolver.openOutputStream(uri)
-        ?: throw IllegalStateException("Не удалось открыть файл для записи")
-    val pdf = android.graphics.pdf.PdfDocument()
-    try {
-        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(35, 48, 68); textSize = 10f
-        }
-        val small = android.graphics.Paint(normal).apply { textSize = 8f; color = android.graphics.Color.rgb(95, 108, 126) }
-        val bold = android.graphics.Paint(normal).apply { textSize = 11f; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) }
-        val heading = android.graphics.Paint(bold).apply { textSize = 18f }
-        var pageNumber = 0
-        var page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-        var canvas = page.canvas
-        var y = 48f
-        fun newPage() {
-            pdf.finishPage(page)
-            page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-            canvas = page.canvas; y = 48f
-        }
-        fun line(value: String, paint: android.graphics.Paint = normal, gap: Float = 16f) {
-            if (y > 780f) newPage()
-            canvas.drawText(value.take(105), 42f, y, paint); y += gap
-        }
-        fun paragraph(value: String, paint: android.graphics.Paint = normal) {
-            var current = ""
-            value.split(Regex("\\s+")).forEach { word ->
-                val candidate = if (current.isEmpty()) word else "$current $word"
-                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) { line(current, paint); current = word }
-                else current = candidate
-            }
-            if (current.isNotEmpty()) line(current, paint)
-        }
-        line("АКТ ВЫПОЛНЕННЫХ РАБОТ / ОКАЗАННЫХ УСЛУГ", heading, 26f)
-        line("№ ${act.number} от ${act.actDate}", bold, 24f)
-        line("ИСПОЛНИТЕЛЬ", bold)
-        val seller = act.sellerSnapshot
-        if (seller == null) line("Реквизиты исполнителя не сохранены", small)
-        else {
-            paragraph(seller.fullName); line("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
-            paragraph(seller.legalAddress); paragraph("Телефон: ${seller.phone} · Email: ${seller.email}", small)
-            paragraph("Банк: ${seller.bankName} · БИК: ${seller.bik}", small)
-            paragraph("Р/с: ${seller.settlementAccount} · к/с: ${seller.correspondentAccount}", small)
-        }
-        y += 6f; line("ЗАКАЗЧИК", bold); paragraph(act.customerName)
-        act.customerInn?.let { line("ИНН: $it") }; act.customerAddress?.let { paragraph(it) }
-        y += 10f
-        line("№   Наименование выполненных работ / услуг", bold, 18f)
-        line("       Количество       Ед.       Цена за ед.       Сумма", small, 18f)
-        val rows = act.lines.ifEmpty { listOf(InvoiceLine(act.description, BigDecimal.ONE, "усл. ед.", act.amount)) }
-        rows.forEachIndexed { index, item ->
-            if (y > 735f) newPage()
-            paragraph("${index + 1}. ${item.description}")
-            line("       ${item.quantity.stripTrailingZeros().toPlainString()}       ${item.unit}       ${formatMoney(item.unitPrice.kopecks)} ₽       ${formatMoney(item.total().kopecks)} ₽", small, 19f)
-        }
-        y += 8f; line("ИТОГО: ${formatMoney(act.amount.kopecks)} ₽", heading, 28f)
-        paragraph("Работы выполнены, услуги оказаны в указанном объёме. Заказчик претензий по объёму и качеству не имеет (если соответствует фактическим обстоятельствам).")
-        y += 22f; line("Исполнитель: __________________________")
-        line("Заказчик: _____________________________")
-        line("Подписи и печати (при наличии)", small)
-        pdf.finishPage(page); output.use { pdf.writeTo(it) }
-    } finally { pdf.close() }
+    writeStructuredBusinessPdf(
+        context = context,
+        uri = uri,
+        title = "АКТ ВЫПОЛНЕННЫХ РАБОТ",
+        number = act.number,
+        date = act.actDate,
+        seller = act.sellerSnapshot,
+        customerName = act.customerName,
+        customerInn = act.customerInn,
+        customerAddress = act.customerAddress,
+        rows = act.lines.ifEmpty { listOf(InvoiceLine(act.description, BigDecimal.ONE, "усл. ед.", act.amount)) },
+        totalKopecks = act.amount.kopecks,
+        closingText = "Работы выполнены / услуги оказаны в указанном объёме. Заказчик подтверждает приёмку при соответствии фактическим обстоятельствам."
+    )
 }
 
 private fun writeDeliveryNotePdf(context: Context, uri: android.net.Uri, note: GoodsDeliveryNote) {
-    val output = context.contentResolver.openOutputStream(uri)
-        ?: throw IllegalStateException("Не удалось открыть файл для записи")
-    val pdf = android.graphics.pdf.PdfDocument()
-    try {
-        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(35, 48, 68); textSize = 10f
-        }
-        val small = android.graphics.Paint(normal).apply { textSize = 8f; color = android.graphics.Color.rgb(95, 108, 126) }
-        val bold = android.graphics.Paint(normal).apply { textSize = 11f; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) }
-        val heading = android.graphics.Paint(bold).apply { textSize = 18f }
-        var pageNumber = 0
-        var page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-        var canvas = page.canvas
-        var y = 48f
-        fun newPage() {
-            pdf.finishPage(page)
-            page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-            canvas = page.canvas; y = 48f
-        }
-        fun line(value: String, paint: android.graphics.Paint = normal, gap: Float = 16f) {
-            if (y > 780f) newPage()
-            canvas.drawText(value.take(105), 42f, y, paint); y += gap
-        }
-        fun paragraph(value: String, paint: android.graphics.Paint = normal) {
-            var current = ""
-            value.split(Regex("\\s+")).forEach { word ->
-                val candidate = if (current.isEmpty()) word else "$current $word"
-                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) { line(current, paint); current = word }
-                else current = candidate
-            }
-            if (current.isNotEmpty()) line(current, paint)
-        }
-        line("ТОВАРНАЯ НАКЛАДНАЯ", heading, 26f)
-        line("№ ${note.number} от ${note.documentDate}", bold, 24f)
-        line("ПРОДАВЕЦ", bold)
-        val seller = note.sellerSnapshot
-        if (seller == null) line("Реквизиты продавца не сохранены", small)
-        else {
-            paragraph(seller.fullName); line("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
-            paragraph(seller.legalAddress); paragraph("Банк: ${seller.bankName} · БИК: ${seller.bik}", small)
-            paragraph("Р/с: ${seller.settlementAccount} · к/с: ${seller.correspondentAccount}", small)
-        }
-        y += 6f; line("ПОКУПАТЕЛЬ / ПОЛУЧАТЕЛЬ", bold); paragraph(note.customerName)
-        note.customerInn?.let { line("ИНН: $it") }; note.customerAddress?.let { paragraph(it) }
-        y += 10f
-        line("№   Наименование товара", bold, 17f)
-        line("       Количество       Ед.       Цена за ед.       Сумма", small, 18f)
-        val rows = note.lines.ifEmpty { listOf(InvoiceLine(note.description, BigDecimal.ONE, "шт.", note.amount)) }
-        rows.forEachIndexed { index, item ->
-            if (y > 735f) newPage()
-            paragraph("${index + 1}. ${item.description}", normal)
-            line("       ${item.quantity.stripTrailingZeros().toPlainString()}       ${item.unit}       ${formatMoney(item.unitPrice.kopecks)} ₽       ${formatMoney(item.total().kopecks)} ₽", small, 19f)
-        }
-        y += 8f; line("ИТОГО: ${formatMoney(note.amount.kopecks)} ₽", heading, 28f)
-        paragraph("Товар передан получателю. Количество и комплектность проверены сторонами.")
-        y += 22f; line("Продавец: __________________________")
-        line("Получатель: _________________________")
-        line("Подписи и печати (при наличии)", small)
-        pdf.finishPage(page); output.use { pdf.writeTo(it) }
-    } finally { pdf.close() }
+    writeStructuredBusinessPdf(
+        context = context,
+        uri = uri,
+        title = "ТОВАРНАЯ НАКЛАДНАЯ",
+        number = note.number,
+        date = note.documentDate,
+        seller = note.sellerSnapshot,
+        customerName = note.customerName,
+        customerInn = note.customerInn,
+        customerAddress = note.customerAddress,
+        rows = note.lines.ifEmpty { listOf(InvoiceLine(note.description, BigDecimal.ONE, "шт.", note.amount)) },
+        totalKopecks = note.amount.kopecks,
+        closingText = "Товар передан получателю. Подписи подтверждают фактическую передачу и приёмку в указанном количестве."
+    )
 }
 
-private fun writeBusinessDocumentPdf(
+private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: SalesInvoice, seller: IpRequisites) {
+    seller.validate()
+    writeStructuredBusinessPdf(
+        context = context,
+        uri = uri,
+        title = "СЧЁТ НА ОПЛАТУ",
+        number = invoice.number,
+        date = invoice.issueDate,
+        seller = seller,
+        customerName = invoice.recipientName,
+        customerInn = invoice.recipientInn,
+        customerAddress = null,
+        rows = invoice.lines.ifEmpty { listOf(InvoiceLine(invoice.description, BigDecimal.ONE, "шт.", invoice.amount)) },
+        totalKopecks = invoice.amount.kopecks,
+        closingText = if (invoice.dueDate.isNullOrBlank()) "Просим оплатить счёт по указанным банковским реквизитам." else "Срок оплаты: ${invoice.dueDate}. Просим указать номер счёта в назначении платежа.",
+        bankDetails = true
+    )
+}
+
+private fun writeStructuredBusinessPdf(
     context: Context,
     uri: android.net.Uri,
     title: String,
@@ -2256,83 +2182,185 @@ private fun writeBusinessDocumentPdf(
     customerName: String,
     customerInn: String?,
     customerAddress: String?,
-    description: String,
-    amountKopecks: Long,
-    closingText: String
+    rows: List<InvoiceLine>,
+    totalKopecks: Long,
+    closingText: String,
+    bankDetails: Boolean = false
 ) {
     val output = context.contentResolver.openOutputStream(uri)
         ?: throw IllegalStateException("Не удалось открыть файл для записи")
     val pdf = android.graphics.pdf.PdfDocument()
-    try {
-        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(35, 48, 68); textSize = 11f
+    val pageWidth = 595
+    val pageHeight = 842
+    val left = 40f
+    val right = 555f
+    val contentWidth = right - left
+    val ink = android.graphics.Color.rgb(28, 48, 54)
+    val muted = android.graphics.Color.rgb(103, 121, 119)
+    val green = android.graphics.Color.rgb(12, 112, 94)
+    val pale = android.graphics.Color.rgb(235, 245, 241)
+    val lineColor = android.graphics.Color.rgb(213, 226, 221)
+    val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink; textSize = 10.5f
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+    }
+    val small = android.graphics.Paint(normal).apply { color = muted; textSize = 8.5f }
+    val bold = android.graphics.Paint(normal).apply {
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+    val titlePaint = android.graphics.Paint(bold).apply { color = android.graphics.Color.WHITE; textSize = 19f }
+    val labelPaint = android.graphics.Paint(bold).apply { color = green; textSize = 8f }
+    val amountPaint = android.graphics.Paint(bold).apply { color = green; textSize = 17f }
+    var pageNumber = 0
+    var page: android.graphics.pdf.PdfDocument.Page
+    var canvas: android.graphics.Canvas
+    var y = 0f
+
+    fun startPage() {
+        page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create())
+        canvas = page.canvas
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawRect(0f, 0f, pageWidth.toFloat(), 94f, android.graphics.Paint().apply { color = green })
+        canvas.drawText(title, left, 48f, titlePaint)
+        canvas.drawText("№ $number   •   от $date", left, 72f, android.graphics.Paint(titlePaint).apply { textSize = 10f })
+        y = 116f
+        if (pageNumber > 1) {
+            canvas.drawText("Продолжение документа № $number", left, y, small)
+            y += 22f
         }
-        val small = android.graphics.Paint(normal).apply { textSize = 9f; color = android.graphics.Color.rgb(95, 108, 126) }
-        val bold = android.graphics.Paint(normal).apply {
-            textSize = 13f; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+    }
+    fun finishPage() { pdf.finishPage(page) }
+    fun wrap(text: String, paint: android.graphics.Paint, maxWidth: Float): List<String> {
+        val result = mutableListOf<String>()
+        var current = ""
+        text.split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { word ->
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(candidate) > maxWidth && current.isNotEmpty()) {
+                result += current
+                current = word
+            } else current = candidate
         }
-        val heading = android.graphics.Paint(bold).apply { textSize = 19f }
-        var pageNumber = 0
-        var page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-        var canvas = page.canvas
-        var y = 54f
-        fun newPage() {
-            pdf.finishPage(page)
-            page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-            canvas = page.canvas
-            y = 54f
-        }
-        fun line(text: String, paint: android.graphics.Paint = normal, gap: Float = 17f) {
-            if (y > 780f) newPage()
-            canvas.drawText(text, 42f, y, paint)
+        if (current.isNotEmpty()) result += current
+        return result.ifEmpty { listOf("") }
+    }
+    fun paragraph(text: String, paint: android.graphics.Paint = normal, maxWidth: Float = contentWidth, gap: Float = 14f) {
+        wrap(text, paint, maxWidth).forEach { line ->
+            if (y > 770f) { finishPage(); startPage() }
+            canvas.drawText(line, left, y, paint)
             y += gap
         }
-        fun paragraph(text: String, paint: android.graphics.Paint = normal) {
-            var current = ""
-            text.split(Regex("\\s+")).forEach { word ->
-                val candidate = if (current.isEmpty()) word else "$current $word"
-                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) {
-                    line(current, paint)
-                    current = word
-                } else current = candidate
+    }
+    fun section(label: String) {
+        y += 8f
+        canvas.drawText(label, left, y, labelPaint)
+        y += 16f
+    }
+    fun drawPartyCard(x: Float, top: Float, width: Float, label: String, lines: List<String>): Float {
+        val wrapped = lines.flatMap { wrap(it, normal, width - 24f) }
+        val height = 34f + wrapped.size * 14f + 12f
+        canvas.drawRoundRect(x, top, x + width, top + height, 8f, 8f, android.graphics.Paint().apply { color = pale })
+        canvas.drawText(label, x + 12f, top + 20f, labelPaint)
+        var cy = top + 39f
+        wrapped.forEachIndexed { index, value ->
+            canvas.drawText(value, x + 12f, cy, if (index == 0) bold else normal)
+            cy += 14f
+        }
+        return height
+    }
+    fun tableHeader() {
+        if (y > 700f) { finishPage(); startPage() }
+        canvas.drawRect(left, y, right, y + 27f, android.graphics.Paint().apply { color = pale })
+        canvas.drawText("№", left + 8f, y + 18f, bold)
+        canvas.drawText("Наименование", left + 34f, y + 18f, bold)
+        canvas.drawText("Кол-во", 350f, y + 18f, bold)
+        canvas.drawText("Цена", 408f, y + 18f, bold)
+        canvas.drawText("Сумма", 492f, y + 18f, bold)
+        y += 27f
+    }
+
+    try {
+        startPage()
+        section("ПОСТАВЩИК / ИСПОЛНИТЕЛЬ")
+        val sellerLines = if (seller == null) listOf("Реквизиты не сохранены") else buildList {
+            add(seller.fullName)
+            add("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) "   ОГРНИП: ${seller.ogrnip}" else "")
+            if (seller.legalAddress.isNotBlank()) add(seller.legalAddress)
+            if (seller.phone.isNotBlank() || seller.email.isNotBlank()) add(listOf(seller.phone, seller.email).filter { it.isNotBlank() }.joinToString("   •   "))
+            if (bankDetails) {
+                if (seller.bankName.isNotBlank()) add("Банк: ${seller.bankName}")
+                if (seller.bik.isNotBlank()) add("БИК: ${seller.bik}")
+                if (seller.settlementAccount.isNotBlank()) add("Расчётный счёт: ${seller.settlementAccount}")
+                if (seller.correspondentAccount.isNotBlank()) add("Корр. счёт: ${seller.correspondentAccount}")
             }
-            if (current.isNotEmpty()) line(current, paint)
         }
-        line(title, heading, 28f)
-        line("№ $number    от $date", bold, 28f)
-        line("ИСПОЛНИТЕЛЬ / ПРОДАВЕЦ", bold)
-        if (seller == null) {
-            paragraph("Реквизиты продавца не были сохранены при создании документа. Для нового документа заполните реквизиты ИП заранее.", small)
-        } else {
-            paragraph(seller.fullName)
-            paragraph("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
-            paragraph(seller.legalAddress)
-            paragraph("Телефон: ${seller.phone} · Email: ${seller.email}", small)
-            paragraph("Банк: ${seller.bankName} · БИК: ${seller.bik}", small)
-            paragraph("Р/с: ${seller.settlementAccount} · к/с: ${seller.correspondentAccount}", small)
+        section("ПОКУПАТЕЛЬ / ЗАКАЗЧИК / ПОЛУЧАТЕЛЬ")
+        val customerLines = buildList {
+            add(customerName)
+            if (!customerInn.isNullOrBlank()) add("ИНН: $customerInn")
+            if (!customerAddress.isNullOrBlank()) add(customerAddress)
         }
-        y += 8f
-        line("ЗАКАЗЧИК / ПОЛУЧАТЕЛЬ", bold)
-        paragraph(customerName)
-        if (!customerInn.isNullOrBlank()) line("ИНН: $customerInn")
-        if (!customerAddress.isNullOrBlank()) paragraph(customerAddress)
-        y += 12f
-        line(if (title.startsWith("АКТ")) "СОДЕРЖАНИЕ ВЫПОЛНЕННЫХ РАБОТ" else "ПЕРЕЧЕНЬ ПЕРЕДАННОГО ТОВАРА", bold)
-        paragraph(description)
-        y += 8f
-        line("ИТОГО: ${formatMoney(amountKopecks)} ₽", heading, 30f)
-        paragraph(closingText)
-        y += 22f
-        line("Исполнитель / продавец: __________________________")
-        line("Заказчик / получатель: ____________________________")
-        line("Подписи и печати (при наличии)", small)
-        pdf.finishPage(page)
+        val cardTop = y
+        val cardWidth = (contentWidth - 12f) / 2f
+        val sellerHeight = drawPartyCard(left, cardTop, cardWidth, "ПРОДАВЕЦ", sellerLines)
+        val customerHeight = drawPartyCard(left + cardWidth + 12f, cardTop, cardWidth, "КЛИЕНТ", customerLines)
+        y = cardTop + maxOf(sellerHeight, customerHeight) + 18f
+
+        section(if (title.contains("СЧЁТ")) "СОСТАВ СЧЁТА" else "ПЕРЕЧЕНЬ ПОЗИЦИЙ")
+        tableHeader()
+        rows.forEachIndexed { index, row ->
+            val descLines = wrap(row.description, normal, 300f)
+            val rowHeight = maxOf(34f, descLines.size * 13f + 14f)
+            if (y + rowHeight > 748f) {
+                finishPage()
+                startPage()
+                tableHeader()
+            }
+            if (index % 2 == 1) canvas.drawRect(left, y, right, y + rowHeight, android.graphics.Paint().apply { color = android.graphics.Color.rgb(249, 251, 250) })
+            canvas.drawText((index + 1).toString(), left + 8f, y + 20f, small)
+            descLines.forEachIndexed { lineIndex, text ->
+                canvas.drawText(text, left + 34f, y + 18f + lineIndex * 13f, normal)
+            }
+            canvas.drawText(row.quantity.stripTrailingZeros().toPlainString(), 350f, y + 20f, small)
+            canvas.drawText(row.unit, 350f, y + 32f, small)
+            canvas.drawText(formatMoney(row.unitPrice.kopecks), 408f, y + 20f, small)
+            canvas.drawText(formatMoney(row.total().kopecks), 492f, y + 20f, bold)
+            canvas.drawLine(left, y + rowHeight, right, y + rowHeight, android.graphics.Paint().apply { color = lineColor; strokeWidth = 0.7f })
+            y += rowHeight
+        }
+        y += 18f
+        if (y > 720f) { finishPage(); startPage() }
+        val amountTop = y
+        canvas.drawRoundRect(320f, amountTop, right, amountTop + 62f, 9f, 9f, android.graphics.Paint().apply { color = pale })
+        canvas.drawText("ИТОГО К ОПЛАТЕ", 336f, amountTop + 23f, labelPaint)
+        canvas.drawText("${formatMoney(totalKopecks)} ₽", 336f, amountTop + 48f, amountPaint)
+        y = amountTop + 86f
+        paragraph(closingText, normal)
+        if (bankDetails && seller != null) {
+            y += 8f
+            section("БАНКОВСКИЕ РЕКВИЗИТЫ ДЛЯ ОПЛАТЫ")
+            listOf(
+                "Получатель: ИП ${seller.fullName}",
+                "ИНН: ${seller.inn}",
+                "Банк: ${seller.bankName}",
+                "БИК: ${seller.bik}",
+                "Р/с: ${seller.settlementAccount}",
+                "К/с: ${seller.correspondentAccount}"
+            ).filter { !it.endsWith(": ") }.forEach { paragraph(it, small) }
+        }
+        if (y > 700f) { finishPage(); startPage() }
+        y += 20f
+        canvas.drawLine(left, y, left + 220f, y, android.graphics.Paint().apply { color = muted; strokeWidth = 0.8f })
+        canvas.drawLine(335f, y, right, y, android.graphics.Paint().apply { color = muted; strokeWidth = 0.8f })
+        y += 14f
+        canvas.drawText(if (title.contains("АКТ")) "Исполнитель" else "Продавец", left, y, small)
+        canvas.drawText(if (title.contains("АКТ")) "Заказчик" else "Получатель", 335f, y, small)
+        canvas.drawText("ФИНИП  •  Документ сформирован в приложении", left, 812f, small)
+        finishPage()
         output.use { pdf.writeTo(it) }
     } finally {
         pdf.close()
     }
 }
-
 private class PdfFilePrintAdapter(private val file: File) : PrintDocumentAdapter() {
     override fun onLayout(
         oldAttributes: PrintAttributes?,
