@@ -33,6 +33,8 @@ import com.finar.app.domain.LedgerSource
 import com.finar.app.domain.BankCsvImporter
 import com.finar.app.domain.BankCsvImportResult
 import com.finar.app.domain.MoneyAmount
+import com.finar.app.domain.TaxProfile
+import com.finar.app.domain.UsnObject
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -70,6 +72,7 @@ private fun securePreferences(context: Context): SharedPreferences = synchronize
 private const val ENTRIES_KEY = "entries_v1"
 private const val COUNTERPARTIES_KEY = "counterparties_v1"
 private const val ACCOUNTS_KEY = "accounts_v1"
+private const val TAX_PROFILE_KEY = "tax_profile_v1"
 
 private data class Counterparty(val id: String, val inn: String, val name: String)
 private data class BankAccount(val id: String, val title: String, val bank: String)
@@ -312,14 +315,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     }
                     item { Text("Не используйте демонстрационные шаблоны для отправки в ФНС или контрагентам.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { SectionTitle("Налоги и отчётность") }
-                    item { InfoCard("УСН «Доходы»", "Нужны регион, муниципалитет, ОКВЭД и параметры ИП для определения применимой ставки", "Профиль не настроен") {} }
-                    item { InfoCard("УСН «Доходы минус расходы»", "Расчёт требует подтверждённых доходов, допустимых расходов и правил минимального налога", "Профиль не настроен") {} }
-                    item { InfoCard("Страховые взносы", "Будут учтены фиксированные и дополнительные взносы, а также наличие работников", "В разработке") {} }
-                    item { InfoCard("НДС", "Налоговый статус и освобождения проверяются по действующим критериям", "В разработке") {} }
-                    item { Text("Автоматический расчёт налогов пока отключён: правила должны быть подтверждены по официальным источникам для вашего налогового профиля.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
-                }
+                else -> TaxProfileScreen(context)
             }
         }
     }
@@ -438,6 +434,57 @@ private fun saveAccounts(context: Context, values: List<BankAccount>) {
 }
 private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
 
+@Composable
+private fun TaxProfileScreen(context: Context) {
+    var profile by remember { mutableStateOf(loadTaxProfile(context)) }
+    var saved by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("Налоговый профиль ИП") }
+        item { Text("Параметры нужны для определения применимых ставок и ограничений.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") })
+            FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") })
+        } }
+        item { OutlinedTextField(profile.region, { profile = profile.copy(region = it); saved = false }, label = { Text("Регион регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(profile.municipality, { profile = profile.copy(municipality = it); saved = false }, label = { Text("Муниципалитет / город") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(profile.primaryOkved, { profile = profile.copy(primaryOkved = it); saved = false }, label = { Text("Основной ОКВЭД") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(profile.registrationDate, { profile = profile.copy(registrationDate = it); saved = false }, label = { Text("Дата регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(profile.employeesCount.toString(), { value -> profile = profile.copy(employeesCount = value.filter(Char::isDigit).take(3).toIntOrNull() ?: 0); saved = false }, label = { Text("Количество работников") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(profile.taxYear.toString(), { value -> profile = profile.copy(taxYear = value.filter(Char::isDigit).take(4).toIntOrNull() ?: 0); saved = false }, label = { Text("Налоговый год") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { Button(onClick = { try { saveTaxProfile(context, profile); saved = true } catch (_: Exception) { saved = false } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить налоговый профиль") } }
+        if (saved) item { Text("Профиль сохранён в защищённом хранилище.", color = Green, style = MaterialTheme.typography.bodySmall) }
+        item { SectionTitle("Справка по Тюменской области") }
+        item { InfoCard("Ставки УСН на 2026 год", "ФНС указывает региональные ставки: 4% для объекта «Доходы» и 5% для объекта «Доходы минус расходы». Специальные льготы и налоговые каникулы требуют отдельной проверки условий.", "Не применяется автоматически") {} }
+        item { InfoCard("Страховые взносы и уменьшение налога", "Нужно учесть фиксированные и дополнительные взносы ИП, работников и ограничения уменьшения налога.", "Следующий этап") {} }
+        item { InfoCard("НДС на УСН", "С 2026 года освобождение связано с порогом доходов 20 млн ₽; при превышении могут возникнуть обязанности по НДС.", "Требует отдельного расчёта") {} }
+        item { Text("Автоматический расчёт пока отключён: сначала проверяются ОКВЭД, дата регистрации, муниципалитет и право на льготы.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+private fun loadTaxProfile(context: Context): TaxProfile = try {
+    val raw = securePreferences(context).getString(TAX_PROFILE_KEY, null)
+    if (raw.isNullOrBlank()) TaxProfile() else JSONObject(raw).let { obj ->
+        TaxProfile(
+            usnObject = runCatching { UsnObject.valueOf(obj.optString("usnObject", "INCOME")) }.getOrDefault(UsnObject.INCOME),
+            region = obj.optString("region", "Тюменская область"),
+            municipality = obj.optString("municipality", ""),
+            primaryOkved = obj.optString("primaryOkved", ""),
+            registrationDate = obj.optString("registrationDate", ""),
+            employeesCount = obj.optInt("employeesCount", 0),
+            taxYear = obj.optInt("taxYear", 2026)
+        )
+    }
+} catch (error: Exception) { throw IllegalStateException("Не удалось прочитать налоговый профиль", error) }
+
+private fun saveTaxProfile(context: Context, profile: TaxProfile) {
+    val json = JSONObject().apply {
+        put("usnObject", profile.usnObject.name); put("region", profile.region);
+        put("municipality", profile.municipality); put("primaryOkved", profile.primaryOkved);
+        put("registrationDate", profile.registrationDate); put("employeesCount", profile.employeesCount);
+        put("taxYear", profile.taxYear)
+    }
+    check(securePreferences(context).edit().putString(TAX_PROFILE_KEY, json.toString()).commit()) { "Не удалось сохранить налоговый профиль" }
+}
 @Composable private fun Metric(title: String, value: String, color: Color, modifier: Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp)) { Text(title, color = Color.Gray); Text(value, color = color, fontWeight = FontWeight.Bold) }
