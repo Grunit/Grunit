@@ -1854,8 +1854,7 @@ private fun TaxProfileScreen(
                         if (period.minimumTaxApplies) Text("Применён минимальный налог 1% от доходов.", color = Color(0xFF9A6A20), style = MaterialTheme.typography.labelSmall)
                     }
                 }
-            }
-            if (index == automaticPeriods.lastIndex) {
+                if (index == automaticPeriods.lastIndex) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
