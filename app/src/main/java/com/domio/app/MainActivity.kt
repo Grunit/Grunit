@@ -426,7 +426,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 "Ещё" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { SectionTitle("Все разделы") }
                     item { InfoCard("КУДиР", "Книга учёта доходов и расходов · проверка расходов", "Открыть") { tab = "КУДиР" } }
-                    item { InfoCard("Документы", "Счета на оплату и реестр документов", "Открыть") { tab = "Документы" } }
+                    item { InfoCard("Документы", "Счета на оплату, акты и товарные накладные", "Открыть") { invoicePaymentFocus = false; tab = "Документы" } }
                     item { InfoCard("Налоги", "Налоговый профиль и расчёты", "Открыть") { tab = "Налоги" } }
                     item { InfoCard("Реквизиты ИП", "Данные предпринимателя и банковские реквизиты для документов", "Заполнить") { tab = "Реквизиты ИП" } }
                     item { InfoCard("Банковские счета", "Справочник расчётных счетов", "Открыть") { tab = "Счета" } }
