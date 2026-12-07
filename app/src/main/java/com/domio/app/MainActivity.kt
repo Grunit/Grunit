@@ -1,5 +1,6 @@
 package com.finar.app
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,107 +13,208 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.finar.app.domain.LedgerDirection
+import com.finar.app.domain.LedgerEntry
+import com.finar.app.domain.LedgerStatus
+import com.finar.app.domain.MoneyAmount
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.text.DecimalFormat
+import java.time.LocalDate
 
 private val Ink = Color(0xFF172B4D)
 private val Green = Color(0xFF168568)
 private val Canvas = Color(0xFFF3F6FA)
+private const val PREFS = "finar_local_ledger"
+private const val ENTRIES_KEY = "entries_v1"
+
+private data class StoredOperation(
+    val id: String, val date: String, val direction: LedgerDirection,
+    val amountKopecks: Long, val description: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Canvas, surface = Color.White)) { FinarApp() } }
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Canvas, surface = Color.White)) {
+                FinarApp()
+            }
+        }
     }
 }
 
 @Composable
 private fun FinarApp() {
+    val context = LocalContext.current
     var tab by remember { mutableStateOf("Обзор") }
     var inn by remember { mutableStateOf("") }
-    var counterparty by remember { mutableStateOf("") }
+    var counterpartyMessage by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf(listOf("Оплата от клиента · +85 000 ₽", "Аренда помещения · −25 000 ₽", "Покупка материалов · −12 400 ₽")) }
+    var direction by remember { mutableStateOf(LedgerDirection.INCOME) }
+    var error by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf(loadOperations(context)) }
+    LaunchedEffect(entries) { saveOperations(context, entries) }
+
+    val income = entries.filter { it.direction == LedgerDirection.INCOME }.sumOf { it.amountKopecks }
+    val expense = entries.filter { it.direction == LedgerDirection.EXPENSE }.sumOf { it.amountKopecks }
+    val balance = income - expense
+
     Scaffold(
         containerColor = Canvas,
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                listOf("Обзор", "Операции", "Контрагенты", "Документы", "Налоги").forEach {
-                    NavigationBarItem(selected = tab == it, onClick = { tab = it }, icon = { Text(when(it) { "Обзор" -> "⌂"; "Операции" -> "₽"; "Контрагенты" -> "♙"; "Документы" -> "▤"; else -> "▦" }) }, label = { Text(it, maxLines = 1) })
+                listOf("Обзор", "Операции", "Контрагенты", "Документы", "Налоги").forEach { item ->
+                    NavigationBarItem(
+                        selected = tab == item, onClick = { tab = item },
+                        icon = { Text(when(item) { "Обзор" -> "⌂"; "Операции" -> "₽"; "Контрагенты" -> "♙"; "Документы" -> "▤"; else -> "▦" }) },
+                        label = { Text(item, maxLines = 1) }
+                    )
                 }
             }
         }
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            Column(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text("ФИНАР", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                 Text("Финансы и бухгалтерия ИП", color = Color(0xFFCAD7E8))
             }
             when(tab) {
                 "Обзор" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { Text("Добро пожаловать", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+                    item { Text("Финансовый обзор", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(20.dp)) {
                             Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                                Text("ФИНАНСОВЫЙ РЕЗУЛЬТАТ", color = Color(0xFFB8C7D9))
-                                Text("₽ 247 600", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                                Text("Демо-значение · замените реальными данными учёта", color = Color(0xFFB8C7D9), style = MaterialTheme.typography.bodySmall)
+                                Text("ОСТАТОК ПО УЧТЁННЫМ ОПЕРАЦИЯМ", color = Color(0xFFB8C7D9))
+                                Text("${formatMoney(balance)} ₽", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                                Text("Доходы минус расходы · локальные записи устройства", color = Color(0xFFB8C7D9), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Metric("Доходы", "₽ 320 000", Green, Modifier.weight(1f))
-                        Metric("Расходы", "₽ 72 400", Color(0xFFB85A45), Modifier.weight(1f))
+                        Metric("Доходы", "${formatMoney(income)} ₽", Green, Modifier.weight(1f))
+                        Metric("Расходы", "${formatMoney(expense)} ₽", Color(0xFFB85A45), Modifier.weight(1f))
                     } }
-                    item { SectionTitle("Ближайшие задачи") }
-                    item { InfoCard("Налоговый календарь", "Проверьте сроки уплаты налогов и сдачи отчётности", "Открыть") { tab = "Налоги" } }
-                    item { InfoCard("Новая операция", "Добавить поступление или расход", "Добавить") { tab = "Операции" } }
-                    item { InfoCard("Контрагент по ИНН", "Найти организацию или ИП и заполнить реквизиты", "Заполнить") { tab = "Контрагенты" } }
+                    item { SectionTitle("Быстрые действия") }
+                    item { InfoCard("Добавить операцию", "Зафиксировать поступление или расход", "Добавить") { tab = "Операции" } }
+                    item { InfoCard("Контрагент по ИНН", "Подготовить карточку контрагента", "Открыть") { tab = "Контрагенты" } }
+                    item { InfoCard("Налоговый календарь", "Сроки и расчёты появятся после настройки налогового профиля", "Открыть") { tab = "Налоги" } }
+                    item { SectionTitle("Последние операции") }
+                    if(entries.isEmpty()) item { EmptyState("Операций пока нет", "Добавьте первое поступление или расход.") }
+                    items(entries.take(5), key = { it.id }) { OperationCard(it) }
                 }
                 "Операции" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Новая операция") }
-                    item { OutlinedTextField(note, { note = it }, label = { Text("Назначение платежа") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth()) }
-                    item { Button(onClick = { if(note.isNotBlank() && amount.isNotBlank()) { entries = listOf("${note.trim()} · ${amount} ₽") + entries; note = ""; amount = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") } }
-                    item { SectionTitle("Последние операции") }
-                    items(entries) { InfoCard(it, "Локальная демонстрационная запись", " ") {} }
+                    item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = direction == LedgerDirection.INCOME, onClick = { direction = LedgerDirection.INCOME }, label = { Text("Доход") })
+                        FilterChip(selected = direction == LedgerDirection.EXPENSE, onClick = { direction = LedgerDirection.EXPENSE }, label = { Text("Расход") })
+                    } }
+                    item { OutlinedTextField(note, { note = it; error = "" }, label = { Text("Назначение операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    item { Text("Дата операции: ${LocalDate.now()}", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+                    if(error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+                    item {
+                        Button(onClick = {
+                            try {
+                                val parsed = MoneyAmount.parseRubles(amount)
+                                val record = LedgerEntry(
+                                    eventDate = LocalDate.now(), direction = direction, amount = parsed,
+                                    description = note.trim(), status = LedgerStatus.CONFIRMED
+                                )
+                                entries = listOf(StoredOperation(record.id, record.eventDate.toString(), record.direction, record.amount.kopecks, record.description)) + entries
+                                amount = ""; note = ""; error = ""
+                            } catch (e: Exception) { error = e.message ?: "Не удалось сохранить операцию" }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") }
+                    }
+                    item { Text("Записи сохраняются на этом устройстве. Облачная синхронизация пока не подключена.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+                    item { SectionTitle("История операций") }
+                    if(entries.isEmpty()) item { EmptyState("История пуста", "Сохранённые операции будут отображаться здесь.") }
+                    items(entries, key = { it.id }) { OperationCard(it) }
                 }
                 "Контрагенты" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { SectionTitle("Поиск контрагента") }
+                    item { SectionTitle("Карточка контрагента") }
                     item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12) }, label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth()) }
-                    item { Button(onClick = { counterparty = if(inn.length == 10 || inn.length == 12) "ИНН принят. Для автозаполнения подключите защищённый сервер DaData." else "Проверьте ИНН: требуется 10 или 12 цифр." }, modifier = Modifier.fillMaxWidth()) { Text("Найти и заполнить") } }
-                    item { Text(counterparty, color = Ink) }
-                    item { Text("Реквизиты контрагента", fontWeight = FontWeight.Bold, color = Ink) }
+                    item { Button(onClick = { counterpartyMessage = if(inn.length == 10 || inn.length == 12) "ИНН по формату принят. Проверка и автозаполнение требуют серверной интеграции." else "Проверьте ИНН: требуется 10 или 12 цифр." }, modifier = Modifier.fillMaxWidth()) { Text("Проверить ИНН") } }
+                    if(counterpartyMessage.isNotBlank()) item { Text(counterpartyMessage, color = Ink) }
                     item { OutlinedTextField("", {}, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
                     item { OutlinedTextField("", {}, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth()) }
                     item { OutlinedTextField("", {}, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth()) }
                     item { OutlinedTextField("", {}, label = { Text("Юридический адрес") }, modifier = Modifier.fillMaxWidth()) }
-                    item { Text("Важно: ключ DaData нельзя хранить в APK. Запросы должны идти через защищённый backend.", style = MaterialTheme.typography.bodySmall) }
+                    item { Text("Автозаполнение будет подключено через backend. Ключи внешних сервисов не размещаются в APK.", style = MaterialTheme.typography.bodySmall) }
                 }
                 "Документы" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Документы") }
-                    listOf("Счёт на оплату", "Акт выполненных работ", "Накладная", "Договор", "Счёт-фактура", "Печать и экспорт в PDF").forEach { item { InfoCard(it, "Шаблон и реквизиты документа", "Открыть") {} } }
-                    item { Text("Создание и печать документов будут подключены к данным организации.", style = MaterialTheme.typography.bodySmall) }
+                    listOf("Счёт на оплату", "Акт выполненных работ", "Накладная", "Договор", "КУДиР", "Декларация УСН").forEach { title ->
+                        item { InfoCard(title, "Формирование будет доступно после настройки реквизитов ИП и проверки актуального шаблона", "В разработке") {} }
+                    }
+                    item { Text("Не используйте демонстрационные шаблоны для отправки в ФНС или контрагентам.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Налоги и отчётность") }
-                    item { InfoCard("УСН «Доходы»", "Расчёт налога по ставке, заданной для региона", "Настроить") {} }
-                    item { InfoCard("УСН «Доходы минус расходы»", "Учёт расходов и минимального налога", "Настроить") {} }
-                    item { InfoCard("Уведомления", "Подготовка уведомлений и контроль сроков", "Открыть") {} }
-                    item { InfoCard("Декларация", "Подготовка данных для декларации и печати", "Открыть") {} }
-                    item { InfoCard("Календарь", "Сроки уплаты и сдачи отчётности", "Посмотреть") {} }
-                    item { Text("Налоговые ставки и сроки необходимо сверять с ФНС и законодательством региона. Расчёты в этой сборке демонстрационные.", style = MaterialTheme.typography.bodySmall) }
+                    item { InfoCard("УСН «Доходы»", "Нужны регион, муниципалитет, ОКВЭД и параметры ИП для определения применимой ставки", "Профиль не настроен") {} }
+                    item { InfoCard("УСН «Доходы минус расходы»", "Расчёт требует подтверждённых доходов, допустимых расходов и правил минимального налога", "Профиль не настроен") {} }
+                    item { InfoCard("Страховые взносы", "Будут учтены фиксированные и дополнительные взносы, а также наличие работников", "В разработке") {} }
+                    item { InfoCard("НДС", "Налоговый статус и освобождения проверяются по действующим критериям", "В разработке") {} }
+                    item { Text("Автоматический расчёт налогов пока отключён: правила должны быть подтверждены по официальным источникам для вашего налогового профиля.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
     }
 }
 
+private fun loadOperations(context: Context): List<StoredOperation> = try {
+    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES_KEY, "[]") ?: "[]"
+    val array = JSONArray(raw)
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"))
+    }
+} catch (_: Exception) { emptyList() }
+
+private fun saveOperations(context: Context, entries: List<StoredOperation>) {
+    val array = JSONArray()
+    entries.forEach { entry ->
+        array.put(JSONObject().apply {
+            put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description)
+        })
+    }
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
+}
+
+private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
+
 @Composable private fun Metric(title: String, value: String, color: Color, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(14.dp)) { Text(title, color = Color.Gray); Text(value, color = color, fontWeight = FontWeight.Bold) } }
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(14.dp)) { Text(title, color = Color.Gray); Text(value, color = color, fontWeight = FontWeight.Bold) }
+    }
 }
 @Composable private fun SectionTitle(value: String) { Text(value, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+@Composable private fun EmptyState(title: String, description: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = Ink, fontWeight = FontWeight.Bold)
+            Text(description, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+@Composable private fun OperationCard(entry: StoredOperation) {
+    val positive = entry.direction == LedgerDirection.INCOME
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(entry.description, color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(entry.date, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+            }
+            Text("${if(positive) "+" else "−"}${formatMoney(entry.amountKopecks)} ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
+        }
+    }
+}
 @Composable private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
