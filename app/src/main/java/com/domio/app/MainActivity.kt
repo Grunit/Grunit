@@ -2397,7 +2397,7 @@ private fun writeEnpPaymentOrderPdf(context: Context, uri: android.net.Uri, orde
         y += 26f
         line("Статус документа", "Подготовлено ФИНАР для самостоятельного заполнения/оплаты в банке. Не является подтверждением исполнения.")
         line("Дата и сумма", "${order.paymentDate} · ${order.amount.toDecimalRubles().toPlainString()} RUB", true)
-        line("Плательщик", order.payerName)
+        line("Плательщик (поле 8)", if (order.payerName.trim().endsWith("(ИП)")) order.payerName else "${order.payerName.trim()} (ИП)", true)
         line("ИНН плательщика", order.payerInn)
         if (order.payerBankName.isNotBlank()) {
             line("Банк плательщика", order.payerBankName)
