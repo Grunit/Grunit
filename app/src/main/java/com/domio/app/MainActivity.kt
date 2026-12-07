@@ -40,6 +40,8 @@ import com.finar.app.domain.KudirEntry
 import com.finar.app.domain.KudirRecordType
 import com.finar.app.domain.KudirExpenseStatus
 import com.finar.app.domain.KudirCsvExporter
+import com.finar.app.domain.SalesInvoice
+import com.finar.app.domain.InvoiceStatus
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -79,6 +81,7 @@ private const val COUNTERPARTIES_KEY = "counterparties_v1"
 private const val ACCOUNTS_KEY = "accounts_v1"
 private const val TAX_PROFILE_KEY = "tax_profile_v1"
 private const val KUDIR_KEY = "kudir_entries_v1"
+private const val INVOICES_KEY = "sales_invoices_v1"
 
 private data class Counterparty(val id: String, val inn: String, val name: String)
 private data class BankAccount(val id: String, val title: String, val bank: String)
@@ -134,6 +137,7 @@ private fun FinarApp() {
     var bankImportPreview by remember { mutableStateOf<BankCsvImportResult?>(null) }
     var bankImportMessage by remember { mutableStateOf("") }
     var kudirEntries by remember { mutableStateOf(loadKudirEntries(context)) }
+    var invoices by remember { mutableStateOf(loadInvoices(context)) }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
     var kudirExportMessage by remember { mutableStateOf("") }
     LaunchedEffect(entries) {
@@ -152,6 +156,7 @@ private fun FinarApp() {
         if (synchronized != kudirEntries) kudirEntries = synchronized
     }
     LaunchedEffect(kudirEntries) { saveKudirEntries(context, kudirEntries) }
+    LaunchedEffect(invoices) { saveInvoices(context, invoices) }
     val kudirDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val targetId = selectedKudirDocumentId
         if (uri != null && targetId != null) {
@@ -365,13 +370,14 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         }
                     }
                 )
-                "Документы" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { SectionTitle("Документы") }
-                    listOf("Счёт на оплату", "Акт выполненных работ", "Накладная", "Договор", "КУДиР", "Декларация УСН").forEach { title ->
-                        item { InfoCard(title, "Формирование будет доступно после настройки реквизитов ИП и проверки актуального шаблона", "В разработке") {} }
-                    }
-                    item { Text("Не используйте демонстрационные шаблоны для отправки в ФНС или контрагентам.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
-                }
+                "Документы" -> SalesInvoicesScreen(
+                    invoices = invoices,
+                    onAdd = { invoice -> invoices = invoices + invoice },
+                    onIssue = { id -> invoices = invoices.map { if (it.id == id) it.issue() else it } },
+                    onPaid = { id -> invoices = invoices.map { if (it.id == id) it.markPaid(LocalDate.now()) else it } },
+                    onCancel = { id -> invoices = invoices.map { if (it.id == id) it.cancel() else it } },
+                    onOpenKudir = { tab = "КУДиР" }
+                )
                 else -> TaxProfileScreen(context)
             }
         }
@@ -473,6 +479,42 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     securePreferences(context).edit().putString(ENTRIES_KEY, array.toString()).apply()
 }
 
+private fun loadInvoices(context: Context): List<SalesInvoice> = try {
+    val raw = securePreferences(context).getString(INVOICES_KEY, "[]") ?: "[]"
+    val array = JSONArray(raw)
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        SalesInvoice(
+            id = item.getString("id"),
+            number = item.getString("number"),
+            issueDate = LocalDate.parse(item.getString("issueDate")),
+            dueDate = item.optString("dueDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+            recipientName = item.getString("recipientName"),
+            recipientInn = item.optString("recipientInn").takeIf { it.isNotBlank() },
+            description = item.getString("description"),
+            amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
+            status = InvoiceStatus.valueOf(item.getString("status")),
+            paidDate = item.optString("paidDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+            linkedOperationId = item.optString("linkedOperationId").takeIf { it.isNotBlank() }
+        ).also { it.validate() }
+    }
+} catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр счетов", error) }
+
+private fun saveInvoices(context: Context, invoices: List<SalesInvoice>) {
+    val array = JSONArray()
+    invoices.forEach { invoice ->
+        invoice.validate()
+        array.put(JSONObject().apply {
+            put("id", invoice.id); put("number", invoice.number); put("issueDate", invoice.issueDate.toString())
+            put("dueDate", invoice.dueDate?.toString()); put("recipientName", invoice.recipientName)
+            put("recipientInn", invoice.recipientInn); put("description", invoice.description)
+            put("amountKopecks", invoice.amount.kopecks); put("status", invoice.status.name)
+            put("paidDate", invoice.paidDate?.toString()); put("linkedOperationId", invoice.linkedOperationId)
+        })
+    }
+    check(securePreferences(context).edit().putString(INVOICES_KEY, array.toString()).commit()) { "Не удалось сохранить счета" }
+}
+
 private fun loadKudirEntries(context: Context): List<KudirEntry> = try {
     val raw = securePreferences(context).getString(KUDIR_KEY, "[]") ?: "[]"
     val array = JSONArray(raw)
@@ -506,6 +548,101 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 }
 
 @Composable
+@Composable
+private fun SalesInvoicesScreen(
+    invoices: List<SalesInvoice>,
+    onAdd: (SalesInvoice) -> Unit,
+    onIssue: (String) -> Unit,
+    onPaid: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onOpenKudir: () -> Unit
+) {
+    var number by remember(invoices.size) { mutableStateOf("СЧ-${(invoices.size + 1).toString().padStart(3, '0')}") }
+    var recipient by remember { mutableStateOf("") }
+    var inn by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var dueDate by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val unpaid = invoices.filter { it.status == InvoiceStatus.ISSUED }.sumOf { it.amount.kopecks }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("Счета на оплату") }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Metric("Выставлено", invoices.count { it.status == InvoiceStatus.ISSUED }.toString(), Green, Modifier.weight(1f))
+            Metric("Ожидается", formatMoney(unpaid) + " ₽", Ink, Modifier.weight(1f))
+        } }
+        item { SectionTitle("Новый счёт") }
+        item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(dueDate, { dueDate = it; error = "" }, label = { Text("Срок оплаты (ГГГГ-ММ-ДД, необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item {
+            Button(onClick = {
+                try {
+                    val invoice = SalesInvoice(
+                        id = java.util.UUID.randomUUID().toString(),
+                        number = number.trim(),
+                        issueDate = LocalDate.now(),
+                        dueDate = dueDate.trim().takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+                        recipientName = recipient.trim(),
+                        recipientInn = inn.trim().takeIf { it.isNotBlank() },
+                        description = description.trim(),
+                        amount = MoneyAmount.parseRubles(amount)
+                    )
+                    invoice.validate()
+                    onAdd(invoice)
+                    number = "СЧ-${(invoices.size + 2).toString().padStart(3, '0')}"
+                    recipient = ""; inn = ""; description = ""; amount = ""; dueDate = ""; error = ""
+                } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
+        }
+        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        item { SectionTitle("Реестр счетов") }
+        if (invoices.isEmpty()) item { EmptyState("Счетов пока нет", "Создайте черновик выше. После проверки его можно выставить и отметить оплату.") }
+        items(invoices.sortedByDescending { it.issueDate }, key = { it.id }) { invoice ->
+            val statusText = when (invoice.status) {
+                InvoiceStatus.DRAFT -> "Черновик"
+                InvoiceStatus.ISSUED -> "Выставлен · ожидает оплаты"
+                InvoiceStatus.PAID -> "Оплачен" + (invoice.paidDate?.let { " · $it" } ?: "")
+                InvoiceStatus.CANCELLED -> "Отменён"
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6ECEF))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Счёт ${invoice.number}", color = Ink, fontWeight = FontWeight.Bold)
+                            Text(invoice.recipientName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(formatMoney(invoice.amount.kopecks) + " ₽", color = Green, fontWeight = FontWeight.Bold)
+                    }
+                    Text(invoice.description, color = Ink)
+                    Text("Дата: ${invoice.issueDate}" + (invoice.dueDate?.let { " · оплатить до $it" } ?: ""),
+                        color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                    Text(statusText, color = if (invoice.status == InvoiceStatus.PAID) Green else Color(0xFF8A5A20),
+                        style = MaterialTheme.typography.labelMedium)
+                    when (invoice.status) {
+                        InvoiceStatus.DRAFT -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onIssue(invoice.id) }) { Text("Выставить") }
+                            TextButton(onClick = { onCancel(invoice.id) }) { Text("Отменить") }
+                        }
+                        InvoiceStatus.ISSUED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onPaid(invoice.id) }) { Text("Отметить оплату") }
+                            TextButton(onClick = { onCancel(invoice.id) }) { Text("Отменить") }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
+        item { Text("Это внутренний реестр счетов. PDF-бланк, печать, реквизиты ИП и юридически проверенный шаблон будут добавлены отдельно. Отметка оплаты пока не создаёт банковскую операцию автоматически.",
+            color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
 private fun KudirScreen(
     entries: List<KudirEntry>,
     onExport: () -> Unit,
