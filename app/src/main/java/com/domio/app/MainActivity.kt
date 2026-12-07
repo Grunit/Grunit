@@ -1668,7 +1668,10 @@ private fun TaxProfileScreen(
             val expenseRates = regionalRates?.incomeMinusExpensesRates?.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "в сводке нет отдельной пониженной ставки"
             InfoCard(
                 "УСН · " + profile.region,
-                if (selectedRule != null) "Подтверждённая ставка для расчёта: " + selectedRule.ratePercent.toPlainString() + "%. Источник: " + selectedRule.sourceTitle + "."
+                if (selectedRule != null) "Ставка, используемая в расчёте: " + selectedRule.ratePercent.toPlainString() + "%. " +
+                    (if (profile.region.equals("Тюменская область", ignoreCase = true)) "Региональная ставка подтверждена ФНС. " else "Применена базовая ставка НК РФ; неподтверждённые региональные льготы не применены. ") +
+                    "Возможные льготные варианты: «Доходы» — " + incomeRates + "; «Доходы минус расходы» — " + expenseRates +
+                    ". Право на льготу зависит от категории ИП, ОКВЭД и дополнительных условий регионального закона."
                 else if (regionalRates != null) "Справочные варианты на " + profile.taxYear + " год: «Доходы» — " + incomeRates + "; «Доходы минус расходы» — " + expenseRates + ". Выбор льготной ставки зависит от категории ИП, ОКВЭД и дополнительных условий закона. Пока право не подтверждено, автоматический расчёт не использует эти варианты."
                 else "Для региона и года пока нет записи в справочнике. Льготную ставку автоматически не подставляем.",
                 "Справочник регионов"
