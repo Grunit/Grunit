@@ -15,7 +15,8 @@ data class TaxProfile(
     val employeesCount: Int = 0,
     val taxYear: Int = 2026
 ) {
-    init {
+    /** Call only when the user saves; partially typed form values remain representable. */
+    fun validate() {
         require(region.isNotBlank()) { "Укажите регион регистрации ИП" }
         require(employeesCount >= 0) { "Количество работников не может быть отрицательным" }
         require(taxYear in 2020..2100) { "Проверьте налоговый год" }
