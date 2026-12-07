@@ -1431,6 +1431,7 @@ private fun TaxProfileScreen(
     var saved by remember { mutableStateOf(false) }
     var profileError by remember { mutableStateOf("") }
     var paymentMessage by remember { mutableStateOf("") }
+    var regionExpanded by remember { mutableStateOf(false) }
 
     val taxPayments = remember(operations) {
         operations.mapNotNull { operation ->
@@ -1505,7 +1506,47 @@ private fun TaxProfileScreen(
                         FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") })
                         FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") })
                     }
-                    OutlinedTextField(profile.region, { profile = profile.copy(region = it); saved = false }, label = { Text("Регион регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { regionExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Регион регистрации ИП", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    Text(profile.region, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                }
+                                Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = Green,
+                                    modifier = Modifier.size(18.dp).rotate(270f))
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = regionExpanded,
+                            onDismissRequest = { regionExpanded = false },
+                            modifier = Modifier.heightIn(max = 360.dp)
+                        ) {
+                            RussianTaxRegions.all.forEach { regionName ->
+                                DropdownMenuItem(
+                                    text = { Text(regionName, maxLines = 2) },
+                                    onClick = {
+                                        profile = profile.copy(region = regionName)
+                                        saved = false
+                                        regionExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        if (com.finar.app.domain.UsnTaxRuleCatalog.find(profile) != null)
+                            "Для выбранного региона найдена проверенная ставка на " + profile.taxYear + " год."
+                        else
+                            "Ставка будет применена только после проверки регионального закона, налогового года и условий по ОКВЭД.",
+                        color = Muted, style = MaterialTheme.typography.bodySmall
+                    )
                     OutlinedTextField(profile.municipality, { profile = profile.copy(municipality = it); saved = false }, label = { Text("Муниципалитет / город") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(profile.primaryOkved, { profile = profile.copy(primaryOkved = it); saved = false }, label = { Text("Основной ОКВЭД") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(profile.registrationDate, { profile = profile.copy(registrationDate = it); saved = false }, label = { Text("Дата регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1524,7 +1565,7 @@ private fun TaxProfileScreen(
 
         item { SectionTitle("Автоматический расчёт за ${profile.taxYear}") }
         if (automaticPeriods == null || fixedContribution == null || installments == null || calendarEvents == null) {
-            item { EmptyState("Нет проверенного правила для этого профиля", "Сейчас автоматические ставки и календарь подтверждены для УСН в Тюменской области за 2026 год. Для другого региона или года приложение не подставляет ставку наугад.") }
+            item { EmptyState("Нужна проверка налогового правила", "Для региона «" + profile.region + "» и " + profile.taxYear + " года пока нет подтверждённой записи в справочнике ФИНАР. Приложение не подставляет ставку наугад и не показывает недостоверный расчёт.") }
         } else {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1616,7 +1657,15 @@ private fun TaxProfileScreen(
             item { Text("Расчёт автоматически обновляется после добавления операций и подтверждения расходов в КУДиР. Платежи УСН и страховые взносы учитываются по операциям с категориями «Аванс УСН», «Налог УСН» и «Страховые взносы». Перед оплатой сверяйте ЕНС ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall) }
         }
         item { SectionTitle("Источники и ограничения расчёта") }
-        item { InfoCard("УСН · Тюменская область", "На 2026 год: 4% для «Доходы» и 5% для «Доходы минус расходы».", "ФНС") {} }
+        item {
+            val selectedRule = com.finar.app.domain.UsnTaxRuleCatalog.find(profile)
+            InfoCard(
+                "УСН · " + profile.region,
+                if (selectedRule != null) "Подтверждённая ставка на " + profile.taxYear + " год: " + selectedRule.ratePercent.toPlainString() + "% для выбранного объекта УСН. Источник: " + selectedRule.sourceTitle + "."
+                else "Регион выбран. Ставка и льготы для этого региона ещё проходят проверку по официальному региональному закону.",
+                "ФНС"
+            ) {}
+        }
         item { InfoCard("НДС на УСН", "Порог освобождения в 2026 году — 20 млн ₽. При превышении требуется отдельный расчёт НДС.", "Проверить") {} }
         item { Text("Сейчас автоматически рассчитываются УСН и страховые взносы по подтверждённым правилам 2026 года для Тюменской области. НДС после превышения порога, налоги и взносы с выплат работникам, имущество и транспорт требуют отдельных исходных данных и модулей; они не должны подменяться приблизительными суммами.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
