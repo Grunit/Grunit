@@ -168,6 +168,8 @@ private fun FinarApp() {
     var deliveryNotes by remember { mutableStateOf(loadDeliveryNotes(context)) }
     var invoicePaymentFocus by remember { mutableStateOf(false) }
     var selectedInvoiceForPdf by remember { mutableStateOf<String?>(null) }
+    var selectedActForPdf by remember { mutableStateOf<String?>(null) }
+    var selectedNoteForPdf by remember { mutableStateOf<String?>(null) }
     var invoicePdfMessage by remember { mutableStateOf("") }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
     var kudirExportMessage by remember { mutableStateOf("") }
@@ -206,6 +208,22 @@ private fun FinarApp() {
             invoicePdfMessage = result.fold({ "PDF счёта сохранён" }, { "Ошибка PDF: ${it.message ?: "не удалось создать документ"}" })
         }
         selectedInvoiceForPdf = null
+    }
+    val actPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val act = workActs.firstOrNull { it.id == selectedActForPdf }
+        if (uri != null && act != null) {
+            val result = runCatching { writeWorkActPdf(context, uri, act) }
+            invoicePdfMessage = result.fold({ "PDF акта сохранён" }, { "Ошибка PDF акта: ${it.message ?: "не удалось сохранить"}" })
+        }
+        selectedActForPdf = null
+    }
+    val deliveryNotePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val note = deliveryNotes.firstOrNull { it.id == selectedNoteForPdf }
+        if (uri != null && note != null) {
+            val result = runCatching { writeDeliveryNotePdf(context, uri, note) }
+            invoicePdfMessage = result.fold({ "PDF накладной сохранён" }, { "Ошибка PDF накладной: ${it.message ?: "не удалось сохранить"}" })
+        }
+        selectedNoteForPdf = null
     }
     val kudirExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
@@ -571,6 +589,16 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             invoicePdfLauncher.launch("Счёт-$safeNumber.pdf")
                         }
                     },
+                    onExportActPdf = { id ->
+                        selectedActForPdf = id
+                        val act = workActs.firstOrNull { it.id == id }
+                        if (act != null) actPdfLauncher.launch("Акт-${act.number}.pdf")
+                    },
+                    onExportNotePdf = { id ->
+                        selectedNoteForPdf = id
+                        val note = deliveryNotes.firstOrNull { it.id == id }
+                        if (note != null) deliveryNotePdfLauncher.launch("Накладная-${note.number}.pdf")
+                    },
                     pdfMessage = invoicePdfMessage
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
@@ -866,6 +894,8 @@ private fun SalesInvoicesScreen(
     onCancel: (String) -> Unit,
     onOpenKudir: () -> Unit,
     onExportPdf: (String) -> Unit,
+    onExportActPdf: (String) -> Unit,
+    onExportNotePdf: (String) -> Unit,
     pdfMessage: String
 ) {
     var number by remember(invoices.size) { mutableStateOf("СЧ-${(invoices.size + 1).toString().padStart(3, '0')}") }
@@ -1030,8 +1060,14 @@ private fun SalesInvoicesScreen(
                     val generatedAct = acts.firstOrNull { it.linkedInvoiceId == invoice.id }
                     val generatedNote = deliveryNotes.firstOrNull { it.linkedInvoiceId == invoice.id }
                     when (invoice.itemType) {
-                        InvoiceItemType.SERVICE -> if (generatedAct != null) Text("Акт выполненных работ №${generatedAct.number} · ${generatedAct.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
-                        InvoiceItemType.GOODS -> if (generatedNote != null) Text("Товарная накладная №${generatedNote.number} · ${generatedNote.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                        InvoiceItemType.SERVICE -> if (generatedAct != null) {
+                            Text("Акт выполненных работ №${generatedAct.number} · ${generatedAct.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { onExportActPdf(generatedAct.id) }) { Text("Сохранить акт PDF") }
+                        }
+                        InvoiceItemType.GOODS -> if (generatedNote != null) {
+                            Text("Товарная накладная №${generatedNote.number} · ${generatedNote.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { onExportNotePdf(generatedNote.id) }) { Text("Сохранить накладную PDF") }
+                        }
                     }
                     if (invoice.status != InvoiceStatus.CANCELLED) {
                         TextButton(onClick = { if (invoice.itemType == InvoiceItemType.SERVICE) onCreateAct(invoice) else onCreateDeliveryNote(invoice) }, enabled = generatedAct == null && generatedNote == null) {
