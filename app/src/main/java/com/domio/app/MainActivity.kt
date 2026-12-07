@@ -1,8 +1,11 @@
 package com.finar.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -35,6 +38,30 @@ private val Ink = Color(0xFF172B4D)
 private val Green = Color(0xFF168568)
 private val Canvas = Color(0xFFF3F6FA)
 private const val PREFS = "finar_local_ledger"
+private const val SECURE_PREFS = "finar_secure_ledger_v1"
+private const val MIGRATION_DONE = "legacy_migration_done"
+private val storageLock = Any()
+
+private fun securePreferences(context: Context): SharedPreferences = synchronized(storageLock) {
+    val appContext = context.applicationContext
+    val masterKey = MasterKey.Builder(appContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+    val encrypted = EncryptedSharedPreferences.create(
+        appContext, SECURE_PREFS, masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+    if (!encrypted.getBoolean(MIGRATION_DONE, false)) {
+        val legacy = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val migration = encrypted.edit()
+        legacy.all.forEach { (key, value) ->
+            if (value is String && key != MIGRATION_DONE) migration.putString(key, value)
+        }
+        migration.putBoolean(MIGRATION_DONE, true)
+        check(migration.commit()) { "Не удалось перенести локальные данные в защищённое хранилище" }
+        legacy.edit().clear().commit()
+    }
+    encrypted
+}
 private const val ENTRIES_KEY = "entries_v1"
 private const val COUNTERPARTIES_KEY = "counterparties_v1"
 private const val ACCOUNTS_KEY = "accounts_v1"
@@ -300,13 +327,13 @@ private fun reverseOperation(entry: StoredOperation, all: List<StoredOperation>)
 }
 
 private fun loadOperations(context: Context): List<StoredOperation> = try {
-    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES_KEY, "[]") ?: "[]"
+    val raw = securePreferences(context).getString(ENTRIES_KEY, "[]") ?: "[]"
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
         StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } })
     }
-} catch (_: Exception) { emptyList() }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 
 private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     val array = JSONArray()
