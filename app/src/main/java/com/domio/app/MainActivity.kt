@@ -2270,7 +2270,11 @@ private fun TaxProfileScreen(
                                 payerInn = payer.inn,
                                 amount = latest!!.taxStillDue,
                                 paymentDate = LocalDate.now(),
-                                taxPeriodTitle = "Налог УСН за ${profile.taxYear}"
+                                taxPeriodTitle = "Налог УСН за ${profile.taxYear}",
+                                payerBankName = payer.bankName,
+                                payerBik = payer.bik,
+                                payerAccount = payer.settlementAccount,
+                                payerCorrespondentAccount = payer.correspondentAccount
                             )
                         }.onSuccess { order ->
                             if (order.amount.kopecks <= 0L) paymentMessage = "По текущему расчёту нет суммы к оплате."
@@ -2344,7 +2348,11 @@ private fun TaxProfileScreen(
                             payerInn = payer.inn,
                             amount = openedPeriod.taxStillDue,
                             paymentDate = LocalDate.now(),
-                            taxPeriodTitle = "${openedPeriod.periodLabel} · ${profile.taxYear}"
+                            taxPeriodTitle = "${openedPeriod.periodLabel} · ${profile.taxYear}",
+                            payerBankName = payer.bankName,
+                            payerBik = payer.bik,
+                            payerAccount = payer.settlementAccount,
+                            payerCorrespondentAccount = payer.correspondentAccount
                         )
                     }.onSuccess { order ->
                         if (order.amount.kopecks <= 0L) paymentMessage = "По этому периоду сумма к оплате равна нулю."
@@ -2391,6 +2399,14 @@ private fun writeEnpPaymentOrderPdf(context: Context, uri: android.net.Uri, orde
         line("Дата и сумма", "${order.paymentDate} · ${order.amount.toDecimalRubles().toPlainString()} RUB", true)
         line("Плательщик", order.payerName)
         line("ИНН плательщика", order.payerInn)
+        if (order.payerBankName.isNotBlank()) {
+            line("Банк плательщика", order.payerBankName)
+            line("БИК плательщика", order.payerBik)
+            line("Расчётный счёт плательщика", order.payerAccount)
+            if (order.payerCorrespondentAccount.isNotBlank()) line("Корреспондентский счёт плательщика", order.payerCorrespondentAccount)
+        } else {
+            line("Банковские реквизиты плательщика", "Не заполнены в разделе «Реквизиты ИП»; добавьте их для платёжного поручения с расчётного счёта.")
+        }
         line("КПП плательщика (поле 102)", order.recipient.payerKpp)
         y += 8f
         line("Банк получателя", order.recipient.bankName)
