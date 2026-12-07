@@ -1592,6 +1592,105 @@ private fun saveIpRequisites(context: Context, details: IpRequisites) {
 }
 
  
+private fun writeWorkActPdf(context: Context, uri: android.net.Uri, act: WorkAct) {
+    writeBusinessDocumentPdf(context, uri, "АКТ ВЫПОЛНЕННЫХ РАБОТ", act.number, act.actDate.toString(),
+        act.sellerSnapshot, act.customerName, act.customerInn, act.customerAddress,
+        act.description, act.amount.kopecks, "Заказчик принял работы без замечаний.")
+}
+
+private fun writeDeliveryNotePdf(context: Context, uri: android.net.Uri, note: GoodsDeliveryNote) {
+    writeBusinessDocumentPdf(context, uri, "ТОВАРНАЯ НАКЛАДНАЯ", note.number, note.documentDate.toString(),
+        note.sellerSnapshot, note.customerName, note.customerInn, note.customerAddress,
+        note.description, note.amount.kopecks, "Товар передан получателю.")
+}
+
+private fun writeBusinessDocumentPdf(
+    context: Context,
+    uri: android.net.Uri,
+    title: String,
+    number: String,
+    date: String,
+    seller: IpRequisites?,
+    customerName: String,
+    customerInn: String?,
+    customerAddress: String?,
+    description: String,
+    amountKopecks: Long,
+    closingText: String
+) {
+    val output = context.contentResolver.openOutputStream(uri)
+        ?: throw IllegalStateException("Не удалось открыть файл для записи")
+    val pdf = android.graphics.pdf.PdfDocument()
+    try {
+        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(35, 48, 68); textSize = 11f
+        }
+        val small = android.graphics.Paint(normal).apply { textSize = 9f; color = android.graphics.Color.rgb(95, 108, 126) }
+        val bold = android.graphics.Paint(normal).apply {
+            textSize = 13f; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        }
+        val heading = android.graphics.Paint(bold).apply { textSize = 19f }
+        var pageNumber = 0
+        var page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
+        var canvas = page.canvas
+        var y = 54f
+        fun newPage() {
+            pdf.finishPage(page)
+            page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
+            canvas = page.canvas
+            y = 54f
+        }
+        fun line(text: String, paint: android.graphics.Paint = normal, gap: Float = 17f) {
+            if (y > 780f) newPage()
+            canvas.drawText(text, 42f, y, paint)
+            y += gap
+        }
+        fun paragraph(text: String, paint: android.graphics.Paint = normal) {
+            var current = ""
+            text.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (current.isEmpty()) word else "$current $word"
+                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) {
+                    line(current, paint)
+                    current = word
+                } else current = candidate
+            }
+            if (current.isNotEmpty()) line(current, paint)
+        }
+        line(title, heading, 28f)
+        line("№ $number    от $date", bold, 28f)
+        line("ИСПОЛНИТЕЛЬ / ПРОДАВЕЦ", bold)
+        if (seller == null) {
+            paragraph("Реквизиты продавца не были сохранены при создании документа. Для нового документа заполните реквизиты ИП заранее.", small)
+        } else {
+            paragraph(seller.fullName)
+            paragraph("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
+            paragraph(seller.legalAddress)
+            paragraph("Телефон: ${seller.phone} · Email: ${seller.email}", small)
+            paragraph("Банк: ${seller.bankName} · БИК: ${seller.bik}", small)
+            paragraph("Р/с: ${seller.settlementAccount} · к/с: ${seller.correspondentAccount}", small)
+        }
+        y += 8f
+        line("ЗАКАЗЧИК / ПОЛУЧАТЕЛЬ", bold)
+        paragraph(customerName)
+        if (!customerInn.isNullOrBlank()) line("ИНН: $customerInn")
+        if (!customerAddress.isNullOrBlank()) paragraph(customerAddress)
+        y += 12f
+        line(if (title.startsWith("АКТ")) "СОДЕРЖАНИЕ ВЫПОЛНЕННЫХ РАБОТ" else "ПЕРЕЧЕНЬ ПЕРЕДАННОГО ТОВАРА", bold)
+        paragraph(description)
+        y += 8f
+        line("ИТОГО: ${formatMoney(amountKopecks)} ₽", heading, 30f)
+        paragraph(closingText)
+        y += 22f
+        line("Исполнитель / продавец: __________________________")
+        line("Заказчик / получатель: ____________________________")
+        line("Подписи и печати (при наличии)", small)
+        pdf.finishPage(page)
+        output.use { pdf.writeTo(it) }
+    } finally {
+        pdf.close()
+    }
+}
+
 private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: SalesInvoice, seller: IpRequisites) {
     seller.validate()
     val output = context.contentResolver.openOutputStream(uri)
