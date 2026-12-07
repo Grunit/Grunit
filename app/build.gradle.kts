@@ -12,8 +12,8 @@ android {
         applicationId = "com.finar.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     signingConfigs {
@@ -50,6 +50,7 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.3.1")
     implementation("androidx.compose.material:material-icons-core:1.7.5")
     implementation("androidx.compose.foundation:foundation:1.7.5")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     debugImplementation("androidx.compose.ui:ui-tooling:1.7.5")
     testImplementation("junit:junit:4.13.2")
 }
