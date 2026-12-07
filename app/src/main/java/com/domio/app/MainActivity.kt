@@ -11,10 +11,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -101,7 +101,7 @@ private fun FinarApp() {
                 tabs.forEach { item ->
                     NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")),
                         onClick = { tab = item },
-                        icon = { Icon(imageVector = when(item) { "Обзор" -> Icons.Filled.Home; "Операции" -> Icons.Filled.List; "Справочники" -> Icons.Filled.Folder; else -> Icons.Filled.MoreHoriz }, contentDescription = item) },
+                        icon = { Icon(imageVector = when(item) { "Обзор" -> Icons.Filled.Home; "Операции" -> Icons.Filled.List; "Справочники" -> Icons.Filled.Settings; else -> Icons.Filled.Menu }, contentDescription = item) },
                         label = { Text(item, maxLines = 1) })
                 }
             }
