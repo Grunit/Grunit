@@ -1856,7 +1856,6 @@ private fun TaxProfileScreen(
                 }
             }
             if (index == automaticPeriods.lastIndex) {
-                item {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1877,7 +1876,6 @@ private fun TaxProfileScreen(
                             }
                         }
                     }
-                }
             }
             calendarEvents.filter { it.title.startsWith("Дополнительный взнос") }.forEach { event ->
                 item {
