@@ -412,7 +412,10 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         selectedInvoiceForPdf = id
                         invoicePdfMessage = ""
                         val invoice = invoices.firstOrNull { it.id == id }
-                        if (invoice != null) invoicePdfLauncher.launch("Счёт-${invoice.number}.pdf")
+                        if (invoice != null) {
+                            val safeNumber = invoice.number.replace(Regex("[^A-Za-zА-Яа-я0-9_-]"), "_")
+                            invoicePdfLauncher.launch("Счёт-$safeNumber.pdf")
+                        }
                     },
                     pdfMessage = invoicePdfMessage
                 )
@@ -872,6 +875,7 @@ private fun saveIpRequisites(context: Context, details: IpRequisites) {
 
  
 private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: SalesInvoice, seller: IpRequisites) {
+    seller.validate()
     val output = context.contentResolver.openOutputStream(uri)
         ?: throw IllegalStateException("Не удалось открыть файл для записи")
     val document = android.graphics.pdf.PdfDocument()
