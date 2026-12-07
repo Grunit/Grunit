@@ -125,6 +125,8 @@ class MainActivity : ComponentActivity() {
 private fun FinarApp() {
     val context = LocalContext.current
     var tab by remember { mutableStateOf("Обзор") }
+    var operationSearch by remember { mutableStateOf("") }
+    var operationFilter by remember { mutableStateOf("Все") }
     var innInput by remember { mutableStateOf("") }
     var personName by remember { mutableStateOf("") }
     var counterpartyNotice by remember { mutableStateOf("") }
@@ -369,8 +371,30 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     }
                     item { Text("Записи сохраняются на этом устройстве. Облачная синхронизация пока не подключена.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     item { SectionTitle("История операций") }
+                    item { OutlinedTextField(
+                        value = operationSearch,
+                        onValueChange = { operationSearch = it },
+                        label = { Text("Поиск по назначению, ИНН или контрагенту") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true
+                    ) }
+                    item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Все", "Доходы", "Расходы").forEach { filter ->
+                            item { FilterChip(selected = operationFilter == filter, onClick = { operationFilter = filter }, label = { Text(filter) }) }
+                        }
+                    } }
+                    val visibleEntries = entries.filter { entry ->
+                        val matchesType = operationFilter == "Все" ||
+                            (operationFilter == "Доходы" && entry.direction == LedgerDirection.INCOME) ||
+                            (operationFilter == "Расходы" && entry.direction == LedgerDirection.EXPENSE)
+                        val cpName = counterparties.firstOrNull { it.id == entry.counterpartyId }?.name ?: entry.counterpartyName.orEmpty()
+                        val query = operationSearch.trim()
+                        val matchesQuery = query.isBlank() || listOf(entry.description, entry.category, cpName, entry.date)
+                            .any { it.contains(query, ignoreCase = true) }
+                        matchesType && matchesQuery
+                    }
                     if(entries.isEmpty()) item { EmptyState("История пуста", "Сохранённые операции будут отображаться здесь.") }
-                    items(entries, key = { it.id }) { entry -> OperationCard(entry,
+                    else if (visibleEntries.isEmpty()) item { EmptyState("Ничего не найдено", "Измените запрос или выберите другой фильтр.") }
+                    items(visibleEntries, key = { it.id }) { entry -> OperationCard(entry,
                         counterparties.firstOrNull { it.id == entry.counterpartyId }?.name ?: entry.counterpartyName,
                         accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
                         entries.any { it.reversalOfId == entry.id },
@@ -666,7 +690,22 @@ private fun SalesInvoicesScreen(
     var amount by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var invoiceSearch by remember { mutableStateOf("") }
+    var invoiceFilter by remember { mutableStateOf("Все") }
     val unpaid = invoices.filter { it.status == InvoiceStatus.ISSUED }.sumOf { it.amount.kopecks }
+    val visibleInvoices = invoices.filter { invoice ->
+        val query = invoiceSearch.trim()
+        val matchesQuery = query.isBlank() || listOf(invoice.number, invoice.recipientName, invoice.recipientInn.orEmpty(), invoice.description)
+            .any { it.contains(query, ignoreCase = true) }
+        val matchesStatus = when (invoiceFilter) {
+            "Черновики" -> invoice.status == InvoiceStatus.DRAFT
+            "Ожидают оплаты" -> invoice.status == InvoiceStatus.ISSUED
+            "Оплачены" -> invoice.status == InvoiceStatus.PAID
+            "Отменены" -> invoice.status == InvoiceStatus.CANCELLED
+            else -> true
+        }
+        matchesQuery && matchesStatus
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Счета на оплату") }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -705,9 +744,18 @@ private fun SalesInvoicesScreen(
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
         }
         if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        item { SectionTitle("Реестр счетов") }
+        item { SectionTitle("Реестр счетов · ${invoices.size}") }
+        if (invoices.isNotEmpty()) {
+            item { OutlinedTextField(invoiceSearch, { invoiceSearch = it }, label = { Text("Поиск по номеру, получателю или ИНН") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Все", "Черновики", "Ожидают оплаты", "Оплачены", "Отменены").forEach { filter ->
+                    item { FilterChip(selected = invoiceFilter == filter, onClick = { invoiceFilter = filter }, label = { Text(filter) }) }
+                }
+            } }
+        }
         if (invoices.isEmpty()) item { EmptyState("Счетов пока нет", "Создайте черновик выше. После проверки его можно выставить и отметить оплату.") }
-        items(invoices.sortedByDescending { it.issueDate }, key = { it.id }) { invoice ->
+        else if (visibleInvoices.isEmpty()) item { EmptyState("Счета не найдены", "Измените запрос или статус фильтра.") }
+        items(visibleInvoices.sortedByDescending { it.issueDate }, key = { it.id }) { invoice ->
             val statusText = when (invoice.status) {
                 InvoiceStatus.DRAFT -> "Черновик"
                 InvoiceStatus.ISSUED -> "Выставлен · ожидает оплаты"
@@ -965,6 +1013,12 @@ private fun CounterpartiesScreen(
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var keyMessage by remember { mutableStateOf("") }
+    var counterpartySearch by remember { mutableStateOf("") }
+    val visibleCounterparties = counterparties.filter { person ->
+        val query = counterpartySearch.trim()
+        query.isBlank() || listOf(person.name, person.inn, person.address.orEmpty(), person.kpp.orEmpty())
+            .any { it.contains(query, ignoreCase = true) }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Контрагенты") }
         item { Text("Введи ИНН и получи реквизиты из DaData. Проверь данные перед сохранением.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
@@ -1030,8 +1084,15 @@ private fun CounterpartiesScreen(
                 ogrn.takeIf(String::isNotBlank), entityType.takeIf(String::isNotBlank))
         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
         if (notice.isNotBlank()) item { Text(notice, color = Ink) }
+        item { SectionTitle("Сохранённые контрагенты · ${counterparties.size}") }
+        if (counterparties.isNotEmpty()) item { OutlinedTextField(
+            value = counterpartySearch, onValueChange = { counterpartySearch = it },
+            label = { Text("Поиск по названию, ИНН или адресу") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true
+        ) }
         if (counterparties.isEmpty()) item { EmptyState("Список пуст", "Добавьте первого контрагента.") }
-        items(counterparties, key = { it.id }) { person ->
+        else if (visibleCounterparties.isEmpty()) item { EmptyState("Контрагенты не найдены", "Проверьте написание или ИНН.") }
+        items(visibleCounterparties, key = { it.id }) { person ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
