@@ -121,7 +121,12 @@ private data class StoredOperation(
     val editHistory: List<String> = emptyList(),
     val source: LedgerSource = LedgerSource.MANUAL,
     val importFingerprint: String? = null,
-    val counterpartyName: String? = null
+    val counterpartyName: String? = null,
+    val paymentMode: Boolean = false,
+    val recipientBank: String? = null,
+    val recipientBik: String? = null,
+    val recipientAccount: String? = null,
+    val recipientCorrespondentAccount: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -156,6 +161,11 @@ private fun FinarApp() {
     var counterpartyMessage by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var isSupplierPayment by remember { mutableStateOf(false) }
+    var recipientBank by remember { mutableStateOf("") }
+    var recipientBik by remember { mutableStateOf("") }
+    var recipientAccount by remember { mutableStateOf("") }
+    var recipientCorrespondentAccount by remember { mutableStateOf("") }
     var direction by remember { mutableStateOf(LedgerDirection.INCOME) }
     var error by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf(loadOperations(context)) }
@@ -361,7 +371,16 @@ private fun FinarApp() {
                         QuickActionTile("Выставить счёт", "Товар или услуга", "＋", Modifier.weight(1f)) { invoicePaymentFocus = false; tab = "Документы" }
                     } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QuickActionTile("Оплатить счёт", "Ожидающие оплаты", "₽", Modifier.weight(1f)) { invoicePaymentFocus = true; tab = "Документы" }
+                        QuickActionTile("Оплата", "Счёт от поставщика", "₽", Modifier.weight(1f)) {
+                            isSupplierPayment = true
+                            direction = LedgerDirection.EXPENSE
+                            category = "Закупки"
+                            note = ""
+                            amount = ""
+                            recipientBank = ""; recipientBik = ""; recipientAccount = ""; recipientCorrespondentAccount = ""
+                            selectedCounterpartyId = null; selectedAccountId = null
+                            tab = "Операции"
+                        }
                         QuickActionTile("Добавить операцию", "Доход или расход", "↔", Modifier.weight(1f)) { tab = "Операции" }
                     } }
                     item { SectionTitle("Последние операции") }
@@ -374,7 +393,15 @@ private fun FinarApp() {
                         { editingOperation = entry }) }
                 }
                 "Операции" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { SectionTitle("Банковская выписка") }
+                    item { SectionTitle(if (isSupplierPayment) "Оплата счёта поставщика" else "Банковская выписка") }
+                    if (isSupplierPayment) item {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF6F2)), shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Исходящий платёж", color = Ink, fontWeight = FontWeight.Bold)
+                                Text("Вы оплачиваете счёт, выставленный вам поставщиком. Сейчас платёж регистрируется в учёте вручную; отправка в банк появится после подключения банковского API.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     item {
                         OutlinedButton(onClick = { bankCsvLauncher.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
                             Text("Выбрать CSV-выписку")
@@ -387,7 +414,14 @@ private fun FinarApp() {
                         FilterChip(selected = direction == LedgerDirection.INCOME, onClick = { direction = LedgerDirection.INCOME }, label = { Text("Доход") })
                         FilterChip(selected = direction == LedgerDirection.EXPENSE, onClick = { direction = LedgerDirection.EXPENSE }, label = { Text("Расход") })
                     } }
-                    item { OutlinedTextField(note, { note = it; error = "" }, label = { Text("Назначение операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    item { OutlinedTextField(note, { note = it; error = "" }, label = { Text(if (isSupplierPayment) "Назначение платежа" else "Назначение операции") }, modifier = Modifier.fillMaxWidth(), minLines = if (isSupplierPayment) 2 else 1) }
+                    if (isSupplierPayment) {
+                        item { Text("Реквизиты получателя", color = Ink, fontWeight = FontWeight.SemiBold) }
+                        item { OutlinedTextField(recipientBank, { recipientBank = it }, label = { Text("Банк получателя") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                        item { OutlinedTextField(recipientBik, { recipientBik = it.filter(Char::isDigit).take(9) }, label = { Text("БИК") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                        item { OutlinedTextField(recipientAccount, { recipientAccount = it.filter(Char::isDigit).take(20) }, label = { Text("Расчётный счёт получателя") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                        item { OutlinedTextField(recipientCorrespondentAccount, { recipientCorrespondentAccount = it.filter(Char::isDigit).take(20) }, label = { Text("Корреспондентский счёт (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    }
                     item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { Text("Категория операции", color = Ink, fontWeight = FontWeight.SemiBold) }
                     item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -409,16 +443,38 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
                         Button(onClick = {
                             try {
+                                if (isSupplierPayment) {
+                                    require(selectedCounterpartyId != null) { "Выберите поставщика из сохранённых контрагентов" }
+                                    require(note.isNotBlank()) { "Укажите назначение платежа" }
+                                    require(recipientBik.length == 9) { "Укажите корректный БИК получателя" }
+                                    require(recipientAccount.length == 20) { "Укажите расчётный счёт получателя из 20 цифр" }
+                                    require(selectedAccountId != null) { "Выберите свой расчётный счёт" }
+                                }
                                 val parsed = MoneyAmount.parseRubles(amount)
                                 val record = LedgerEntry(
                                     eventDate = LocalDate.now(), direction = direction, amount = parsed,
                                     description = note.trim(), status = LedgerStatus.CONFIRMED
                                 )
-                                entries = listOf(StoredOperation(record.id, record.eventDate.toString(), record.direction, record.amount.kopecks, record.description, category, selectedCounterpartyId, selectedAccountId)) + entries
+                                val selectedSupplier = counterparties.firstOrNull { it.id == selectedCounterpartyId }
+                                entries = listOf(StoredOperation(
+                                    record.id, record.eventDate.toString(), record.direction, record.amount.kopecks,
+                                    record.description, category, selectedCounterpartyId, selectedAccountId,
+                                    counterpartyName = selectedSupplier?.name,
+                                    paymentMode = isSupplierPayment,
+                                    recipientBank = recipientBank.takeIf { isSupplierPayment },
+                                    recipientBik = recipientBik.takeIf { isSupplierPayment },
+                                    recipientAccount = recipientAccount.takeIf { isSupplierPayment },
+                                    recipientCorrespondentAccount = recipientCorrespondentAccount.takeIf { isSupplierPayment }
+                                )) + entries
                                 selectedCounterpartyId = null; selectedAccountId = null
                                 amount = ""; note = ""; error = ""
+                                if (isSupplierPayment) {
+                                    bankImportMessage = "Оплата зарегистрирована вручную. Отправка из банка будет доступна после интеграции."
+                                    isSupplierPayment = false
+                                    recipientBank = ""; recipientBik = ""; recipientAccount = ""; recipientCorrespondentAccount = ""
+                                }
                             } catch (e: Exception) { error = e.message ?: "Не удалось сохранить операцию" }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (isSupplierPayment) "Зарегистрировать оплату" else "Сохранить операцию") }
                     }
                     item { Text("Записи сохраняются на этом устройстве. Облачная синхронизация пока не подключена.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     item { SectionTitle("История операций") }
@@ -688,7 +744,10 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } }, runCatching { LedgerSource.valueOf(item.optString("source", "MANUAL")) }.getOrDefault(LedgerSource.MANUAL), item.optString("importFingerprint").takeIf { it.isNotBlank() }, item.optString("counterpartyName").takeIf { it.isNotBlank() })
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } }, runCatching { LedgerSource.valueOf(item.optString("source", "MANUAL")) }.getOrDefault(LedgerSource.MANUAL), item.optString("importFingerprint").takeIf { it.isNotBlank() }, item.optString("counterpartyName").takeIf { it.isNotBlank() },
+            item.optBoolean("paymentMode", false), item.optString("recipientBank").takeIf { it.isNotBlank() },
+            item.optString("recipientBik").takeIf { it.isNotBlank() }, item.optString("recipientAccount").takeIf { it.isNotBlank() },
+            item.optString("recipientCorrespondentAccount").takeIf { it.isNotBlank() })
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 
@@ -698,6 +757,8 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
             put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt); put("editHistory", JSONArray(entry.editHistory)); put("source", entry.source.name); put("importFingerprint", entry.importFingerprint); put("counterpartyName", entry.counterpartyName)
+            put("paymentMode", entry.paymentMode); put("recipientBank", entry.recipientBank); put("recipientBik", entry.recipientBik)
+            put("recipientAccount", entry.recipientAccount); put("recipientCorrespondentAccount", entry.recipientCorrespondentAccount)
         })
     }
     securePreferences(context).edit().putString(ENTRIES_KEY, array.toString()).apply()
