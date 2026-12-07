@@ -104,6 +104,7 @@ object RussianTaxRegions {
     fun fromDaData(region: String?, regionTypeFull: String? = null): String? {
         val raw = region?.trim().orEmpty()
         if (raw.isBlank()) return null
+        val type = regionTypeFull?.trim()?.lowercase().orEmpty()
         val aliases = mapOf(
             "тюменская обл" to "Тюменская область",
             "московская обл" to "Московская область",
