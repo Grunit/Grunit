@@ -2038,7 +2038,8 @@ private fun QuickActionTile(title: String, subtitle: String, symbol: String, mod
     }
 }
 
-@Composable private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
+@Composable
+private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -2046,21 +2047,39 @@ private fun QuickActionTile(title: String, subtitle: String, symbol: String, mod
         border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(color = AccentSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
-                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text(title.take(1).uppercase(), color = Green, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Surface(color = AccentSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
+                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text(title.take(1).uppercase(), color = Green, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    color = Ink,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            Text(
+                description,
+                modifier = Modifier.fillMaxWidth(),
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (action.isNotBlank()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(action, color = Green, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            if (action.isNotBlank()) Text(action, color = Green, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }
