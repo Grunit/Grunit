@@ -140,6 +140,8 @@ private fun FinarApp() {
     var bankImportMessage by remember { mutableStateOf("") }
     var kudirEntries by remember { mutableStateOf(loadKudirEntries(context)) }
     var invoices by remember { mutableStateOf(loadInvoices(context)) }
+    var selectedInvoiceForPdf by remember { mutableStateOf<String?>(null) }
+    var invoicePdfMessage by remember { mutableStateOf("") }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
     var kudirExportMessage by remember { mutableStateOf("") }
     LaunchedEffect(entries) {
@@ -166,6 +168,14 @@ private fun FinarApp() {
             kudirEntries = kudirEntries.map { row -> if (row.id == targetId) row.copy(supportingDocument = uri.toString()) else row }
             selectedKudirDocumentId = null
         }
+    }
+    val invoicePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val invoice = invoices.firstOrNull { it.id == selectedInvoiceForPdf }
+        if (uri != null && invoice != null) {
+            val result = runCatching { writeInvoicePdf(context, uri, invoice, loadIpRequisites(context)) }
+            invoicePdfMessage = result.fold({ "PDF счёта сохранён" }, { "Ошибка PDF: ${it.message ?: "не удалось создать документ"}" })
+        }
+        selectedInvoiceForPdf = null
     }
     val kudirExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
@@ -397,7 +407,14 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         }
                     },
                     onCancel = { id -> invoices = invoices.map { if (it.id == id) it.cancel() else it } },
-                    onOpenKudir = { tab = "КУДиР" }
+                    onOpenKudir = { tab = "КУДиР" },
+                    onExportPdf = { id ->
+                        selectedInvoiceForPdf = id
+                        invoicePdfMessage = ""
+                        val invoice = invoices.firstOrNull { it.id == id }
+                        if (invoice != null) invoicePdfLauncher.launch("Счёт-${invoice.number}.pdf")
+                    },
+                    pdfMessage = invoicePdfMessage
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
                 else -> TaxProfileScreen(context)
@@ -576,7 +593,9 @@ private fun SalesInvoicesScreen(
     onIssue: (String) -> Unit,
     onPaid: (String) -> Unit,
     onCancel: (String) -> Unit,
-    onOpenKudir: () -> Unit
+    onOpenKudir: () -> Unit,
+    onExportPdf: (String) -> Unit,
+    pdfMessage: String
 ) {
     var number by remember(invoices.size) { mutableStateOf("СЧ-${(invoices.size + 1).toString().padStart(3, '0')}") }
     var recipient by remember { mutableStateOf("") }
@@ -592,6 +611,7 @@ private fun SalesInvoicesScreen(
             Metric("Выставлено", invoices.count { it.status == InvoiceStatus.ISSUED }.toString(), Green, Modifier.weight(1f))
             Metric("Ожидается", formatMoney(unpaid) + " ₽", Ink, Modifier.weight(1f))
         } }
+        if (pdfMessage.isNotBlank()) item { Text(pdfMessage, color = if (pdfMessage.startsWith("Ошибка")) MaterialTheme.colorScheme.error else Green, style = MaterialTheme.typography.bodySmall) }
         item { SectionTitle("Новый счёт") }
         item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
@@ -658,6 +678,7 @@ private fun SalesInvoicesScreen(
                         }
                         else -> Unit
                     }
+                    TextButton(onClick = { onExportPdf(invoice.id) }) { Text("Сохранить PDF") }
                 }
             }
         }
@@ -846,6 +867,85 @@ private fun saveIpRequisites(context: Context, details: IpRequisites) {
     }
     check(securePreferences(context).edit().putString(IP_REQUISITES_KEY, json.toString()).commit()) {
         "Не удалось сохранить реквизиты ИП"
+    }
+}
+
+ 
+private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: SalesInvoice, seller: IpRequisites) {
+    val output = context.contentResolver.openOutputStream(uri)
+        ?: throw IllegalStateException("Не удалось открыть файл для записи")
+    val document = android.graphics.pdf.PdfDocument()
+    try {
+        val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val canvas = page.canvas
+        val margin = 42f
+        val width = 511f
+        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(35, 48, 68)
+            textSize = 11f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        }
+        val small = android.graphics.Paint(normal).apply { textSize = 9f; color = android.graphics.Color.rgb(95, 108, 126) }
+        val heading = android.graphics.Paint(normal).apply {
+            textSize = 20f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        }
+        val bold = android.graphics.Paint(normal).apply {
+            textSize = 12f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        }
+        var y = 58f
+        canvas.drawText("СЧЁТ НА ОПЛАТУ № ${invoice.number}", margin, y, heading)
+        y += 24f
+        canvas.drawText("от ${invoice.issueDate}", margin, y, normal)
+        y += 28f
+        fun paragraph(value: String, paint: android.graphics.Paint = normal) {
+            if (value.isBlank()) return
+            var line = ""
+            value.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (line.isEmpty()) word else "$line $word"
+                if (paint.measureText(candidate) > width && line.isNotEmpty()) {
+                    canvas.drawText(line, margin, y, paint)
+                    y += paint.textSize + 5f
+                    line = word
+                } else line = candidate
+            }
+            if (line.isNotEmpty()) { canvas.drawText(line, margin, y, paint); y += paint.textSize + 5f }
+        }
+        paragraph("Поставщик: ИП ${seller.fullName}", bold)
+        paragraph("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
+        paragraph("Адрес: ${seller.legalAddress}")
+        paragraph("Телефон: ${seller.phone} · E-mail: ${seller.email}")
+        if (seller.bankName.isNotBlank()) {
+            paragraph("Банк: ${seller.bankName}")
+            paragraph("БИК: ${seller.bik} · Расчётный счёт: ${seller.settlementAccount}")
+            paragraph("Корреспондентский счёт: ${seller.correspondentAccount}")
+        }
+        y += 12f
+        paragraph("Покупатель: ${invoice.recipientName}", bold)
+        if (!invoice.recipientInn.isNullOrBlank()) paragraph("ИНН покупателя: ${invoice.recipientInn}")
+        y += 10f
+        canvas.drawLine(margin, y, margin + width, y, normal)
+        y += 24f
+        paragraph("Наименование: ${invoice.description}")
+        paragraph("Сумма к оплате: ${formatMoney(invoice.amount.kopecks)} руб.")
+        paragraph("Итого: ${formatMoney(invoice.amount.kopecks)} руб.", bold)
+        if (invoice.dueDate != null) paragraph("Срок оплаты: ${invoice.dueDate}")
+        y += 18f
+        paragraph("Статус в реестре: " + when (invoice.status) {
+            InvoiceStatus.DRAFT -> "Черновик"
+            InvoiceStatus.ISSUED -> "Выставлен"
+            InvoiceStatus.PAID -> "Оплачен"
+            InvoiceStatus.CANCELLED -> "Отменён"
+        }, small)
+        y += 18f
+        paragraph("Сформировано приложением ФИНАР. Это внутренний шаблон счёта; проверьте реквизиты и применимость налоговых формулировок перед отправкой.", small)
+        canvas.drawText("ФИНАР", margin, 800f, bold)
+        document.finishPage(page)
+        document.writeTo(output)
+    } finally {
+        output.close()
+        document.close()
     }
 }
 
