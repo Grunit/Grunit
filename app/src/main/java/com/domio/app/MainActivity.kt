@@ -744,7 +744,7 @@ private fun SalesInvoicesScreen(
             }
         }
         item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
-        item { Text("Это внутренний реестр счетов. PDF-бланк, печать, реквизиты ИП и юридически проверенный шаблон будут добавлены отдельно. Отметка оплаты пока не создаёт банковскую операцию автоматически.",
+        item { Text("Это внутренний реестр счетов. При отметке оплаты ФИНАР создаёт связанную доходную операцию и запись в рабочей КУДиР. Это не подтверждение поступления из банка: сверку выписки нужно выполнить отдельно. PDF-шаблон пока не является юридически проверенной формой.",
             color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
     }
 }
@@ -1194,9 +1194,9 @@ private fun TaxProfileScreen(context: Context) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Налоговый профиль ИП") }
         item { Text("Параметры нужны для определения применимых ставок и ограничений.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") })
-            FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") })
+        item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") }) }
+            item { FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") }) }
         } }
         item { OutlinedTextField(profile.region, { profile = profile.copy(region = it); saved = false }, label = { Text("Регион регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(profile.municipality, { profile = profile.copy(municipality = it); saved = false }, label = { Text("Муниципалитет / город") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
