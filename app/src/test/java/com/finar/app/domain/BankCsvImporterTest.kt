@@ -10,7 +10,7 @@ class BankCsvImporterTest {
         val csv = """Дата;Тип операции;Сумма;Назначение платежа;Контрагент
 07.12.2026;Поступление;1 250,50;"Оплата, заказ №15";ООО Ромашка"""
         val result = BankCsvImporter.parse(csv)
-        assertEquals(1, result.transactions.size)
+        assertEquals("transactions=${result.transactions}, errors=${result.errors}", 1, result.transactions.size)
         val row = result.transactions.single()
         assertEquals(LocalDate.of(2026, 12, 7), row.date)
         assertEquals(LedgerDirection.INCOME, row.direction)
