@@ -626,7 +626,8 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount,
                                 linkedInvoiceId = invoice.id,
                                 customerAddress = buyer?.address,
-                                sellerSnapshot = loadIpRequisites(context).takeIf { it.fullName.isNotBlank() && it.inn.isNotBlank() }
+                                sellerSnapshot = loadIpRequisites(context).takeIf { it.fullName.isNotBlank() && it.inn.isNotBlank() },
+                                lines = invoice.lines.ifEmpty { listOf(InvoiceLine(invoice.description, BigDecimal.ONE, "усл. ед.", invoice.amount)) }
                             )
                             act.validate(); workActs = listOf(act) + workActs
                         }
@@ -894,7 +895,13 @@ private fun loadWorkActs(context: Context): List<WorkAct> = try {
             status = WorkActStatus.valueOf(item.getString("status")),
             linkedInvoiceId = item.optString("linkedInvoiceId").takeIf { it.isNotBlank() },
             customerAddress = item.optString("customerAddress").takeIf { it.isNotBlank() },
-            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson)
+            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson),
+            lines = item.optJSONArray("lines")?.let { rows -> (0 until rows.length()).map { rowIndex ->
+                rows.getJSONObject(rowIndex).let { row ->
+                    InvoiceLine(row.getString("description"), BigDecimal(row.getString("quantity")),
+                        row.getString("unit"), MoneyAmount.fromKopecks(row.getLong("unitPriceKopecks")))
+                }
+            } } ?: emptyList()
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр актов", error) }
@@ -957,6 +964,10 @@ private fun saveWorkActs(context: Context, acts: List<WorkAct>) {
             put("description", act.description); put("amountKopecks", act.amount.kopecks)
             put("status", act.status.name); put("linkedInvoiceId", act.linkedInvoiceId)
             put("customerAddress", act.customerAddress); put("sellerSnapshot", act.sellerSnapshot?.let(::ipRequisitesToJson) ?: JSONObject.NULL)
+            put("lines", JSONArray().apply { act.lines.forEach { line -> put(JSONObject().apply {
+                put("description", line.description); put("quantity", line.quantity.toPlainString())
+                put("unit", line.unit); put("unitPriceKopecks", line.unitPrice.kopecks)
+            }) } })
         })
     }
     check(securePreferences(context).edit().putString(WORK_ACTS_KEY, array.toString()).commit()) { "Не удалось сохранить акты" }
@@ -1950,9 +1961,67 @@ private fun saveIpRequisites(context: Context, details: IpRequisites) {
 
  
 private fun writeWorkActPdf(context: Context, uri: android.net.Uri, act: WorkAct) {
-    writeBusinessDocumentPdf(context, uri, "АКТ ВЫПОЛНЕННЫХ РАБОТ", act.number, act.actDate.toString(),
-        act.sellerSnapshot, act.customerName, act.customerInn, act.customerAddress,
-        act.description, act.amount.kopecks, "Заказчик принял работы без замечаний.")
+    val output = context.contentResolver.openOutputStream(uri)
+        ?: throw IllegalStateException("Не удалось открыть файл для записи")
+    val pdf = android.graphics.pdf.PdfDocument()
+    try {
+        val normal = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(35, 48, 68); textSize = 10f
+        }
+        val small = android.graphics.Paint(normal).apply { textSize = 8f; color = android.graphics.Color.rgb(95, 108, 126) }
+        val bold = android.graphics.Paint(normal).apply { textSize = 11f; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) }
+        val heading = android.graphics.Paint(bold).apply { textSize = 18f }
+        var pageNumber = 0
+        var page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
+        var canvas = page.canvas
+        var y = 48f
+        fun newPage() {
+            pdf.finishPage(page)
+            page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
+            canvas = page.canvas; y = 48f
+        }
+        fun line(value: String, paint: android.graphics.Paint = normal, gap: Float = 16f) {
+            if (y > 780f) newPage()
+            canvas.drawText(value.take(105), 42f, y, paint); y += gap
+        }
+        fun paragraph(value: String, paint: android.graphics.Paint = normal) {
+            var current = ""
+            value.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (current.isEmpty()) word else "$current $word"
+                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) { line(current, paint); current = word }
+                else current = candidate
+            }
+            if (current.isNotEmpty()) line(current, paint)
+        }
+        line("АКТ ВЫПОЛНЕННЫХ РАБОТ / ОКАЗАННЫХ УСЛУГ", heading, 26f)
+        line("№ ${act.number} от ${act.actDate}", bold, 24f)
+        line("ИСПОЛНИТЕЛЬ", bold)
+        val seller = act.sellerSnapshot
+        if (seller == null) line("Реквизиты исполнителя не сохранены", small)
+        else {
+            paragraph(seller.fullName); line("ИНН: ${seller.inn}" + if (seller.ogrnip.isNotBlank()) " · ОГРНИП: ${seller.ogrnip}" else "")
+            paragraph(seller.legalAddress); paragraph("Телефон: ${seller.phone} · Email: ${seller.email}", small)
+            paragraph("Банк: ${seller.bankName} · БИК: ${seller.bik}", small)
+            paragraph("Р/с: ${seller.settlementAccount} · к/с: ${seller.correspondentAccount}", small)
+        }
+        y += 6f; line("ЗАКАЗЧИК", bold); paragraph(act.customerName)
+        act.customerInn?.let { line("ИНН: $it") }; act.customerAddress?.let { paragraph(it) }
+        y += 10f
+        line("№   Наименование выполненных работ / услуг", bold, 18f)
+        line("       Количество       Ед.       Цена за ед.       Сумма", small, 18f)
+        val rows = act.lines.ifEmpty { listOf(InvoiceLine(act.description, BigDecimal.ONE, "усл. ед.", act.amount)) }
+        rows.forEachIndexed { index, item ->
+            if (y > 735f) newPage()
+            paragraph("${index + 1}. ${item.description}")
+            line("       ${item.quantity.stripTrailingZeros().toPlainString()}       ${item.unit}       ${formatMoney(item.unitPrice.kopecks)} ₽       ${formatMoney(item.total().kopecks)} ₽", small, 19f)
+        }
+        y += 8f; line("ИТОГО: ${formatMoney(act.amount.kopecks)} ₽", heading, 28f)
+        paragraph("Работы выполнены, услуги оказаны в указанном объёме. Заказчик претензий по объёму и качеству не имеет (если соответствует фактическим обстоятельствам).")
+        y += 22f; line("Исполнитель: __________________________")
+        line("Заказчик: _____________________________")
+        line("Подписи и печати (при наличии)", small)
+        pdf.finishPage(page); output.use { pdf.writeTo(it) }
+    } finally { pdf.close() }
 }
 
 private fun writeDeliveryNotePdf(context: Context, uri: android.net.Uri, note: GoodsDeliveryNote) {
