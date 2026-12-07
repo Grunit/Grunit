@@ -40,7 +40,8 @@ private data class BankAccount(val id: String, val title: String, val bank: Stri
 private data class StoredOperation(
     val id: String, val date: String, val direction: LedgerDirection,
     val amountKopecks: Long, val description: String, val category: String = "Без категории",
-    val counterpartyId: String? = null, val accountId: String? = null
+    val counterpartyId: String? = null, val accountId: String? = null,
+    val reversalOfId: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -247,12 +248,29 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     }
 }
 
+private fun reverseOperation(entry: StoredOperation, all: List<StoredOperation>): List<StoredOperation> {
+    if (entry.reversalOfId != null || all.any { it.reversalOfId == entry.id }) return all
+    val opposite = if (entry.direction == LedgerDirection.INCOME) LedgerDirection.EXPENSE else LedgerDirection.INCOME
+    val reversal = StoredOperation(
+        id = java.util.UUID.randomUUID().toString(),
+        date = LocalDate.now().toString(),
+        direction = opposite,
+        amountKopecks = entry.amountKopecks,
+        description = "Сторно: " + entry.description,
+        category = "Сторно",
+        counterpartyId = entry.counterpartyId,
+        accountId = entry.accountId,
+        reversalOfId = entry.id
+    )
+    return listOf(reversal) + all
+}
+
 private fun loadOperations(context: Context): List<StoredOperation> = try {
     val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES_KEY, "[]") ?: "[]"
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() })
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() })
     }
 } catch (_: Exception) { emptyList() }
 
@@ -261,7 +279,7 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     entries.forEach { entry ->
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
-            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId)
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId)
         })
     }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
@@ -299,7 +317,9 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
         }
     }
 }
-@Composable private fun OperationCard(entry: StoredOperation, counterpartyName: String? = null, accountName: String? = null) {
+@Composable private fun OperationCard(entry: StoredOperation, counterpartyName: String? = null, accountName: String? = null,
+    isReversed: Boolean = false, onReverse: () -> Unit = {}) {
+    var confirmReverse by remember(entry.id) { mutableStateOf(false) }
     val positive = entry.direction == LedgerDirection.INCOME
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6ECEF))) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -308,9 +328,21 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
                 Text(entry.date + " · " + entry.category, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (counterpartyName != null) Text("Контрагент: " + counterpartyName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (accountName != null) Text("Счёт: " + accountName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                if (entry.reversalOfId != null) Text("Сторнирующая запись", color = Color(0xFFB85A45), style = MaterialTheme.typography.labelSmall)
+                else if (isReversed) Text("Операция сторнирована", color = Muted, style = MaterialTheme.typography.labelSmall)
+                else TextButton(onClick = { confirmReverse = true }, contentPadding = PaddingValues(0.dp)) { Text("Сторнировать") }
             }
             Text((if(positive) "+" else "−") + formatMoney(entry.amountKopecks) + " ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
         }
+    }
+    if (confirmReverse) {
+        AlertDialog(
+            onDismissRequest = { confirmReverse = false },
+            title = { Text("Сторнировать операцию?") },
+            text = { Text("Будет создана отдельная обратная запись. Исходная операция останется в истории.") },
+            confirmButton = { TextButton(onClick = { onReverse(); confirmReverse = false }) { Text("Подтвердить") } },
+            dismissButton = { TextButton(onClick = { confirmReverse = false }) { Text("Отмена") } }
+        )
     }
 }
 @Composable private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
