@@ -354,7 +354,7 @@ private fun FinarApp() {
                         FilterChip(selected = direction == LedgerDirection.EXPENSE, onClick = { direction = LedgerDirection.EXPENSE }, label = { Text("Расход") })
                     } }
                     item { OutlinedTextField(note, { note = it; error = "" }, label = { Text("Назначение операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-                    if (!paymentOnly) item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { Text("Категория операции", color = Ink, fontWeight = FontWeight.SemiBold) }
                     item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Налоги", "Прочие расходы")
@@ -837,7 +837,7 @@ private fun SalesInvoicesScreen(
         if (!paymentOnly) item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
-        item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(dueDate, { dueDate = it; error = "" }, label = { Text("Срок оплаты (ГГГГ-ММ-ДД, необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item {
             Button(onClick = {
