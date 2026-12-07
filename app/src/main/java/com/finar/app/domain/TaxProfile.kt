@@ -19,7 +19,7 @@ data class TaxProfile(
         require(region.isNotBlank()) { "Укажите регион регистрации ИП" }
         require(employeesCount >= 0) { "Количество работников не может быть отрицательным" }
         require(taxYear in 2020..2100) { "Проверьте налоговый год" }
-        require(primaryOkved.isEmpty() || primaryOkved.matches(Regex("""\\d{2}(\\.\\d{1,2}){0,2}"""))) {
+        require(primaryOkved.isEmpty() || primaryOkved.matches(Regex("""\d{2}(\.\d{1,2}){0,2}"""))) {
             "Проверьте формат ОКВЭД"
         }
     }
