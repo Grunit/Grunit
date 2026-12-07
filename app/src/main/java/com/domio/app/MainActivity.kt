@@ -343,24 +343,24 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
             put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt); put("editHistory", JSONArray(entry.editHistory))
         })
     }
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
+    securePreferences(context).edit().putString(ENTRIES_KEY, array.toString()).apply()
 }
 
 private fun loadCounterparties(context: Context): List<Counterparty> = try {
-    val a = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(COUNTERPARTIES_KEY, "[]") ?: "[]")
+    val a = JSONArray(securePreferences(context).getString(COUNTERPARTIES_KEY, "[]") ?: "[]")
     (0 until a.length()).map { i -> a.getJSONObject(i).let { Counterparty(it.getString("id"), it.getString("inn"), it.getString("name")) } }
-} catch (_: Exception) { emptyList() }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 private fun saveCounterparties(context: Context, values: List<Counterparty>) {
     val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("inn", v.inn); put("name", v.name) }) }
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(COUNTERPARTIES_KEY, a.toString()).apply()
+    securePreferences(context).edit().putString(COUNTERPARTIES_KEY, a.toString()).apply()
 }
 private fun loadAccounts(context: Context): List<BankAccount> = try {
-    val a = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCOUNTS_KEY, "[]") ?: "[]")
+    val a = JSONArray(securePreferences(context).getString(ACCOUNTS_KEY, "[]") ?: "[]")
     (0 until a.length()).map { i -> a.getJSONObject(i).let { BankAccount(it.getString("id"), it.getString("title"), it.getString("bank")) } }
-} catch (_: Exception) { emptyList() }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 private fun saveAccounts(context: Context, values: List<BankAccount>) {
     val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("title", v.title); put("bank", v.bank) }) }
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACCOUNTS_KEY, a.toString()).apply()
+    securePreferences(context).edit().putString(ACCOUNTS_KEY, a.toString()).apply()
 }
 private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
 
