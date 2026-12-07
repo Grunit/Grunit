@@ -58,4 +58,23 @@ class TaxProfileTest {
         assertEquals("5.00", expenseRule?.ratePercent?.toPlainString())
     }
 
+    @Test fun regionalReferenceCoversEverySelectableSubjectFor2026() {
+        assertEquals(RussianTaxRegions.all.toSet(), RegionalUsnRateReference.year2026.map { it.region }.toSet())
+        assertEquals(89, RegionalUsnRateReference.year2026.size)
+    }
+
+    @Test fun regionalReferenceListsCandidateRatesButDoesNotGrantEligibility() {
+        val reference = RegionalUsnRateReference.find("Новосибирская область", 2026)
+        assertEquals(listOf("1"), reference?.incomeRates)
+        assertEquals(listOf("5"), reference?.incomeMinusExpensesRates)
+        assertEquals(true, reference?.requiresEligibilityCheck)
+        assertEquals(null, UsnTaxRuleCatalog.find(TaxProfile(region = "Новосибирская область")))
+    }
+
+    @Test fun regionsWithoutPublishedReducedRateAreStillExplicitlyRepresented() {
+        val reference = RegionalUsnRateReference.find("Астраханская область", 2026)
+        assertEquals(emptyList<String>(), reference?.incomeRates)
+        assertEquals(emptyList<String>(), reference?.incomeMinusExpensesRates)
+    }
+
 }
