@@ -41,7 +41,9 @@ private data class StoredOperation(
     val id: String, val date: String, val direction: LedgerDirection,
     val amountKopecks: Long, val description: String, val category: String = "Без категории",
     val counterpartyId: String? = null, val accountId: String? = null,
-    val reversalOfId: String? = null
+    val reversalOfId: String? = null,
+    val editCount: Int = 0,
+    val updatedAt: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -78,6 +80,7 @@ private fun FinarApp() {
     var direction by remember { mutableStateOf(LedgerDirection.INCOME) }
     var error by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf(loadOperations(context)) }
+    var editingOperation by remember { mutableStateOf<StoredOperation?>(null) }
     LaunchedEffect(entries) { saveOperations(context, entries) }
 
     val income = entries.filter { it.direction == LedgerDirection.INCOME }.sumOf { it.amountKopecks }
@@ -134,7 +137,8 @@ private fun FinarApp() {
                         counterparties.firstOrNull { it.id == entry.counterpartyId }?.name,
                         accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
                         entries.any { it.reversalOfId == entry.id },
-                        { entries = reverseOperation(entry, entries) }) }
+                        { entries = reverseOperation(entry, entries) },
+                        { editingOperation = entry }) }
                 }
                 "Операции" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Новая операция") }
@@ -182,7 +186,8 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         counterparties.firstOrNull { it.id == entry.counterpartyId }?.name,
                         accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
                         entries.any { it.reversalOfId == entry.id },
-                        { entries = reverseOperation(entry, entries) }) }
+                        { entries = reverseOperation(entry, entries) },
+                        { editingOperation = entry }) }
                 }
                 "Справочники" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { SectionTitle("Справочники") }
@@ -254,6 +259,19 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             }
         }
     }
+    editingOperation?.let { current ->
+        EditOperationDialog(current, onDismiss = { editingOperation = null }) { description, amountValue, categoryValue ->
+            try {
+                val parsed = MoneyAmount.parseRubles(amountValue)
+                entries = entries.map { old -> if (old.id == current.id) old.copy(
+                    description = description.trim(), amountKopecks = parsed.kopecks,
+                    category = categoryValue.trim().ifBlank { old.category },
+                    editCount = old.editCount + 1, updatedAt = java.time.OffsetDateTime.now().toString()
+                ) else old }
+                editingOperation = null
+            } catch (_: Exception) { /* Dialog validates and keeps the edit open on invalid amount. */ }
+        }
+    }
 }
 
 private fun reverseOperation(entry: StoredOperation, all: List<StoredOperation>): List<StoredOperation> {
@@ -278,7 +296,7 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() })
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() })
     }
 } catch (_: Exception) { emptyList() }
 
@@ -287,7 +305,7 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     entries.forEach { entry ->
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
-            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId)
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt)
         })
     }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
@@ -326,7 +344,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
     }
 }
 @Composable private fun OperationCard(entry: StoredOperation, counterpartyName: String? = null, accountName: String? = null,
-    isReversed: Boolean = false, onReverse: () -> Unit = {}) {
+    isReversed: Boolean = false, onReverse: () -> Unit = {}, onEdit: () -> Unit = {}) {
     var confirmReverse by remember(entry.id) { mutableStateOf(false) }
     val positive = entry.direction == LedgerDirection.INCOME
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6ECEF))) {
@@ -336,9 +354,13 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
                 Text(entry.date + " · " + entry.category, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (counterpartyName != null) Text("Контрагент: " + counterpartyName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (accountName != null) Text("Счёт: " + accountName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                if (entry.editCount > 0) Text("Изменено ${entry.editCount} раз · ${entry.updatedAt?.take(10) ?: ""}", color = Color(0xFF65758B), style = MaterialTheme.typography.labelSmall)
                 if (entry.reversalOfId != null) Text("Сторнирующая запись", color = Color(0xFFB85A45), style = MaterialTheme.typography.labelSmall)
                 else if (isReversed) Text("Операция сторнирована", color = Color(0xFF65758B), style = MaterialTheme.typography.labelSmall)
-                else TextButton(onClick = { confirmReverse = true }, contentPadding = PaddingValues(0.dp)) { Text("Сторнировать") }
+                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onEdit, contentPadding = PaddingValues(0.dp)) { Text("Изменить") }
+                    TextButton(onClick = { confirmReverse = true }, contentPadding = PaddingValues(0.dp)) { Text("Сторнировать") }
+                }
             }
             Text((if(positive) "+" else "−") + formatMoney(entry.amountKopecks) + " ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
         }
@@ -353,6 +375,41 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
         )
     }
 }
+@Composable
+private fun EditOperationDialog(
+    entry: StoredOperation,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit
+) {
+    var description by remember(entry.id) { mutableStateOf(entry.description) }
+    var amount by remember(entry.id) { mutableStateOf(BigDecimal.valueOf(entry.amountKopecks, 2).toPlainString()) }
+    var category by remember(entry.id) { mutableStateOf(entry.category) }
+    var error by remember(entry.id) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Изменить операцию") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Дата и тип операции остаются неизменными.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF65758B))
+                OutlinedTextField(description, { description = it }, label = { Text("Назначение") }, singleLine = true)
+                OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Сумма, ₽") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, label = { Text("Категория") }, singleLine = true)
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                try {
+                    require(description.isNotBlank()) { "Укажите назначение операции" }
+                    MoneyAmount.parseRubles(amount)
+                    onSave(description, amount, category)
+                } catch (e: Exception) { error = e.message ?: "Проверьте сумму" }
+            }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
+}
+
 @Composable private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
