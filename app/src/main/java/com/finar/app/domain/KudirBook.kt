@@ -18,7 +18,7 @@ object KudirBook {
         val linkedIds = mutableSetOf<String>()
         val updated = existing.mapNotNull { row ->
             val operationId = row.sourceOperationId
-            if (operationId in reversedSourceIds || (operationId != null && operationId !in operationsById && operations.any { it.id == operationId && it.reversesEntryId != null })) {
+            if ((operationId != null && operationId in reversedSourceIds) || (operationId != null && operationId !in operationsById && operations.any { it.id == operationId && it.reversesEntryId != null })) {
                 null
             } else {
             val operation = operationId?.let(operationsById::get)
