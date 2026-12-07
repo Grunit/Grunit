@@ -10,7 +10,11 @@ data class UsnAdvanceNoticeLine(
     val kbk: String,
     val oktmo: String,
     val amount: MoneyAmount
-)
+) {
+    /** KND 1110355 amount field is entered in whole rubles, rounded from kopecks. */
+    val amountWholeRubles: Long
+        get() = amount.toDecimalRubles().setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+}
 
 data class UsnAdvanceNoticeDraft(
     val taxpayerInn: String,
@@ -48,6 +52,9 @@ object UsnAdvanceNoticeBuilder {
         val expectedLabels = listOf("I квартал", "Полугодие", "9 месяцев")
         require(periods.take(3).map { it.periodLabel } == expectedLabels) {
             "Периоды расчёта идут в неверном порядке"
+        }
+        require(periods.take(3).all { it.periodEnd.year == profile.taxYear }) {
+            "Расчёты должны относиться к выбранному налоговому году"
         }
         val kbk = when (profile.usnObject) {
             UsnObject.INCOME -> KBK_INCOME
