@@ -34,7 +34,7 @@ private const val ENTRIES_KEY = "entries_v1"
 
 private data class StoredOperation(
     val id: String, val date: String, val direction: LedgerDirection,
-    val amountKopecks: Long, val description: String
+    val amountKopecks: Long, val description: String, val category: String = "Без категории"
 )
 
 class MainActivity : ComponentActivity() {
@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 private fun FinarApp() {
     val context = LocalContext.current
     var tab by remember { mutableStateOf("Обзор") }
+    var category by remember { mutableStateOf("Продажи") }
     var inn by remember { mutableStateOf("") }
     var counterpartyMessage by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
@@ -116,6 +117,11 @@ private fun FinarApp() {
                     } }
                     item { OutlinedTextField(note, { note = it; error = "" }, label = { Text("Назначение операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    item { Text("Категория операции", color = Ink, fontWeight = FontWeight.SemiBold) }
+                    item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Налоги", "Прочие расходы")
+                        choices.forEach { choice -> FilterChip(selected = category == choice, onClick = { category = choice }, label = { Text(choice) }) }
+                    } }
                     item { Text("Дата операции: ${LocalDate.now()}", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     if(error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
                     item {
@@ -126,7 +132,7 @@ private fun FinarApp() {
                                     eventDate = LocalDate.now(), direction = direction, amount = parsed,
                                     description = note.trim(), status = LedgerStatus.CONFIRMED
                                 )
-                                entries = listOf(StoredOperation(record.id, record.eventDate.toString(), record.direction, record.amount.kopecks, record.description)) + entries
+                                entries = listOf(StoredOperation(record.id, record.eventDate.toString(), record.direction, record.amount.kopecks, record.description, category)) + entries
                                 amount = ""; note = ""; error = ""
                             } catch (e: Exception) { error = e.message ?: "Не удалось сохранить операцию" }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить операцию") }
@@ -172,7 +178,7 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"))
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"))
     }
 } catch (_: Exception) { emptyList() }
 
@@ -181,7 +187,7 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     entries.forEach { entry ->
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
-            put("amountKopecks", entry.amountKopecks); put("description", entry.description)
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category)
         })
     }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
@@ -209,7 +215,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(entry.description, color = Ink, fontWeight = FontWeight.SemiBold)
-                Text(entry.date, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                Text(entry.date + " · " + entry.category, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
             }
             Text("${if(positive) "+" else "−"}${formatMoney(entry.amountKopecks)} ₽", color = if(positive) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
         }
