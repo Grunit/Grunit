@@ -813,6 +813,19 @@ private fun KudirScreen(
     val needsReview = entries.count {
         it.type == KudirRecordType.EXPENSE && it.expenseStatus == KudirExpenseStatus.NEEDS_REVIEW
     }
+    var kudirSearch by remember { mutableStateOf("") }
+    var kudirFilter by remember { mutableStateOf("Все") }
+    val visibleRows = entries.filter { row ->
+        val query = kudirSearch.trim()
+        val matchesQuery = query.isBlank() || row.description.contains(query, ignoreCase = true) || row.eventDate.toString().contains(query)
+        val matchesFilter = when (kudirFilter) {
+            "Доходы" -> row.type == KudirRecordType.INCOME
+            "Расходы" -> row.type == KudirRecordType.EXPENSE
+            "Требуют проверки" -> row.type == KudirRecordType.EXPENSE && row.expenseStatus == KudirExpenseStatus.NEEDS_REVIEW
+            else -> true
+        }
+        matchesQuery && matchesFilter
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Книга учёта доходов и расходов") }
         item {
@@ -843,8 +856,18 @@ private fun KudirScreen(
                 }
             }
         }
+        item { SectionTitle("Записи книги · ${entries.size}") }
+        if (entries.isNotEmpty()) {
+            item { OutlinedTextField(kudirSearch, { kudirSearch = it }, label = { Text("Поиск по описанию или дате") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Все", "Доходы", "Расходы", "Требуют проверки").forEach { filter ->
+                    item { FilterChip(selected = kudirFilter == filter, onClick = { kudirFilter = filter }, label = { Text(filter) }) }
+                }
+            } }
+        }
         if (entries.isEmpty()) item { EmptyState("Книга пока пуста", "Добавьте и подтвердите операции — они появятся здесь автоматически.") }
-        items(entries.sortedByDescending { it.eventDate }, key = { it.id }) { row ->
+        else if (visibleRows.isEmpty()) item { EmptyState("Записи не найдены", "Измените запрос или фильтр.") }
+        items(visibleRows.sortedByDescending { it.eventDate }, key = { it.id }) { row ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6ECEF))) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
