@@ -1505,15 +1505,15 @@ private data class DadataParty(
 )
 
 private fun isValidRussianInn(inn: String): Boolean {
-    if (!inn.matches(Regex("^(?:\\\\d{10}|\\\\d{12})$"))) return false
+    if (!inn.matches(Regex("^(?:\\d{10}|\\d{12})$"))) return false
     val digits = inn.map { it.digitToInt() }
-    fun checksum(weights: List<Int>, length: Int): Int =
+    fun checksum(weights: List<Int>): Int =
         (weights.indices.sumOf { weights[it] * digits[it] } % 11) % 10
     return if (inn.length == 10) {
-        checksum(listOf(2, 4, 10, 3, 5, 9, 4, 6, 8), 10) == digits[9]
+        checksum(listOf(2, 4, 10, 3, 5, 9, 4, 6, 8)) == digits[9]
     } else {
-        checksum(listOf(7, 2, 4, 10, 3, 5, 9, 4, 6, 8), 12) == digits[10] &&
-            checksum(listOf(3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8), 12) == digits[11]
+        checksum(listOf(7, 2, 4, 10, 3, 5, 9, 4, 6, 8)) == digits[10] &&
+            checksum(listOf(3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8)) == digits[11]
     }
 }
 
