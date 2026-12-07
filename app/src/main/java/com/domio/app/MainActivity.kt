@@ -1312,12 +1312,67 @@ private fun IpRequisitesScreen(context: Context) {
     var details by remember { mutableStateOf(loadIpRequisites(context)) }
     var saved by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var lookingUp by remember { mutableStateOf(false) }
+    var lookupMessage by remember { mutableStateOf("") }
     fun update(next: IpRequisites) { details = next; saved = false; error = "" }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Реквизиты индивидуального предпринимателя") }
         item { Text("Заполните данные один раз. Они будут храниться в зашифрованном локальном хранилище и использоваться при подготовке счетов и других документов.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
         item { OutlinedTextField(details.fullName, { update(details.copy(fullName = it)) }, label = { Text("ФИО ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(details.inn, { update(details.copy(inn = it.filter(Char::isDigit).take(12))) }, label = { Text("ИНН ИП · 12 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(details.inn, { update(details.copy(inn = it.filter(Char::isDigit).take(12))); lookupMessage = "" }, label = { Text("ИНН ИП · 12 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item {
+            Button(
+                onClick = {
+                    val key = securePreferences(context).getString(DADATA_API_KEY_PREF, "").orEmpty()
+                    when {
+                        details.inn.length != 12 -> lookupMessage = "Для заполнения реквизитов ИП укажите ИНН из 12 цифр"
+                        key.isBlank() -> lookupMessage = "Сначала сохраните API-ключ DaData в разделе «Контрагенты»"
+                        else -> {
+                            lookingUp = true
+                            lookupMessage = "Проверяем ИНН в DaData…"
+                            scope.launch {
+                                val result = runCatching { findDadataParty(key, details.inn) }
+                                result.onSuccess { party ->
+                                    if (party == null) {
+                                        lookupMessage = "По этому ИНН DaData ничего не нашла"
+                                    } else {
+                                        details = details.copy(
+                                            fullName = party.name.ifBlank { details.fullName },
+                                            ogrnip = party.ogrn ?: details.ogrnip,
+                                            legalAddress = party.address ?: details.legalAddress
+                                        )
+                                        val current = loadTaxProfile(context)
+                                        val updatedProfile = current.copy(
+                                            region = party.region ?: current.region,
+                                            municipality = party.municipality ?: current.municipality,
+                                            primaryOkved = party.okved ?: current.primaryOkved
+                                        )
+                                        runCatching { saveTaxProfile(context, updatedProfile) }
+                                            .onSuccess {
+                                                saved = false
+                                                lookupMessage = "Реквизиты заполнены. Налоговый профиль ИП обновлён: " +
+                                                    (party.region ?: "регион не распознан") + ", ОКВЭД " +
+                                                    (party.okved ?: "не найден") + ". Проверьте данные перед сохранением."
+                                            }
+                                            .onFailure { lookupMessage = "Реквизиты получены, но налоговый профиль не обновлён: " + (it.message ?: "ошибка сохранения") }
+                                    }
+                                }.onFailure { lookupMessage = it.message ?: "Не удалось получить сведения из DaData" }
+                                lookingUp = false
+                            }
+                        }
+                    }
+                },
+                enabled = !lookingUp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (lookingUp) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Заполнить реквизиты и налоги по ИНН")
+            }
+        }
+        if (lookupMessage.isNotBlank()) item {
+            Text(lookupMessage, color = if (lookupMessage.startsWith("Реквизиты заполнены")) Green else Ink, style = MaterialTheme.typography.bodySmall)
+        }
         item { OutlinedTextField(details.ogrnip, { update(details.copy(ogrnip = it.filter(Char::isDigit).take(15))) }, label = { Text("ОГРНИП · необязательно") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(details.legalAddress, { update(details.copy(legalAddress = it)) }, label = { Text("Адрес регистрации") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
         item { OutlinedTextField(details.phone, { update(details.copy(phone = it)) }, label = { Text("Телефон") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
