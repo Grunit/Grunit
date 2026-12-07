@@ -717,6 +717,20 @@ private fun saveInvoices(context: Context, invoices: List<SalesInvoice>) {
     check(securePreferences(context).edit().putString(INVOICES_KEY, array.toString()).commit()) { "Не удалось сохранить счета" }
 }
 
+private fun ipRequisitesToJson(details: IpRequisites): JSONObject = JSONObject().apply {
+    put("fullName", details.fullName); put("inn", details.inn); put("ogrnip", details.ogrnip)
+    put("legalAddress", details.legalAddress); put("phone", details.phone); put("email", details.email)
+    put("bankName", details.bankName); put("bik", details.bik)
+    put("settlementAccount", details.settlementAccount); put("correspondentAccount", details.correspondentAccount)
+}
+
+private fun ipRequisitesFromJson(obj: JSONObject): IpRequisites = IpRequisites(
+    fullName = obj.optString("fullName"), inn = obj.optString("inn"), ogrnip = obj.optString("ogrnip"),
+    legalAddress = obj.optString("legalAddress"), phone = obj.optString("phone"), email = obj.optString("email"),
+    bankName = obj.optString("bankName"), bik = obj.optString("bik"),
+    settlementAccount = obj.optString("settlementAccount"), correspondentAccount = obj.optString("correspondentAccount")
+)
+
 private fun loadWorkActs(context: Context): List<WorkAct> = try {
     val raw = securePreferences(context).getString(WORK_ACTS_KEY, "[]") ?: "[]"
     val array = JSONArray(raw)
@@ -731,7 +745,9 @@ private fun loadWorkActs(context: Context): List<WorkAct> = try {
             description = item.getString("description"),
             amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
             status = WorkActStatus.valueOf(item.getString("status")),
-            linkedInvoiceId = item.optString("linkedInvoiceId").takeIf { it.isNotBlank() }
+            linkedInvoiceId = item.optString("linkedInvoiceId").takeIf { it.isNotBlank() },
+            customerAddress = item.optString("customerAddress").takeIf { it.isNotBlank() },
+            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson)
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр актов", error) }
@@ -750,7 +766,9 @@ private fun loadDeliveryNotes(context: Context): List<GoodsDeliveryNote> = try {
             description = item.getString("description"),
             amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
             status = runCatching { DeliveryNoteStatus.valueOf(item.optString("status", "DRAFT")) }.getOrDefault(DeliveryNoteStatus.DRAFT),
-            linkedInvoiceId = item.getString("linkedInvoiceId")
+            linkedInvoiceId = item.getString("linkedInvoiceId"),
+            customerAddress = item.optString("customerAddress").takeIf { it.isNotBlank() },
+            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson)
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр товарных накладных", error) }
@@ -764,6 +782,7 @@ private fun saveDeliveryNotes(context: Context, notes: List<GoodsDeliveryNote>) 
             put("customerName", note.customerName); put("customerInn", note.customerInn)
             put("description", note.description); put("amountKopecks", note.amount.kopecks)
             put("status", note.status.name); put("linkedInvoiceId", note.linkedInvoiceId)
+            put("customerAddress", note.customerAddress); put("sellerSnapshot", note.sellerSnapshot?.let(::ipRequisitesToJson) ?: JSONObject.NULL)
         })
     }
     check(securePreferences(context).edit().putString(DELIVERY_NOTES_KEY, array.toString()).commit()) {
@@ -780,6 +799,7 @@ private fun saveWorkActs(context: Context, acts: List<WorkAct>) {
             put("customerName", act.customerName); put("customerInn", act.customerInn)
             put("description", act.description); put("amountKopecks", act.amount.kopecks)
             put("status", act.status.name); put("linkedInvoiceId", act.linkedInvoiceId)
+            put("customerAddress", act.customerAddress); put("sellerSnapshot", act.sellerSnapshot?.let(::ipRequisitesToJson) ?: JSONObject.NULL)
         })
     }
     check(securePreferences(context).edit().putString(WORK_ACTS_KEY, array.toString()).commit()) { "Не удалось сохранить акты" }
