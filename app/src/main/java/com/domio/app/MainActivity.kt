@@ -970,7 +970,7 @@ private fun SalesInvoicesScreen(
     onExportNotePdf: (String) -> Unit,
     pdfMessage: String
 ) {
-    var number by remember(invoices.size) { mutableStateOf("СЧ-${(invoices.size + 1).toString().padStart(3, '0')}") }
+    var number by remember(invoices.size) { mutableStateOf(nextDocumentNumber(invoices.map { it.number })) }
     var recipient by remember { mutableStateOf("") }
     var inn by remember { mutableStateOf("") }
     var selectedCounterpartyId by remember { mutableStateOf<String?>(null) }
@@ -1016,7 +1016,7 @@ private fun SalesInvoicesScreen(
             Metric("Ожидается", formatMoney(unpaid) + " ₽", Ink, Modifier.weight(1f))
         } }
         if (pdfMessage.isNotBlank()) item { Text(pdfMessage, color = if (pdfMessage.startsWith("Ошибка")) MaterialTheme.colorScheme.error else Green, style = MaterialTheme.typography.bodySmall) }
-        if (!paymentOnly) item { SectionTitle(if (editingInvoiceId == null) "Новый счёт" else "Редактирование черновика") }
+        if (!paymentOnly) item { SectionTitle(if (editingInvoiceId == null) "Новый счёт" else "Редактирование счёта") }
         if (!paymentOnly) item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = itemType == InvoiceItemType.SERVICE, onClick = { itemType = InvoiceItemType.SERVICE }, label = { Text("Услуга") })
             FilterChip(selected = itemType == InvoiceItemType.GOODS, onClick = { itemType = InvoiceItemType.GOODS }, label = { Text("Товар") })
@@ -1128,7 +1128,7 @@ private fun SalesInvoicesScreen(
                     require(calculatedTotalKopecks > 0L) { "Итог счёта должен быть больше нуля" }
                     val lineItems = calculatedLines
                     val previous = invoices.firstOrNull { it.id == editingInvoiceId }
-                    require(previous == null || previous.status == InvoiceStatus.DRAFT) { "Редактировать можно только черновик" }
+                    // Existing status and payment link are retained when editing any saved invoice.
                     val invoice = SalesInvoice(
                         id = previous?.id ?: java.util.UUID.randomUUID().toString(),
                         number = number.trim(),
@@ -1139,13 +1139,15 @@ private fun SalesInvoicesScreen(
                         description = description.trim().ifBlank { lineItems.joinToString("; ") { it.description } },
                         amount = MoneyAmount.fromKopecks(calculatedTotalKopecks),
                         status = previous?.status ?: InvoiceStatus.DRAFT,
+                        paidDate = previous?.paidDate,
+                        linkedOperationId = previous?.linkedOperationId,
                         itemType = itemType,
                         lines = lineItems
                     )
                     invoice.validate()
                     if (previous == null) onAdd(invoice) else onUpdate(invoice)
                     editingInvoiceId = null
-                    number = "СЧ-${(invoices.size + if (previous == null) 2 else 1).toString().padStart(3, '0')}"
+                    number = nextDocumentNumber(invoices.map { it.number })
                     recipient = ""; inn = ""; selectedCounterpartyId = null; description = ""; amount = ""; invoiceLines = listOf(InvoiceLineDraft()); dueDate = ""; error = ""
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (editingInvoiceId == null) "Сохранить черновик" else "Сохранить изменения") }
@@ -1251,7 +1253,7 @@ private fun SalesInvoicesScreen(
                 }
             },
             confirmButton = {
-                if (invoice.status == InvoiceStatus.DRAFT) TextButton(onClick = {
+                TextButton(onClick = {
                     number = invoice.number
                     recipient = invoice.recipientName
                     inn = invoice.recipientInn.orEmpty()
@@ -1266,9 +1268,8 @@ private fun SalesInvoicesScreen(
                     openedInvoice = null
                     error = ""
                 }) { Text("Редактировать") }
-                else TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") }
             },
-            dismissButton = { if (invoice.status == InvoiceStatus.DRAFT) TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") } }
+            dismissButton = { TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") } }
         )
     }
 }
@@ -1506,6 +1507,13 @@ private fun saveAccounts(context: Context, values: List<BankAccount>) {
     val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("title", v.title); put("bank", v.bank) }) }
     securePreferences(context).edit().putString(ACCOUNTS_KEY, a.toString()).apply()
 }
+private fun nextDocumentNumber(existing: List<String>): String {
+    val maxNumber = existing.mapNotNull { value ->
+        Regex("(\\d+)\\s*$").find(value.trim())?.groupValues?.get(1)?.toLongOrNull()
+    }.maxOrNull() ?: 0L
+    return (maxNumber + 1L).toString()
+}
+
 private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
 
 
@@ -2487,7 +2495,7 @@ private fun WorkActsScreen(
     onSign: (String) -> Unit,
     onCancel: (String) -> Unit
 ) {
-    var number by remember(acts.size) { mutableStateOf("А-" + (acts.size + 1).toString().padStart(3, '0')) }
+    var number by remember(acts.size) { mutableStateOf(nextDocumentNumber(acts.map { it.number })) }
     var customer by remember { mutableStateOf("") }
     var inn by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
