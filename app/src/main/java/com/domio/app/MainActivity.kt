@@ -314,7 +314,7 @@ private fun FinarApp() {
                 "Документы" -> "Документы"
                 "Налоги" -> "Налоги"
                 "Реквизиты ИП" -> "Реквизиты ИП"
-                else -> "ФИНАР"
+                else -> "ФИНИП"
             }
             val parentTab = when(tab) {
                 "Контрагенты", "Счета" -> "Справочники"
@@ -339,7 +339,7 @@ private fun FinarApp() {
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(if (tab == "Обзор") "ФИНАР" else sectionTitle, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text(if (tab == "Обзор") "ФИНИП" else sectionTitle, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     Text(if (tab == "Обзор") "Финансы под контролем" else "Учёт ИП · " + sectionTitle.lowercase(),
                         color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
@@ -768,7 +768,7 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
             item.optString("recipientBik").takeIf { it.isNotBlank() }, item.optString("recipientAccount").takeIf { it.isNotBlank() },
             item.optString("recipientCorrespondentAccount").takeIf { it.isNotBlank() })
     }
-} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНИП", error) }
 
 private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     val array = JSONArray()
@@ -1239,7 +1239,7 @@ private fun SalesInvoicesScreen(
             }
         }
         if (!paymentOnly) item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
-        item { Text("Это внутренний реестр счетов. При отметке оплаты ФИНАР создаёт связанную доходную операцию и запись в рабочей КУДиР. Это не подтверждение поступления из банка: сверку выписки нужно выполнить отдельно. PDF-шаблон пока не является юридически проверенной формой.",
+        item { Text("Это внутренний реестр счетов. При отметке оплаты ФИНИП создаёт связанную доходную операцию и запись в рабочей КУДиР. Это не подтверждение поступления из банка: сверку выписки нужно выполнить отдельно. PDF-шаблон пока не является юридически проверенной формой.",
             color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
     }
     openedInvoice?.let { invoice ->
@@ -1505,7 +1505,7 @@ private fun loadCounterparties(context: Context): List<Counterparty> = try {
             it.optString("okved").takeIf(String::isNotBlank)
         )
     } }
-} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНИП", error) }
 private fun saveCounterparties(context: Context, values: List<Counterparty>) {
     val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply {
         put("id", v.id); put("inn", v.inn); put("name", v.name)
@@ -1519,7 +1519,7 @@ private fun saveCounterparties(context: Context, values: List<Counterparty>) {
 private fun loadAccounts(context: Context): List<BankAccount> = try {
     val a = JSONArray(securePreferences(context).getString(ACCOUNTS_KEY, "[]") ?: "[]")
     (0 until a.length()).map { i -> a.getJSONObject(i).let { BankAccount(it.getString("id"), it.getString("title"), it.getString("bank")) } }
-} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНИП", error) }
 private fun saveAccounts(context: Context, values: List<BankAccount>) {
     val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("title", v.title); put("bank", v.bank) }) }
     securePreferences(context).edit().putString(ACCOUNTS_KEY, a.toString()).apply()
@@ -1968,8 +1968,8 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
             InvoiceStatus.CANCELLED -> "Отменён"
         }, small)
         y += 18f
-        paragraph("Сформировано приложением ФИНАР. Это внутренний шаблон счёта; проверьте реквизиты и применимость налоговых формулировок перед отправкой.", small)
-        canvas.drawText("ФИНАР", margin, 800f, bold)
+        paragraph("Сформировано приложением ФИНИП. Это внутренний шаблон счёта; проверьте реквизиты и применимость налоговых формулировок перед отправкой.", small)
+        canvas.drawText("ФИНИП", margin, 800f, bold)
         document.finishPage(page)
         document.writeTo(output)
     } finally {
@@ -2089,7 +2089,7 @@ private fun TaxProfileScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("НАЛОГОВЫЙ ЦЕНТР", color = Color(0xFFC8EAE0), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Text("Налоги под контролем", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                    Text("ФИНАР пересчитывает суммы автоматически по операциям и проверенным расходам КУДиР.", color = Color(0xFFE0F2EC), style = MaterialTheme.typography.bodySmall)
+                    Text("ФИНИП пересчитывает суммы автоматически по операциям и проверенным расходам КУДиР.", color = Color(0xFFE0F2EC), style = MaterialTheme.typography.bodySmall)
                     if (latest != null) {
                         Spacer(Modifier.height(4.dp))
                         Text("Расчётный остаток УСН за год", color = Color(0xFFC8EAE0), style = MaterialTheme.typography.labelMedium)
@@ -2170,7 +2170,7 @@ private fun TaxProfileScreen(
 
         item { SectionTitle("Автоматический расчёт за ${profile.taxYear}") }
         if (automaticPeriods == null || fixedContribution == null || installments == null || calendarEvents == null) {
-            item { EmptyState("Нужна проверка налогового правила", "Для региона «" + profile.region + "» и " + profile.taxYear + " года пока нет подтверждённой записи в справочнике ФИНАР. Приложение не подставляет ставку наугад и не показывает недостоверный расчёт.") }
+            item { EmptyState("Нужна проверка налогового правила", "Для региона «" + profile.region + "» и " + profile.taxYear + " года пока нет подтверждённой записи в справочнике ФИНИП. Приложение не подставляет ставку наугад и не показывает недостоверный расчёт.") }
         } else {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2184,7 +2184,7 @@ private fun TaxProfileScreen(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Страховые взносы за год", color = Ink, fontWeight = FontWeight.Bold)
                         Text("${formatMoney(fixedContribution.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                        Text("Рекомендуемый взнос за квартал: ${formatMoney(installments.first().kopecks)} ₽. ФИНАР показывает план по кварталам, а обязательный срок фиксированного платежа — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Рекомендуемый взнос за квартал: ${formatMoney(installments.first().kopecks)} ₽. ФИНИП показывает план по кварталам, а обязательный срок фиксированного платежа — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         val paid = latest!!.fixedContributionsRecordedPaid.kopecks
                         Text("Отмечено как уплаченное в операциях: ${formatMoney(paid)} ₽", color = if (paid >= fixedContribution.kopecks) Green else Muted, fontWeight = FontWeight.SemiBold)
                         if (insurancePaymentOperations.isNotEmpty()) {
@@ -2309,7 +2309,7 @@ private fun TaxProfileScreen(
                 ) { Text("Сформировать платёжное поручение ЕНП · PDF") }
             }
             item {
-                Text("Реквизиты ЕНП встроены по публикациям ФНС 2026 года. Для оплаты откройте свой банк и перенесите реквизиты из поручения. Прямое списание из ФИНАР и автоматическое подтверждение банка пока не подключены; QR-код не генерируется без поддерживаемого банковского формата.",
+                Text("Реквизиты ЕНП встроены по публикациям ФНС 2026 года. Для оплаты откройте свой банк и перенесите реквизиты из поручения. Прямое списание из ФИНИП и автоматическое подтверждение банка пока не подключены; QR-код не генерируется без поддерживаемого банковского формата.",
                     color = Muted, style = MaterialTheme.typography.bodySmall)
             }
             if (paymentMessage.isNotBlank()) item { Text(paymentMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
@@ -2333,7 +2333,7 @@ private fun TaxProfileScreen(
             ) {}
         }
         item { InfoCard("НДС на УСН", "Порог освобождения в 2026 году — 20 млн ₽. При превышении требуется отдельный расчёт НДС.", "Проверить") {} }
-        item { Text("Автоматический расчёт УСН и страховых взносов включается только для региона и налогового года, по которым в ФИНАР добавлены проверенные правила. НДС после превышения порога, налоги и взносы с выплат работникам, имущество и транспорт требуют отдельных исходных данных и модулей; они не должны подменяться приблизительными суммами.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        item { Text("Автоматический расчёт УСН и страховых взносов включается только для региона и налогового года, по которым в ФИНИП добавлены проверенные правила. НДС после превышения порога, налоги и взносы с выплат работникам, имущество и транспорт требуют отдельных исходных данных и модулей; они не должны подменяться приблизительными суммами.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
     val storedAccruals = remember(accrualLedgerRevision) { loadTaxAccruals(context) }
     val storedAccrualPayments = remember(accrualLedgerRevision) { loadTaxAccrualPayments(context) }
@@ -2365,7 +2365,7 @@ private fun TaxProfileScreen(
                         dueDate = usnAccrualDueDate(profile.taxYear, periodIndex)
                     )
                     val balance = TaxAccrualLedger.balance(currentAccrual, storedAccrualPayments)
-                    Text("Учтено в ФИНАР: ${formatMoney(balance.confirmedPaid.kopecks)} ₽", color = Muted)
+                    Text("Учтено в ФИНИП: ${formatMoney(balance.confirmedPaid.kopecks)} ₽", color = Muted)
                     Text("Остаток по карточке: ${formatMoney(balance.remaining.kopecks)} ₽", color = Green, fontWeight = FontWeight.SemiBold)
                     Text("Статус: " + when (balance.status) {
                         com.finar.app.domain.TaxAccrualStatus.UNPAID -> "Не оплачено"
@@ -2430,7 +2430,7 @@ private fun TaxProfileScreen(
             title = { Text("Подтвердить оплату") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Внеси сумму из банковской квитанции или выписки. ФИНАР сохранит её как подтверждённую тобой оплату, но не будет выдавать её за автоматическую сверку с ЕНС.", color = Muted)
+                    Text("Внеси сумму из банковской квитанции или выписки. ФИНИП сохранит её как подтверждённую тобой оплату, но не будет выдавать её за автоматическую сверку с ЕНС.", color = Muted)
                     OutlinedTextField(
                         value = paymentEntryAmount,
                         onValueChange = { paymentEntryAmount = it.filter { ch -> ch.isDigit() || ch == ',' || ch == '.' } },
@@ -2576,7 +2576,7 @@ private fun writeEnpPaymentOrderPdf(context: Context, uri: android.net.Uri, orde
         }
         canvas.drawText("ПЛАТЁЖНОЕ ПОРУЧЕНИЕ · ЕДИНЫЙ НАЛОГОВЫЙ ПЛАТЁЖ", 36f, y, bold)
         y += 26f
-        line("Статус документа", "Подготовлено ФИНАР для самостоятельного заполнения/оплаты в банке. Не является подтверждением исполнения.")
+        line("Статус документа", "Подготовлено ФИНИП для самостоятельного заполнения/оплаты в банке. Не является подтверждением исполнения.")
         line("Дата и сумма", "${order.paymentDate} · ${order.amount.toDecimalRubles().toPlainString()} RUB", true)
         line("Плательщик (поле 8)", if (order.payerName.trim().endsWith("(ИП)")) order.payerName else "${order.payerName.trim()} (ИП)", true)
         line("ИНН плательщика", order.payerInn)
@@ -2601,12 +2601,12 @@ private fun writeEnpPaymentOrderPdf(context: Context, uri: android.net.Uri, orde
         line("Статус плательщика (поле 101)", order.recipient.payerStatus)
         line("Основание / период / документ / дата (поля 106–109)", "0 / 0 / 0 / 0")
         line("Назначение платежа (поле 24)", order.recipient.paymentPurpose, true)
-        line("Расчётное назначение в ФИНАР", order.taxPeriodTitle)
+        line("Расчётное назначение в ФИНИП", order.taxPeriodTitle)
         y += 12f
         line("Источник реквизитов", order.recipient.sourceVersion)
         line("Важно", "ЕНП зачисляется на единый налоговый счёт. ФНС распределяет деньги по установленной очередности, а не по названию квартала в этом документе.")
         line("Перед оплатой", "Сверьте ИНН плательщика, сумму и актуальное сальдо ЕНС. С 01.04.2026 поле 102 для ЕНП заполняется значением 0.")
-        canvas.drawText("ФИНАР · внутренний подготовительный документ, не официальный банковский бланк", 36f, 810f, paint)
+        canvas.drawText("ФИНИП · внутренний подготовительный документ, не официальный банковский бланк", 36f, 810f, paint)
         document.finishPage(page)
         document.writeTo(output)
     } finally {
