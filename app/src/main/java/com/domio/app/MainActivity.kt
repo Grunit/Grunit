@@ -47,6 +47,9 @@ import com.finar.app.domain.SalesInvoice
 import com.finar.app.domain.InvoiceStatus
 import com.finar.app.domain.WorkAct
 import com.finar.app.domain.WorkActStatus
+import com.finar.app.domain.InvoiceItemType
+import com.finar.app.domain.GoodsDeliveryNote
+import com.finar.app.domain.DeliveryNoteStatus
 import com.finar.app.domain.TaxCalendarPlanner
 import com.finar.app.domain.UsnTaxCalculator
 import com.finar.app.domain.UsnPeriodInput
@@ -98,6 +101,7 @@ private const val TAX_PROFILE_KEY = "tax_profile_v1"
 private const val KUDIR_KEY = "kudir_entries_v1"
 private const val INVOICES_KEY = "sales_invoices_v1"
 private const val WORK_ACTS_KEY = "work_acts_v1"
+private const val DELIVERY_NOTES_KEY = "delivery_notes_v1"
 private const val IP_REQUISITES_KEY = "ip_requisites_v1"
 private const val DADATA_API_KEY_PREF = "dadata_api_key_v1"
 
@@ -158,6 +162,8 @@ private fun FinarApp() {
     var kudirEntries by remember { mutableStateOf(loadKudirEntries(context)) }
     var invoices by remember { mutableStateOf(loadInvoices(context)) }
     var workActs by remember { mutableStateOf(loadWorkActs(context)) }
+    var deliveryNotes by remember { mutableStateOf(loadDeliveryNotes(context)) }
+    var invoicePaymentFocus by remember { mutableStateOf(false) }
     var selectedInvoiceForPdf by remember { mutableStateOf<String?>(null) }
     var invoicePdfMessage by remember { mutableStateOf("") }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
@@ -180,6 +186,7 @@ private fun FinarApp() {
     LaunchedEffect(kudirEntries) { saveKudirEntries(context, kudirEntries) }
     LaunchedEffect(invoices) { saveInvoices(context, invoices) }
     LaunchedEffect(workActs) { saveWorkActs(context, workActs) }
+    LaunchedEffect(deliveryNotes) { saveDeliveryNotes(context, deliveryNotes) }
     val kudirDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val targetId = selectedKudirDocumentId
         if (uri != null && targetId != null) {
@@ -267,14 +274,13 @@ private fun FinarApp() {
                 "Счета" -> "Банковские счета"
                 "КУДиР" -> "Книга учёта"
                 "Документы" -> "Документы"
-                "Акты" -> "Акты выполненных работ"
                 "Налоги" -> "Налоги"
                 "Реквизиты ИП" -> "Реквизиты ИП"
                 else -> "ФИНАР"
             }
             val parentTab = when(tab) {
                 "Контрагенты", "Счета" -> "Справочники"
-                "КУДиР", "Документы", "Акты", "Налоги", "Реквизиты ИП" -> "Ещё"
+                "КУДиР", "Документы", "Налоги", "Реквизиты ИП" -> "Ещё"
                 else -> null
             }
             Row(
@@ -320,7 +326,9 @@ private fun FinarApp() {
                     } }
                     item { SectionTitle("Быстрые действия") }
                     item { InfoCard("Добавить операцию", "Зафиксировать поступление или расход", "Добавить") { tab = "Операции" } }
-                    item { InfoCard("Контрагент по ИНН", "Подготовить карточку контрагента", "Открыть") { tab = "Контрагенты" } }
+                    item { InfoCard("Контрагенты", "Клиенты, поставщики и поиск по ИНН", "Открыть") { tab = "Контрагенты" } }
+                    item { InfoCard("Выставить счёт", "Создать счёт на товары или услуги", "Открыть") { invoicePaymentFocus = false; tab = "Документы" } }
+                    item { InfoCard("Оплатить счёт", "Открыть выставленные счета, ожидающие оплаты", "Открыть") { invoicePaymentFocus = true; tab = "Документы" } }
                     item { InfoCard("Налоговый календарь", "Сроки и расчёты появятся после настройки налогового профиля", "Открыть") { tab = "Налоги" } }
                     item { SectionTitle("Последние операции") }
                     if(entries.isEmpty()) item { EmptyState("Операций пока нет", "Добавьте первое поступление или расход.") }
@@ -346,7 +354,7 @@ private fun FinarApp() {
                         FilterChip(selected = direction == LedgerDirection.EXPENSE, onClick = { direction = LedgerDirection.EXPENSE }, label = { Text("Расход") })
                     } }
                     item { OutlinedTextField(note, { note = it; error = "" }, label = { Text("Назначение операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-                    item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                    if (!paymentOnly) item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { Text("Категория операции", color = Ink, fontWeight = FontWeight.SemiBold) }
                     item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Налоги", "Прочие расходы")
@@ -419,10 +427,8 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { SectionTitle("Все разделы") }
                     item { InfoCard("КУДиР", "Книга учёта доходов и расходов · проверка расходов", "Открыть") { tab = "КУДиР" } }
                     item { InfoCard("Документы", "Счета на оплату и реестр документов", "Открыть") { tab = "Документы" } }
-                    item { InfoCard("Акты выполненных работ", "Создание и учёт актов, статусы подписания", "Открыть") { tab = "Акты" } }
                     item { InfoCard("Налоги", "Налоговый профиль и расчёты", "Открыть") { tab = "Налоги" } }
                     item { InfoCard("Реквизиты ИП", "Данные предпринимателя и банковские реквизиты для документов", "Заполнить") { tab = "Реквизиты ИП" } }
-                    item { InfoCard("Контрагенты", "Клиенты и поставщики", "Открыть") { tab = "Контрагенты" } }
                     item { InfoCard("Банковские счета", "Справочник расчётных счетов", "Открыть") { tab = "Счета" } }
                 }
                 "Контрагенты" -> CounterpartiesScreen(
@@ -487,6 +493,21 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 )
                 "Документы" -> SalesInvoicesScreen(
                     invoices = invoices,
+                    paymentOnly = invoicePaymentFocus,
+                    acts = workActs,
+                    deliveryNotes = deliveryNotes,
+                    onCreateAct = { invoice ->
+                        if (workActs.none { it.linkedInvoiceId == invoice.id }) {
+                            val act = WorkAct(java.util.UUID.randomUUID().toString(), invoice.number, LocalDate.now(), invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount, linkedInvoiceId = invoice.id)
+                            act.validate(); workActs = listOf(act) + workActs
+                        }
+                    },
+                    onCreateDeliveryNote = { invoice ->
+                        if (deliveryNotes.none { it.linkedInvoiceId == invoice.id }) {
+                            val note = GoodsDeliveryNote(java.util.UUID.randomUUID().toString(), invoice.number, LocalDate.now(), invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount, linkedInvoiceId = invoice.id)
+                            note.validate(); deliveryNotes = listOf(note) + deliveryNotes
+                        }
+                    },
                     onAdd = { invoice -> invoices = invoices + invoice },
                     onIssue = { id -> invoices = invoices.map { if (it.id == id) it.issue() else it } },
                     onPaid = { id ->
@@ -520,12 +541,6 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         }
                     },
                     pdfMessage = invoicePdfMessage
-                )
-                "Акты" -> WorkActsScreen(
-                    acts = workActs,
-                    onAdd = { act -> workActs = listOf(act) + workActs },
-                    onSign = { id -> workActs = workActs.map { if (it.id == id) it.sign() else it } },
-                    onCancel = { id -> workActs = workActs.map { if (it.id == id) it.cancel() else it } }
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
                 else -> TaxProfileScreen(context)
@@ -645,7 +660,8 @@ private fun loadInvoices(context: Context): List<SalesInvoice> = try {
             amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
             status = InvoiceStatus.valueOf(item.getString("status")),
             paidDate = item.optString("paidDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
-            linkedOperationId = item.optString("linkedOperationId").takeIf { it.isNotBlank() }
+            linkedOperationId = item.optString("linkedOperationId").takeIf { it.isNotBlank() },
+            itemType = runCatching { InvoiceItemType.valueOf(item.optString("itemType", "SERVICE")) }.getOrDefault(InvoiceItemType.SERVICE)
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр счетов", error) }
@@ -659,7 +675,7 @@ private fun saveInvoices(context: Context, invoices: List<SalesInvoice>) {
             put("dueDate", invoice.dueDate?.toString()); put("recipientName", invoice.recipientName)
             put("recipientInn", invoice.recipientInn); put("description", invoice.description)
             put("amountKopecks", invoice.amount.kopecks); put("status", invoice.status.name)
-            put("paidDate", invoice.paidDate?.toString()); put("linkedOperationId", invoice.linkedOperationId)
+            put("paidDate", invoice.paidDate?.toString()); put("linkedOperationId", invoice.linkedOperationId); put("itemType", invoice.itemType.name)
         })
     }
     check(securePreferences(context).edit().putString(INVOICES_KEY, array.toString()).commit()) { "Не удалось сохранить счета" }
@@ -733,6 +749,11 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 @Composable
 private fun SalesInvoicesScreen(
     invoices: List<SalesInvoice>,
+    paymentOnly: Boolean,
+    acts: List<WorkAct>,
+    deliveryNotes: List<GoodsDeliveryNote>,
+    onCreateAct: (SalesInvoice) -> Unit,
+    onCreateDeliveryNote: (SalesInvoice) -> Unit,
     onAdd: (SalesInvoice) -> Unit,
     onIssue: (String) -> Unit,
     onPaid: (String) -> Unit,
@@ -747,6 +768,7 @@ private fun SalesInvoicesScreen(
     var description by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf("") }
+    var itemType by remember { mutableStateOf(InvoiceItemType.SERVICE) }
     var error by remember { mutableStateOf("") }
     var invoiceSearch by remember { mutableStateOf("") }
     var invoiceFilter by remember { mutableStateOf("Все") }
@@ -762,23 +784,27 @@ private fun SalesInvoicesScreen(
             "Отменены" -> invoice.status == InvoiceStatus.CANCELLED
             else -> true
         }
-        matchesQuery && matchesStatus
+        matchesQuery && matchesStatus && (!paymentOnly || invoice.status == InvoiceStatus.ISSUED)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { SectionTitle("Счета на оплату") }
+        item { SectionTitle(if (paymentOnly) "Оплата выставленных счетов" else "Счета на оплату") }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Metric("Выставлено", invoices.count { it.status == InvoiceStatus.ISSUED }.toString(), Green, Modifier.weight(1f))
             Metric("Ожидается", formatMoney(unpaid) + " ₽", Ink, Modifier.weight(1f))
         } }
         if (pdfMessage.isNotBlank()) item { Text(pdfMessage, color = if (pdfMessage.startsWith("Ошибка")) MaterialTheme.colorScheme.error else Green, style = MaterialTheme.typography.bodySmall) }
-        item { SectionTitle("Новый счёт") }
-        item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        if (!paymentOnly) item { SectionTitle("Новый счёт") }
+        if (!paymentOnly) item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = itemType == InvoiceItemType.SERVICE, onClick = { itemType = InvoiceItemType.SERVICE }, label = { Text("Услуга") })
+            FilterChip(selected = itemType == InvoiceItemType.GOODS, onClick = { itemType = InvoiceItemType.GOODS }, label = { Text("Товар") })
+        } }
+        if (!paymentOnly) item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
         item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(dueDate, { dueDate = it; error = "" }, label = { Text("Срок оплаты (ГГГГ-ММ-ДД, необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item {
+        if (!paymentOnly) item { OutlinedTextField(dueDate, { dueDate = it; error = "" }, label = { Text("Срок оплаты (ГГГГ-ММ-ДД, необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item {
             Button(onClick = {
                 try {
                     require(invoices.none { it.number.equals(number.trim(), ignoreCase = true) }) {
@@ -792,7 +818,8 @@ private fun SalesInvoicesScreen(
                         recipientName = recipient.trim(),
                         recipientInn = inn.trim().takeIf { it.isNotBlank() },
                         description = description.trim(),
-                        amount = MoneyAmount.parseRubles(amount)
+                        amount = MoneyAmount.parseRubles(amount),
+                        itemType = itemType
                     )
                     invoice.validate()
                     onAdd(invoice)
@@ -801,7 +828,7 @@ private fun SalesInvoicesScreen(
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
         }
-        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (!paymentOnly && error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         item { SectionTitle("Реестр счетов · ${invoices.size}") }
         if (invoices.isNotEmpty()) {
             item { OutlinedTextField(invoiceSearch, { invoiceSearch = it }, label = { Text("Поиск по номеру, получателю или ИНН") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
@@ -830,7 +857,18 @@ private fun SalesInvoicesScreen(
                         }
                         Text(formatMoney(invoice.amount.kopecks) + " ₽", color = Green, fontWeight = FontWeight.Bold)
                     }
-                    Text(invoice.description, color = Ink)
+                    Text((if (invoice.itemType == InvoiceItemType.SERVICE) "Услуга: " else "Товар: ") + invoice.description, color = Ink)
+                    val generatedAct = acts.firstOrNull { it.linkedInvoiceId == invoice.id }
+                    val generatedNote = deliveryNotes.firstOrNull { it.linkedInvoiceId == invoice.id }
+                    when (invoice.itemType) {
+                        InvoiceItemType.SERVICE -> if (generatedAct != null) Text("Акт выполненных работ №${generatedAct.number} · ${generatedAct.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                        InvoiceItemType.GOODS -> if (generatedNote != null) Text("Товарная накладная №${generatedNote.number} · ${generatedNote.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (invoice.status != InvoiceStatus.CANCELLED) {
+                        TextButton(onClick = { if (invoice.itemType == InvoiceItemType.SERVICE) onCreateAct(invoice) else onCreateDeliveryNote(invoice) }, enabled = generatedAct == null && generatedNote == null) {
+                            Text(if (invoice.itemType == InvoiceItemType.SERVICE) "Создать акт по счёту" else "Создать товарную накладную")
+                        }
+                    }
                     Text("Дата: ${invoice.issueDate}" + (invoice.dueDate?.let { " · оплатить до $it" } ?: ""),
                         color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                     Text(statusText, color = if (invoice.status == InvoiceStatus.PAID) Green else Color(0xFF8A5A20),
@@ -850,7 +888,7 @@ private fun SalesInvoicesScreen(
                 }
             }
         }
-        item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
+        if (!paymentOnly) item { InfoCard("КУДиР", "Рабочая книга доходов и расходов", "Открыть") { onOpenKudir() } }
         item { Text("Это внутренний реестр счетов. При отметке оплаты ФИНАР создаёт связанную доходную операцию и запись в рабочей КУДиР. Это не подтверждение поступления из банка: сверку выписки нужно выполнить отдельно. PDF-шаблон пока не является юридически проверенной формой.",
             color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
     }
