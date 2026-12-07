@@ -85,4 +85,14 @@ class TaxProfileTest {
         assertEquals(emptyList<String>(), reference?.incomeMinusExpensesRates)
     }
 
+    @Test fun dadataRegionAndTypeAreNormalizedToTaxRegionNames() {
+        assertEquals("Тюменская область", RussianTaxRegions.fromDaData("Тюменская", "область"))
+        assertEquals("Москва", RussianTaxRegions.fromDaData("Москва", "город"))
+        assertEquals("Республика Татарстан", RussianTaxRegions.fromDaData("Татарстан", "республика"))
+    }
+
+    @Test fun unknownDadataRegionIsNotGuessed() {
+        assertEquals(null, RussianTaxRegions.fromDaData("Неизвестный регион", "область"))
+    }
+
 }
