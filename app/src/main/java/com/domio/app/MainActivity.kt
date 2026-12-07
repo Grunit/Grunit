@@ -86,25 +86,30 @@ private fun FinarApp() {
     Scaffold(
         containerColor = Canvas,
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                listOf("Обзор", "Операции", "Контрагенты", "Счета", "Документы", "Налоги").forEach { item ->
-                    NavigationBarItem(
-                        selected = tab == item, onClick = { tab = item },
-                        icon = { Text(when(item) { "Обзор" -> "⌂"; "Операции" -> "₽"; "Контрагенты" -> "♙"; "Счета" -> "▣"; "Документы" -> "▤"; else -> "▦" }) },
-                        label = { Text(item, maxLines = 1) }
-                    )
+            NavigationBar(containerColor = Color.White, tonalElevation = 10.dp) {
+                val tabs = listOf("Обзор", "Операции", "Справочники", "Ещё")
+                tabs.forEach { item ->
+                    NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")),
+                        onClick = { tab = item },
+                        icon = { Text(when(item) { "Обзор" -> "⌂"; "Операции" -> "₽"; "Справочники" -> "♙"; else -> "•••" }) },
+                        label = { Text(item, maxLines = 1) })
                 }
             }
         }
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            Column(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 20.dp, vertical = 16.dp)) {
-                Text("ФИНАР", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-                Text("Финансы и бухгалтерия ИП", color = Color(0xFFCAD7E8))
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("ФИНАР  ↗", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Text("Финансы под контролем", color = Color(0xFF718096), style = MaterialTheme.typography.labelSmall)
+                }
+                Surface(color = Color(0xFFE5F4EF), shape = RoundedCornerShape(50)) {
+                    Text("● Локальный режим", Modifier.padding(horizontal = 10.dp, vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelSmall)
+                }
             }
             when(tab) {
                 "Обзор" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { Text("Финансовый обзор", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+                    item { Column { Text("Добрый день!", color = Color(0xFF718096)); Text("Финансовый обзор", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) } }
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(20.dp)) {
                             Column(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -169,6 +174,18 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { SectionTitle("История операций") }
                     if(entries.isEmpty()) item { EmptyState("История пуста", "Сохранённые операции будут отображаться здесь.") }
                     items(entries, key = { it.id }) { entry -> OperationCard(entry, counterparties.firstOrNull { it.id == entry.counterpartyId }?.name, accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank }) }
+                }
+                "Справочники" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { SectionTitle("Справочники") }
+                    item { InfoCard("Контрагенты", "Клиенты, поставщики и ИНН", "Открыть") { tab = "Контрагенты" } }
+                    item { InfoCard("Банковские счета", "Счета для привязки к операциям", "Открыть") { tab = "Счета" } }
+                }
+                "Ещё" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { SectionTitle("Все разделы") }
+                    item { InfoCard("Документы", "Счета, акты и накладные", "Открыть") { tab = "Документы" } }
+                    item { InfoCard("Налоги", "Налоговый профиль и расчёты", "Открыть") { tab = "Налоги" } }
+                    item { InfoCard("Контрагенты", "Клиенты и поставщики", "Открыть") { tab = "Контрагенты" } }
+                    item { InfoCard("Банковские счета", "Справочник расчётных счетов", "Открыть") { tab = "Счета" } }
                 }
                 "Контрагенты" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Контрагенты") }
@@ -284,7 +301,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
 }
 @Composable private fun OperationCard(entry: StoredOperation, counterpartyName: String? = null, accountName: String? = null) {
     val positive = entry.direction == LedgerDirection.INCOME
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6ECEF))) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(entry.description, color = Ink, fontWeight = FontWeight.SemiBold)
