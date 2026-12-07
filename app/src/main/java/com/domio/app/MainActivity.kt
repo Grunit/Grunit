@@ -45,6 +45,8 @@ import com.finar.app.domain.KudirExpenseStatus
 import com.finar.app.domain.KudirCsvExporter
 import com.finar.app.domain.SalesInvoice
 import com.finar.app.domain.InvoiceStatus
+import com.finar.app.domain.WorkAct
+import com.finar.app.domain.WorkActStatus
 import com.finar.app.domain.IpRequisites
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,6 +93,7 @@ private const val ACCOUNTS_KEY = "accounts_v1"
 private const val TAX_PROFILE_KEY = "tax_profile_v1"
 private const val KUDIR_KEY = "kudir_entries_v1"
 private const val INVOICES_KEY = "sales_invoices_v1"
+private const val WORK_ACTS_KEY = "work_acts_v1"
 private const val IP_REQUISITES_KEY = "ip_requisites_v1"
 private const val DADATA_API_KEY_PREF = "dadata_api_key_v1"
 
@@ -151,6 +154,7 @@ private fun FinarApp() {
     var bankImportMessage by remember { mutableStateOf("") }
     var kudirEntries by remember { mutableStateOf(loadKudirEntries(context)) }
     var invoices by remember { mutableStateOf(loadInvoices(context)) }
+    var workActs by remember { mutableStateOf(loadWorkActs(context)) }
     var selectedInvoiceForPdf by remember { mutableStateOf<String?>(null) }
     var invoicePdfMessage by remember { mutableStateOf("") }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
@@ -172,6 +176,7 @@ private fun FinarApp() {
     }
     LaunchedEffect(kudirEntries) { saveKudirEntries(context, kudirEntries) }
     LaunchedEffect(invoices) { saveInvoices(context, invoices) }
+    LaunchedEffect(workActs) { saveWorkActs(context, workActs) }
     val kudirDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val targetId = selectedKudirDocumentId
         if (uri != null && targetId != null) {
@@ -259,13 +264,14 @@ private fun FinarApp() {
                 "Счета" -> "Банковские счета"
                 "КУДиР" -> "Книга учёта"
                 "Документы" -> "Документы"
+                "Акты" -> "Акты выполненных работ"
                 "Налоги" -> "Налоги"
                 "Реквизиты ИП" -> "Реквизиты ИП"
                 else -> "ФИНАР"
             }
             val parentTab = when(tab) {
                 "Контрагенты", "Счета" -> "Справочники"
-                "КУДиР", "Документы", "Налоги", "Реквизиты ИП" -> "Ещё"
+                "КУДиР", "Документы", "Акты", "Налоги", "Реквизиты ИП" -> "Ещё"
                 else -> null
             }
             Row(
@@ -409,7 +415,8 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 "Ещё" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { SectionTitle("Все разделы") }
                     item { InfoCard("КУДиР", "Книга учёта доходов и расходов · проверка расходов", "Открыть") { tab = "КУДиР" } }
-                    item { InfoCard("Документы", "Счета, акты и накладные", "Открыть") { tab = "Документы" } }
+                    item { InfoCard("Документы", "Счета на оплату и реестр документов", "Открыть") { tab = "Документы" } }
+                    item { InfoCard("Акты выполненных работ", "Создание и учёт актов, статусы подписания", "Открыть") { tab = "Акты" } }
                     item { InfoCard("Налоги", "Налоговый профиль и расчёты", "Открыть") { tab = "Налоги" } }
                     item { InfoCard("Реквизиты ИП", "Данные предпринимателя и банковские реквизиты для документов", "Заполнить") { tab = "Реквизиты ИП" } }
                     item { InfoCard("Контрагенты", "Клиенты и поставщики", "Открыть") { tab = "Контрагенты" } }
@@ -501,6 +508,12 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         }
                     },
                     pdfMessage = invoicePdfMessage
+                )
+                "Акты" -> WorkActsScreen(
+                    acts = workActs,
+                    onAdd = { act -> workActs = listOf(act) + workActs },
+                    onSign = { id -> workActs = workActs.map { if (it.id == id) it.sign() else it } },
+                    onCancel = { id -> workActs = workActs.map { if (it.id == id) it.cancel() else it } }
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
                 else -> TaxProfileScreen(context)
@@ -638,6 +651,39 @@ private fun saveInvoices(context: Context, invoices: List<SalesInvoice>) {
         })
     }
     check(securePreferences(context).edit().putString(INVOICES_KEY, array.toString()).commit()) { "Не удалось сохранить счета" }
+}
+
+private fun loadWorkActs(context: Context): List<WorkAct> = try {
+    val raw = securePreferences(context).getString(WORK_ACTS_KEY, "[]") ?: "[]"
+    val array = JSONArray(raw)
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        WorkAct(
+            id = item.getString("id"),
+            number = item.getString("number"),
+            actDate = LocalDate.parse(item.getString("actDate")),
+            customerName = item.getString("customerName"),
+            customerInn = item.optString("customerInn").takeIf { it.isNotBlank() },
+            description = item.getString("description"),
+            amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
+            status = WorkActStatus.valueOf(item.getString("status")),
+            linkedInvoiceId = item.optString("linkedInvoiceId").takeIf { it.isNotBlank() }
+        ).also { it.validate() }
+    }
+} catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр актов", error) }
+
+private fun saveWorkActs(context: Context, acts: List<WorkAct>) {
+    val array = JSONArray()
+    acts.forEach { act ->
+        act.validate()
+        array.put(JSONObject().apply {
+            put("id", act.id); put("number", act.number); put("actDate", act.actDate.toString())
+            put("customerName", act.customerName); put("customerInn", act.customerInn)
+            put("description", act.description); put("amountKopecks", act.amount.kopecks)
+            put("status", act.status.name); put("linkedInvoiceId", act.linkedInvoiceId)
+        })
+    }
+    check(securePreferences(context).edit().putString(WORK_ACTS_KEY, array.toString()).commit()) { "Не удалось сохранить акты" }
 }
 
 private fun loadKudirEntries(context: Context): List<KudirEntry> = try {
@@ -1447,5 +1493,106 @@ private fun EditOperationDialog(
             }
             if (action.isNotBlank()) Text(action, color = Green, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+
+@Composable
+private fun WorkActsScreen(
+    acts: List<WorkAct>,
+    onAdd: (WorkAct) -> Unit,
+    onSign: (String) -> Unit,
+    onCancel: (String) -> Unit
+) {
+    var number by remember(acts.size) { mutableStateOf("А-" + (acts.size + 1).toString().padStart(3, '0')) }
+    var customer by remember { mutableStateOf("") }
+    var inn by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("Все") }
+    var error by remember { mutableStateOf("") }
+    val visible = acts.filter { act ->
+        val query = search.trim()
+        val matchesQuery = query.isBlank() || listOf(act.number, act.customerName, act.customerInn.orEmpty(), act.description)
+            .any { it.contains(query, ignoreCase = true) }
+        val matchesFilter = when (filter) {
+            "Черновики" -> act.status == WorkActStatus.DRAFT
+            "Подписаны" -> act.status == WorkActStatus.SIGNED
+            "Отменены" -> act.status == WorkActStatus.CANCELLED
+            else -> true
+        }
+        matchesQuery && matchesFilter
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("Акты выполненных работ") }
+        item { Text("Создавайте записи об оказанных услугах и выполненных работах. Отметка «подписан» ведёт реестр, но не является электронной подписью.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+        item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер акта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(customer, { customer = it; error = "" }, label = { Text("Заказчик") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН заказчика (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("Что выполнено") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        item { OutlinedTextField(amount, { amount = it; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item {
+            Button(onClick = {
+                runCatching {
+                    val act = WorkAct(
+                        id = java.util.UUID.randomUUID().toString(),
+                        number = number.trim(),
+                        actDate = LocalDate.now(),
+                        customerName = customer.trim(),
+                        customerInn = inn.trim().takeIf { it.isNotBlank() },
+                        description = description.trim(),
+                        amount = MoneyAmount.parseRubles(amount)
+                    )
+                    act.validate()
+                    require(acts.none { it.number.equals(act.number, ignoreCase = true) }) { "Акт с таким номером уже есть" }
+                    act
+                }.onSuccess { act ->
+                    onAdd(act)
+                    number = "А-" + (acts.size + 2).toString().padStart(3, '0')
+                    customer = ""; inn = ""; description = ""; amount = ""; error = "Черновик акта сохранён"
+                }.onFailure { error = it.message ?: "Проверьте заполнение полей" }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик акта") }
+        }
+        if (error.isNotBlank()) item { Text(error, color = if (error == "Черновик акта сохранён") Green else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        item { SectionTitle("Реестр актов · " + acts.size) }
+        if (acts.isNotEmpty()) {
+            item { OutlinedTextField(search, { search = it }, label = { Text("Поиск по номеру, заказчику или ИНН") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Все", "Черновики", "Подписаны", "Отменены").forEach { value ->
+                    item { FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) }) }
+                }
+            } }
+        }
+        if (acts.isEmpty()) item { EmptyState("Актов пока нет", "Создайте первый черновик выше.") }
+        else if (visible.isEmpty()) item { EmptyState("Акты не найдены", "Измените запрос или фильтр.") }
+        items(visible.sortedByDescending { it.actDate }, key = { it.id }) { act ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Акт №" + act.number, color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text(when (act.status) {
+                            WorkActStatus.DRAFT -> "Черновик"
+                            WorkActStatus.SIGNED -> "Отмечен подписанным"
+                            WorkActStatus.CANCELLED -> "Отменён"
+                        }, color = when (act.status) {
+                            WorkActStatus.DRAFT -> Color(0xFF9A6700)
+                            WorkActStatus.SIGNED -> Green
+                            WorkActStatus.CANCELLED -> MaterialTheme.colorScheme.error
+                        }, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(act.customerName + (act.customerInn?.let { " · ИНН " + it } ?: ""), color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                    Text(act.description, color = Ink)
+                    Text(act.amount.toDecimalRubles().toPlainString() + " ₽ · " + act.actDate, color = Ink, fontWeight = FontWeight.SemiBold)
+                    if (act.status == WorkActStatus.DRAFT) Row {
+                        TextButton(onClick = { onSign(act.id) }) { Text("Отметить подписанным") }
+                        TextButton(onClick = { onCancel(act.id) }) { Text("Отменить") }
+                    } else if (act.status == WorkActStatus.SIGNED) {
+                        TextButton(onClick = { onCancel(act.id) }) { Text("Отменить акт") }
+                    }
+                }
+            }
+        }
+        item { Text("Это внутренний реестр. Печатный юридически проверенный шаблон акта, ЭДО и электронная подпись — отдельные задачи.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
     }
 }
