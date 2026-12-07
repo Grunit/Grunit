@@ -83,7 +83,8 @@ private data class StoredOperation(
     val updatedAt: String? = null,
     val editHistory: List<String> = emptyList(),
     val source: LedgerSource = LedgerSource.MANUAL,
-    val importFingerprint: String? = null
+    val importFingerprint: String? = null,
+    val counterpartyName: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -189,7 +190,7 @@ private fun FinarApp() {
                     item { SectionTitle("Последние операции") }
                     if(entries.isEmpty()) item { EmptyState("Операций пока нет", "Добавьте первое поступление или расход.") }
                     items(entries.take(5), key = { it.id }) { entry -> OperationCard(entry,
-                        counterparties.firstOrNull { it.id == entry.counterpartyId }?.name,
+                        counterparties.firstOrNull { it.id == entry.counterpartyId }?.name ?: entry.counterpartyName,
                         accounts.firstOrNull { it.id == entry.accountId }?.let { it.title + " · " + it.bank },
                         entries.any { it.reversalOfId == entry.id },
                         { entries = reverseOperation(entry, entries) },
@@ -351,6 +352,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             description = tx.description,
                             category = "Импорт банка",
                             counterpartyId = tx.counterpartyName?.let { name -> counterparties.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id },
+                            counterpartyName = tx.counterpartyName,
                             source = LedgerSource.BANK_IMPORT,
                             importFingerprint = tx.fingerprint
                         )
@@ -403,7 +405,7 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } }, runCatching { LedgerSource.valueOf(item.optString("source", "MANUAL")) }.getOrDefault(LedgerSource.MANUAL), item.optString("importFingerprint").takeIf { it.isNotBlank() })
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } }, runCatching { LedgerSource.valueOf(item.optString("source", "MANUAL")) }.getOrDefault(LedgerSource.MANUAL), item.optString("importFingerprint").takeIf { it.isNotBlank() }, item.optString("counterpartyName").takeIf { it.isNotBlank() })
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 
@@ -412,7 +414,7 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     entries.forEach { entry ->
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
-            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt); put("editHistory", JSONArray(entry.editHistory)); put("source", entry.source.name); put("importFingerprint", entry.importFingerprint)
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt); put("editHistory", JSONArray(entry.editHistory)); put("source", entry.source.name); put("importFingerprint", entry.importFingerprint); put("counterpartyName", entry.counterpartyName)
         })
     }
     securePreferences(context).edit().putString(ENTRIES_KEY, array.toString()).apply()
