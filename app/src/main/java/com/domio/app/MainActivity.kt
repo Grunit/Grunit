@@ -1637,6 +1637,16 @@ private fun CounterpartiesScreen(
             .any { it.contains(query, ignoreCase = true) }
     }
     val regionalTaxInfo = com.finar.app.domain.RegionalUsnRateReference.find(region)
+    val bankCheckMessage = when {
+        bik.isBlank() && bankAccount.isBlank() && correspondentAccount.isBlank() -> "Банковские реквизиты можно добавить сейчас или позже"
+        bik.length != 9 -> "БИК должен содержать 9 цифр"
+        bankAccount.length != 20 -> "Расчётный счёт должен содержать 20 цифр"
+        !isValidRussianBankAccount(bik, bankAccount) -> "Проверьте контрольную сумму расчётного счёта"
+        correspondentAccount.isNotBlank() && correspondentAccount.length != 20 -> "Корреспондентский счёт должен содержать 20 цифр"
+        correspondentAccount.isNotBlank() && !isValidRussianBankAccount(bik, correspondentAccount) -> "Проверьте контрольную сумму корреспондентского счёта"
+        else -> "Формат и контрольные суммы реквизитов прошли проверку"
+    }
+    val bankCheckPassed = bankCheckMessage.startsWith("Формат")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Контрагенты") }
         item { Text("Введи ИНН и получи реквизиты из DaData. Проверь данные перед сохранением.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
@@ -1742,7 +1752,15 @@ private fun CounterpartiesScreen(
         item { OutlinedTextField(bik, { bik = it.filter(Char::isDigit).take(9) }, label = { Text("БИК · 9 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(bankAccount, { bankAccount = it.filter(Char::isDigit).take(20) }, label = { Text("Расчётный счёт · 20 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(correspondentAccount, { correspondentAccount = it.filter(Char::isDigit).take(20) }, label = { Text("Корреспондентский счёт · 20 цифр") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { Text("Проверка контролирует формат и контрольную сумму счёта. Она не подтверждает владельца счёта.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        item {
+            Surface(color = if (bankCheckPassed) Color(0xFFE8F5EF) else Color(0xFFFFF5E8), shape = RoundedCornerShape(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(if (bankCheckPassed) "✓" else "i", color = if (bankCheckPassed) Green else Color(0xFF9A6715), fontWeight = FontWeight.Bold)
+                    Text(bankCheckMessage, color = Ink, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item { Text("Проверка контролирует формат и контрольную сумму счёта. Она не подтверждает владельца счёта или актуальность банковских реквизитов.", color = Muted, style = MaterialTheme.typography.bodySmall) }
         item { Button(onClick = {
             message = onSave(inn.trim(), name.trim(), address.trim().takeIf(String::isNotBlank),
                 kpp.trim().takeIf(String::isNotBlank), ogrn.trim().takeIf(String::isNotBlank),
