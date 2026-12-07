@@ -10,12 +10,17 @@ object KudirBook {
         operations: List<LedgerEntry>,
         existing: List<KudirEntry>
     ): List<KudirEntry> {
+        val reversedSourceIds = operations.mapNotNull { it.reversesEntryId }.toSet()
         val operationsById = operations
             .filter { it.status == LedgerStatus.CONFIRMED }
+            .filter { it.reversesEntryId == null && it.id !in reversedSourceIds }
             .associateBy { it.id }
         val linkedIds = mutableSetOf<String>()
-        val updated = existing.map { row ->
+        val updated = existing.mapNotNull { row ->
             val operationId = row.sourceOperationId
+            if (operationId in reversedSourceIds || (operationId != null && operationId !in operationsById && operations.any { it.id == operationId && it.reversesEntryId != null })) {
+                null
+            } else {
             val operation = operationId?.let(operationsById::get)
             if (operation == null) row
             else {
@@ -35,6 +40,7 @@ object KudirBook {
                     expenseStatus = if (materialChanged && nextType == KudirRecordType.EXPENSE)
                         KudirExpenseStatus.NEEDS_REVIEW else row.expenseStatus
                 ).also { it.validate() }
+            }
             }
         }
         val additions = operationsById.values
