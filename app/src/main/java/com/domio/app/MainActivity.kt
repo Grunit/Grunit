@@ -64,12 +64,12 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
-private val Ink = Color(0xFF172B4D)
-private val Green = Color(0xFF168568)
-private val Canvas = Color(0xFFF4F7FB)
-private val BorderSoft = Color(0xFFE6ECF3)
-private val Muted = Color(0xFF718096)
-private val AccentSoft = Color(0xFFE8F5F1)
+private val Ink = Color(0xFF15313A)
+private val Green = Color(0xFF0E806C)
+private val Canvas = Color(0xFFF3F7F6)
+private val BorderSoft = Color(0xFFDDE9E5)
+private val Muted = Color(0xFF718580)
+private val AccentSoft = Color(0xFFE3F3ED)
 private const val PREFS = "finar_local_ledger"
 private const val SECURE_PREFS = "finar_secure_ledger_v1"
 private const val MIGRATION_DONE = "legacy_migration_done"
@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Green, onPrimary = Color.White, secondary = Color(0xFF4C7D9B), background = Canvas, surface = Color.White, onSurface = Ink)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Green, onPrimary = Color.White, secondary = Color(0xFF245B62), background = Canvas, surface = Color.White, onSurface = Ink)) {
                 FinarApp()
             }
         }
@@ -294,10 +294,11 @@ private fun FinarApp() {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Назад", tint = Ink)
                     }
                 } else {
-                    Surface(color = AccentSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(42.dp)) {
-                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            Text("Ф", color = Green, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
-                        }
+                    Box(Modifier.size(42.dp).background(
+                        Brush.linearGradient(listOf(Color(0xFF123D45), Color(0xFF1D9A79))),
+                        RoundedCornerShape(14.dp)
+                    ), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text("Ф", color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
