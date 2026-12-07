@@ -615,7 +615,18 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         }
                     },
                     onAdd = { invoice -> invoices = invoices + invoice },
-                    onUpdate = { invoice -> invoices = invoices.map { if (it.id == invoice.id) invoice else it } },
+                    onUpdate = { invoice ->
+                        invoices = invoices.map { if (it.id == invoice.id) invoice else it }
+                        invoice.linkedOperationId?.let { linkedId ->
+                            entries = entries.map { operation ->
+                                if (operation.id == linkedId) operation.copy(
+                                    amountKopecks = invoice.amount.kopecks,
+                                    description = "Оплата счёта №${invoice.number}: ${invoice.description}",
+                                    counterpartyName = invoice.recipientName
+                                ) else operation
+                            }
+                        }
+                    },
                     onIssue = { id -> invoices = invoices.map { if (it.id == id) it.issue() else it } },
                     onPaid = { id ->
                         val invoice = invoices.firstOrNull { it.id == id && it.status == InvoiceStatus.ISSUED }
