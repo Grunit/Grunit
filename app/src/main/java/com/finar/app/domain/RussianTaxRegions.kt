@@ -97,4 +97,41 @@ object RussianTaxRegions {
         "Ямало-Ненецкий автономный округ",
         "Ярославская область"
     )
+    /**
+     * Converts DaData's region name/type pair to the canonical tax-profile name.
+     * Returns null rather than guessing when the federal subject is ambiguous.
+     */
+    fun fromDaData(region: String?, regionTypeFull: String? = null): String? {
+        val raw = region?.trim().orEmpty()
+        if (raw.isBlank()) return null
+        val type = regionTypeFull?.trim()?.lowercase().orEmpty()
+        val candidate = when {
+            type == "область" -> "$raw область"
+            type == "край" -> "$raw край"
+            type == "республика" -> if (raw.startsWith("Республика", true)) raw else "Республика $raw"
+            else -> raw
+        }.replace(Regex("""^г\\.?\\s*""", RegexOption.IGNORE_CASE), "").trim()
+
+        all.firstOrNull { it.equals(candidate, ignoreCase = true) }?.let { return it }
+        val aliases = mapOf(
+            "тюменская обл" to "Тюменская область",
+            "московская обл" to "Московская область",
+            "ленинградская обл" to "Ленинградская область",
+            "ханты-мансийский ао" to "Ханты-Мансийский автономный округ — Югра",
+            "ямало-ненецкий ао" to "Ямало-Ненецкий автономный округ",
+            "чукотский ао" to "Чукотский автономный округ",
+            "ненецкий ао" to "Ненецкий автономный округ",
+            "еврейская ао" to "Еврейская автономная область",
+            "г москва" to "Москва",
+            "г санкт-петербург" to "Санкт-Петербург"
+        )
+        aliases[candidate.lowercase()]?.let { return it }
+        aliases[raw.lowercase()]?.let { return it }
+        val normalized = candidate.lowercase().replace("ё", "е")
+        return all.firstOrNull { known ->
+            val key = known.lowercase().replace("ё", "е")
+            normalized == key || normalized == key.replace(" — ", " ")
+        }
+    }
+
 }
