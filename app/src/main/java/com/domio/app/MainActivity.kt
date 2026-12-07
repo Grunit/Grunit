@@ -515,13 +515,27 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     deliveryNotes = deliveryNotes,
                     onCreateAct = { invoice ->
                         if (workActs.none { it.linkedInvoiceId == invoice.id }) {
-                            val act = WorkAct(java.util.UUID.randomUUID().toString(), invoice.number, LocalDate.now(), invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount, linkedInvoiceId = invoice.id)
+                            val buyer = counterparties.firstOrNull { it.inn == invoice.recipientInn }
+                            val act = WorkAct(
+                                java.util.UUID.randomUUID().toString(), invoice.number, LocalDate.now(),
+                                invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount,
+                                linkedInvoiceId = invoice.id,
+                                customerAddress = buyer?.address,
+                                sellerSnapshot = loadIpRequisites(context).takeIf { it.fullName.isNotBlank() && it.inn.isNotBlank() }
+                            )
                             act.validate(); workActs = listOf(act) + workActs
                         }
                     },
                     onCreateDeliveryNote = { invoice ->
                         if (deliveryNotes.none { it.linkedInvoiceId == invoice.id }) {
-                            val note = GoodsDeliveryNote(java.util.UUID.randomUUID().toString(), invoice.number, LocalDate.now(), invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount, linkedInvoiceId = invoice.id)
+                            val buyer = counterparties.firstOrNull { it.inn == invoice.recipientInn }
+                            val note = GoodsDeliveryNote(
+                                java.util.UUID.randomUUID().toString(), invoice.number, LocalDate.now(),
+                                invoice.recipientName, invoice.recipientInn, invoice.description, invoice.amount,
+                                linkedInvoiceId = invoice.id,
+                                customerAddress = buyer?.address,
+                                sellerSnapshot = loadIpRequisites(context).takeIf { it.fullName.isNotBlank() && it.inn.isNotBlank() }
+                            )
                             note.validate(); deliveryNotes = listOf(note) + deliveryNotes
                         }
                     },
