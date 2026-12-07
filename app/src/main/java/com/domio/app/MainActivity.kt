@@ -35,6 +35,10 @@ import com.finar.app.domain.BankCsvImportResult
 import com.finar.app.domain.MoneyAmount
 import com.finar.app.domain.TaxProfile
 import com.finar.app.domain.UsnObject
+import com.finar.app.domain.KudirBook
+import com.finar.app.domain.KudirEntry
+import com.finar.app.domain.KudirRecordType
+import com.finar.app.domain.KudirExpenseStatus
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -73,6 +77,7 @@ private const val ENTRIES_KEY = "entries_v1"
 private const val COUNTERPARTIES_KEY = "counterparties_v1"
 private const val ACCOUNTS_KEY = "accounts_v1"
 private const val TAX_PROFILE_KEY = "tax_profile_v1"
+private const val KUDIR_KEY = "kudir_entries_v1"
 
 private data class Counterparty(val id: String, val inn: String, val name: String)
 private data class BankAccount(val id: String, val title: String, val bank: String)
@@ -127,7 +132,32 @@ private fun FinarApp() {
     var editingOperation by remember { mutableStateOf<StoredOperation?>(null) }
     var bankImportPreview by remember { mutableStateOf<BankCsvImportResult?>(null) }
     var bankImportMessage by remember { mutableStateOf("") }
-    LaunchedEffect(entries) { saveOperations(context, entries) }
+    var kudirEntries by remember { mutableStateOf(loadKudirEntries(context)) }
+    var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(entries) {
+        saveOperations(context, entries)
+        val sources = entries.map { operation ->
+            LedgerEntry(
+                id = operation.id,
+                eventDate = LocalDate.parse(operation.date),
+                direction = operation.direction,
+                amount = MoneyAmount.fromKopecks(operation.amountKopecks),
+                description = operation.description,
+                status = LedgerStatus.CONFIRMED
+            )
+        }
+        val synchronized = KudirBook.synchronize(sources, kudirEntries)
+        if (synchronized != kudirEntries) kudirEntries = synchronized
+    }
+    LaunchedEffect(kudirEntries) { saveKudirEntries(context, kudirEntries) }
+    val kudirDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val targetId = selectedKudirDocumentId
+        if (uri != null && targetId != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            kudirEntries = kudirEntries.map { row -> if (row.id == targetId) row.copy(supportingDocument = uri.toString()) else row }
+            selectedKudirDocumentId = null
+        }
+    }
     val bankCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
@@ -263,6 +293,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 }
                 "Ещё" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { SectionTitle("Все разделы") }
+                    item { InfoCard("КУДиР", "Книга учёта доходов и расходов · проверка расходов", "Открыть") { tab = "КУДиР" } }
                     item { InfoCard("Документы", "Счета, акты и накладные", "Открыть") { tab = "Документы" } }
                     item { InfoCard("Налоги", "Налоговый профиль и расчёты", "Открыть") { tab = "Налоги" } }
                     item { InfoCard("Контрагенты", "Клиенты и поставщики", "Открыть") { tab = "Контрагенты" } }
@@ -308,6 +339,18 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     }
                     item { Text("Это справочник счетов. Выписки, банковский импорт и синхронизация пока не подключены.", style = MaterialTheme.typography.bodySmall) }
                 }
+                "КУДиР" -> KudirScreen(
+                    entries = kudirEntries,
+                    onAttachDocument = { rowId ->
+                        selectedKudirDocumentId = rowId
+                        kudirDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "application/octet-stream"))
+                    },
+                    onExpenseStatusChange = { rowId, status ->
+                        kudirEntries = kudirEntries.map { row ->
+                            if (row.id == rowId) row.copy(expenseStatus = status).also { it.validate() } else row
+                        }
+                    }
+                )
                 "Документы" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Документы") }
                     listOf("Счёт на оплату", "Акт выполненных работ", "Накладная", "Договор", "КУДиР", "Декларация УСН").forEach { title ->
@@ -414,6 +457,132 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
         })
     }
     securePreferences(context).edit().putString(ENTRIES_KEY, array.toString()).apply()
+}
+
+private fun loadKudirEntries(context: Context): List<KudirEntry> = try {
+    val raw = securePreferences(context).getString(KUDIR_KEY, "[]") ?: "[]"
+    val array = JSONArray(raw)
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        KudirEntry(
+            id = item.getString("id"),
+            eventDate = LocalDate.parse(item.getString("eventDate")),
+            type = KudirRecordType.valueOf(item.getString("type")),
+            amount = MoneyAmount.fromKopecks(item.getLong("amountKopecks")),
+            description = item.getString("description"),
+            sourceOperationId = item.optString("sourceOperationId").takeIf { it.isNotBlank() },
+            supportingDocument = item.optString("supportingDocument").takeIf { it.isNotBlank() },
+            expenseStatus = runCatching { KudirExpenseStatus.valueOf(item.optString("expenseStatus", "NEEDS_REVIEW")) }
+                .getOrDefault(KudirExpenseStatus.NEEDS_REVIEW)
+        ).also { it.validate() }
+    }
+} catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать КУДиР", error) }
+
+private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
+    val array = JSONArray()
+    entries.forEach { row ->
+        array.put(JSONObject().apply {
+            put("id", row.id); put("eventDate", row.eventDate.toString()); put("type", row.type.name)
+            put("amountKopecks", row.amount.kopecks); put("description", row.description)
+            put("sourceOperationId", row.sourceOperationId); put("supportingDocument", row.supportingDocument)
+            put("expenseStatus", row.expenseStatus.name)
+        })
+    }
+    check(securePreferences(context).edit().putString(KUDIR_KEY, array.toString()).commit()) { "Не удалось сохранить КУДиР" }
+}
+
+@Composable
+private fun KudirScreen(
+    entries: List<KudirEntry>,
+    onAttachDocument: (String) -> Unit,
+    onExpenseStatusChange: (String, KudirExpenseStatus) -> Unit
+) {
+    val income = entries.filter { it.type == KudirRecordType.INCOME }.sumOf { it.amount.kopecks }
+    val eligibleExpenses = entries.filter {
+        it.type == KudirRecordType.EXPENSE && it.expenseStatus == KudirExpenseStatus.ELIGIBLE
+    }.sumOf { it.amount.kopecks }
+    val needsReview = entries.count {
+        it.type == KudirRecordType.EXPENSE && it.expenseStatus == KudirExpenseStatus.NEEDS_REVIEW
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("Книга учёта доходов и расходов") }
+        item {
+            Text("Записи создаются из подтверждённых операций. Расходы не уменьшают налоговую базу, пока вы не проверите документы и право на учёт.",
+                color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Metric("Доходы", formatMoney(income) + " ₽", Green, Modifier.weight(1f))
+                Metric("Расходы учтены", formatMoney(eligibleExpenses) + " ₽", Ink, Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF5E8))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text("Требуют проверки: " + needsReview, color = Ink, fontWeight = FontWeight.Bold)
+                    Text("Приложите первичный документ и только после проверки отметьте расход как признанный.",
+                        color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (entries.isEmpty()) item { EmptyState("Книга пока пуста", "Добавьте и подтвердите операции — они появятся здесь автоматически.") }
+        items(entries.sortedByDescending { it.eventDate }, key = { it.id }) { row ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6ECEF))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row.description, color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text(row.eventDate.toString() + " · " + if (row.type == KudirRecordType.INCOME) "Доход" else "Расход",
+                                color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text((if (row.type == KudirRecordType.INCOME) "+" else "−") + formatMoney(row.amount.kopecks) + " ₽",
+                            color = if (row.type == KudirRecordType.INCOME) Green else Color(0xFFB85A45), fontWeight = FontWeight.Bold)
+                    }
+                    if (row.type == KudirRecordType.EXPENSE) {
+                        val statusLabel = when (row.expenseStatus) {
+                            KudirExpenseStatus.NEEDS_REVIEW -> "Требует проверки"
+                            KudirExpenseStatus.ELIGIBLE -> "Признан расходом"
+                            KudirExpenseStatus.INELIGIBLE -> "Не принимается к учёту"
+                        }
+                        Text(statusLabel, color = if (row.expenseStatus == KudirExpenseStatus.ELIGIBLE) Green else Color(0xFF8A5A20),
+                            style = MaterialTheme.typography.labelMedium)
+                        Text(if (row.supportingDocument.isNullOrBlank()) "Подтверждающий документ не приложен"
+                            else "Документ прикреплён: " + row.supportingDocument.substringAfterLast('/').take(48),
+                            color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { onAttachDocument(row.id) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (row.supportingDocument.isNullOrBlank()) "Прикрепить документ" else "Заменить документ")
+                        }
+                        if (row.expenseStatus != KudirExpenseStatus.ELIGIBLE) {
+                            Button(onClick = { onExpenseStatusChange(row.id, KudirExpenseStatus.ELIGIBLE) },
+                                enabled = !row.supportingDocument.isNullOrBlank(), modifier = Modifier.fillMaxWidth()) {
+                                Text("Подтвердить расход")
+                            }
+                        } else {
+                            TextButton(onClick = { onExpenseStatusChange(row.id, KudirExpenseStatus.NEEDS_REVIEW) }) {
+                                Text("Вернуть на проверку")
+                            }
+                        }
+                        if (row.expenseStatus != KudirExpenseStatus.INELIGIBLE) {
+                            TextButton(onClick = { onExpenseStatusChange(row.id, KudirExpenseStatus.INELIGIBLE) }) {
+                                Text("Не принимать к учёту")
+                            }
+                        } else {
+                            TextButton(onClick = { onExpenseStatusChange(row.id, KudirExpenseStatus.NEEDS_REVIEW) }) {
+                                Text("Пересмотреть решение")
+                            }
+                        }
+                    } else {
+                        Text("Доход из подтверждённой операции", color = Color(0xFF65758B), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        item {
+            Text("Это рабочий регистр, а не готовая официальная книга или декларация. Перед сдачей отчётности проверьте применимые нормы и первичные документы.",
+                color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 private fun loadCounterparties(context: Context): List<Counterparty> = try {
