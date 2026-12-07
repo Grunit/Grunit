@@ -7,6 +7,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
 import java.util.Locale
 
 data class BankCsvTransaction(
@@ -166,9 +167,9 @@ object BankCsvImporter {
 
     private fun parseDate(value: String): LocalDate {
         val datePart = value.trim().take(10)
-        val formats = listOf("dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "yyyy-MM-dd")
+        val formats = listOf("dd.MM.uuuu", "d.M.uuuu", "dd/MM/uuuu", "uuuu-MM-dd")
         formats.forEach { pattern ->
-            try { return LocalDate.parse(datePart, DateTimeFormatter.ofPattern(pattern, Locale.ROOT)) }
+            try { return LocalDate.parse(datePart, DateTimeFormatter.ofPattern(pattern, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)) }
             catch (_: DateTimeParseException) { }
         }
         throw IllegalArgumentException("Некорректная дата: $value")
