@@ -176,6 +176,16 @@ private fun FinarApp() {
     var recipientBik by remember { mutableStateOf("") }
     var recipientAccount by remember { mutableStateOf("") }
     var recipientCorrespondentAccount by remember { mutableStateOf("") }
+    LaunchedEffect(selectedCounterpartyId, isSupplierPayment) {
+        if (isSupplierPayment) {
+            counterparties.firstOrNull { it.id == selectedCounterpartyId }?.let { supplier ->
+                recipientBank = supplier.bankName.orEmpty()
+                recipientBik = supplier.bik.orEmpty()
+                recipientAccount = supplier.bankAccount.orEmpty()
+                recipientCorrespondentAccount = supplier.correspondentAccount.orEmpty()
+            }
+        }
+    }
     var direction by remember { mutableStateOf(LedgerDirection.INCOME) }
     var error by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf(loadOperations(context)) }
