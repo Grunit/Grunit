@@ -39,6 +39,7 @@ import com.finar.app.domain.KudirBook
 import com.finar.app.domain.KudirEntry
 import com.finar.app.domain.KudirRecordType
 import com.finar.app.domain.KudirExpenseStatus
+import com.finar.app.domain.KudirCsvExporter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -156,6 +157,15 @@ private fun FinarApp() {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             kudirEntries = kudirEntries.map { row -> if (row.id == targetId) row.copy(supportingDocument = uri.toString()) else row }
             selectedKudirDocumentId = null
+        }
+    }
+    val kudirExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            runCatching {
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("Не удалось создать файл")
+                output.use { it.write(KudirCsvExporter.export(kudirEntries).toByteArray(Charsets.UTF_8)) }
+            }
         }
     }
     val bankCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -341,6 +351,7 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 }
                 "КУДиР" -> KudirScreen(
                     entries = kudirEntries,
+                    onExport = { kudirExportLauncher.launch("КУДиР.csv") },
                     onAttachDocument = { rowId ->
                         selectedKudirDocumentId = rowId
                         kudirDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "application/octet-stream"))
@@ -494,6 +505,7 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
 @Composable
 private fun KudirScreen(
     entries: List<KudirEntry>,
+    onExport: () -> Unit,
     onAttachDocument: (String) -> Unit,
     onExpenseStatusChange: (String, KudirExpenseStatus) -> Unit
 ) {
@@ -506,6 +518,11 @@ private fun KudirScreen(
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Книга учёта доходов и расходов") }
+        item {
+            OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
+                Text("Экспортировать книгу в CSV")
+            }
+        }
         item {
             Text("Записи создаются из подтверждённых операций. Расходы не уменьшают налоговую базу, пока вы не проверите документы и право на учёт.",
                 color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
