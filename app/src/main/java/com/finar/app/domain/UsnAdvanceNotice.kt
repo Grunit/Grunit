@@ -27,8 +27,8 @@ data class UsnAdvanceNoticeDraft(
 }
 
 object UsnAdvanceNoticeBuilder {
-    private const val KBK_INCOME = "18210501011011000110"
-    private const val KBK_INCOME_MINUS_EXPENSES = "18210501021011000110"
+    private const val KBK_INCOME = "18210501011010000110"
+    private const val KBK_INCOME_MINUS_EXPENSES = "18210501021010000110"
     private val PERIOD_CODES = listOf("34/01", "34/02", "34/03")
 
     /**
