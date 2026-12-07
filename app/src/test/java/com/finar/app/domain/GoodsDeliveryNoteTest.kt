@@ -37,4 +37,27 @@ class GoodsDeliveryNoteTest {
     @Test fun supportsLegacyNotesWithoutLines() {
         note(emptyList(), 15000).validate()
     }
+    @Test fun confirmsActualShipmentAndRecalculatesPartialTotal() {
+        val original = note(listOf(
+            InvoiceLine("Кабель", BigDecimal("3"), "шт.", MoneyAmount.fromKopecks(5000))
+        ), 15000)
+        val actual = original.confirmActualShipment(listOf(
+            InvoiceLine("Кабель", BigDecimal("2"), "шт.", MoneyAmount.fromKopecks(5000))
+        ))
+        assertEquals(DeliveryNoteStatus.DELIVERED, actual.status)
+        assertEquals(10000L, actual.amount.kopecks)
+        assertEquals(BigDecimal("2"), actual.lines.single().quantity)
+    }
+
+    @Test fun cannotConfirmEmptyShipmentOrModifyAlreadyDeliveredNote() {
+        val draft = note(emptyList(), 15000)
+        assertThrows(IllegalArgumentException::class.java) { draft.confirmActualShipment(emptyList()) }
+        val delivered = note(listOf(
+            InvoiceLine("Кабель", BigDecimal("1"), "шт.", MoneyAmount.fromKopecks(5000))
+        ), 5000).copy(status = DeliveryNoteStatus.DELIVERED)
+        assertThrows(IllegalArgumentException::class.java) {
+            delivered.confirmActualShipment(delivered.lines)
+        }
+    }
+
 }
