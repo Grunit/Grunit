@@ -2,7 +2,18 @@ package com.finar.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.ClipData
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PageRange
+import android.print.PrintManager
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +25,7 @@ import androidx.core.content.FileProvider
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +45,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +95,8 @@ import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 private val Ink = Color(0xFF15313A)
@@ -205,6 +225,7 @@ private fun FinarApp() {
     var selectedActForPdf by remember { mutableStateOf<String?>(null) }
     var selectedNoteForPdf by remember { mutableStateOf<String?>(null) }
     var invoicePdfMessage by remember { mutableStateOf("") }
+    var previewPdfFile by remember { mutableStateOf<File?>(null) }
     var selectedKudirDocumentId by remember { mutableStateOf<String?>(null) }
     var kudirExportMessage by remember { mutableStateOf("") }
     LaunchedEffect(entries) {
@@ -694,13 +715,10 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val previewFile = File(previewDir, "invoice-$safeId.pdf")
                                 val previewUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", previewFile)
                                 writeInvoicePdf(context, previewUri, invoice, loadIpRequisites(context))
-                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(previewUri, "application/pdf")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(viewIntent, "Просмотр счёта PDF"))
+                                previewPdfFile = previewFile
+                                invoicePdfMessage = "PDF счёта №${invoice.number} готов"
                             }
-                            invoicePdfMessage = result.fold({ "Открываю PDF счёта №${invoice.number}" }, { "Не удалось открыть PDF: ${it.message ?: "установите приложение для просмотра PDF"}" })
+                            result.onFailure { invoicePdfMessage = "Не удалось создать PDF: ${it.message ?: "ошибка документа"}" }
                         }
                     },
                     onExportPdf = { id ->
@@ -1404,6 +1422,37 @@ private fun SalesInvoicesScreen(
                 }) { Text("Редактировать") }
             },
             dismissButton = { TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") } }
+        )
+    }
+    previewPdfFile?.let { file ->
+        PdfPreviewDialog(
+            file = file,
+            onDismiss = { previewPdfFile = null },
+            onShare = {
+                runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newUri(context.contentResolver, "Документ PDF", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Отправить PDF"))
+                }.onFailure { invoicePdfMessage = "Не удалось отправить PDF: ${it.message}" }
+            },
+            onPrint = {
+                runCatching {
+                    val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                    printManager.print(
+                        file.nameWithoutExtension,
+                        PdfFilePrintAdapter(file),
+                        PrintAttributes.Builder()
+                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                            .build()
+                    )
+                }.onFailure { invoicePdfMessage = "Не удалось открыть печать: ${it.message}" }
+            }
         )
     }
 }
@@ -2242,6 +2291,148 @@ private fun writeBusinessDocumentPdf(
         output.use { pdf.writeTo(it) }
     } finally {
         pdf.close()
+    }
+}
+
+private class PdfFilePrintAdapter(private val file: File) : PrintDocumentAdapter() {
+    override fun onLayout(
+        oldAttributes: PrintAttributes?,
+        newAttributes: PrintAttributes,
+        cancellationSignal: android.os.CancellationSignal,
+        callback: LayoutResultCallback,
+        extras: android.os.Bundle?
+    ) {
+        if (cancellationSignal.isCanceled) {
+            callback.onLayoutCancelled()
+            return
+        }
+        val info = PrintDocumentInfo.Builder(file.name)
+            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+            .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+            .build()
+        callback.onLayoutFinished(info, true)
+    }
+
+    override fun onWrite(
+        pages: Array<out PageRange>,
+        destination: android.os.ParcelFileDescriptor,
+        cancellationSignal: android.os.CancellationSignal,
+        callback: WriteResultCallback
+    ) {
+        if (cancellationSignal.isCanceled) {
+            callback.onWriteCancelled()
+            return
+        }
+        try {
+            FileInputStream(file).use { input ->
+                FileOutputStream(destination.fileDescriptor).use { output -> input.copyTo(output) }
+            }
+            callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+        } catch (error: Exception) {
+            callback.onWriteFailed(error.message ?: "Не удалось передать PDF на печать")
+        }
+    }
+}
+
+@Composable
+private fun PdfPreviewDialog(
+    file: File,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onPrint: () -> Unit
+) {
+    var pages by remember(file.absolutePath) { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>>(emptyList()) }
+    var loadError by remember(file.absolutePath) { mutableStateOf<String?>(null) }
+    var zoom by remember(file.absolutePath) { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(file) {
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                    PdfRenderer(descriptor).use { renderer ->
+                        (0 until renderer.pageCount).map { pageIndex ->
+                            renderer.openPage(pageIndex).use { page ->
+                                val renderWidth = minOf(page.width, 1200)
+                                val renderHeight = (page.height.toFloat() * renderWidth / page.width).toInt().coerceAtLeast(1)
+                                val bitmap = Bitmap.createBitmap(renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
+                                bitmap.eraseColor(android.graphics.Color.WHITE)
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmap.asImageBitmap()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        result.onSuccess { pages = it }.onFailure { loadError = it.message ?: "Не удалось открыть PDF" }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.94f),
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFFF2F6F5),
+            shadowElevation = 12.dp
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Просмотр PDF", fontWeight = FontWeight.Bold, color = Ink)
+                        Text(file.name, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    TextButton(onClick = onDismiss) { Text("Закрыть") }
+                }
+                Row(
+                    Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(1f) }, modifier = Modifier.weight(1f)) { Text("−") }
+                    TextButton(onClick = { zoom = 1f }) { Text("100%") }
+                    OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(3f) }, modifier = Modifier.weight(1f)) { Text("+") }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
+                    when {
+                        loadError != null -> Text(loadError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(androidx.compose.ui.Alignment.Center))
+                        pages.isEmpty() -> CircularProgressIndicator(Modifier.align(androidx.compose.ui.Alignment.Center), color = Green)
+                        else -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                        ) {
+                            items(pages.size) { index ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                                ) {
+                                    Image(
+                                        bitmap = pages[index],
+                                        contentDescription = "Страница ${index + 1}",
+                                        modifier = Modifier.fillMaxWidth().graphicsLayer(scaleX = zoom, scaleY = zoom)
+                                    )
+                                }
+                                Text("Страница ${index + 1} из ${pages.size}", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().background(Color.White).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(onClick = onShare, modifier = Modifier.weight(1f), enabled = pages.isNotEmpty()) { Text("Отправить") }
+                    OutlinedButton(onClick = onPrint, modifier = Modifier.weight(1f), enabled = pages.isNotEmpty()) { Text("Печать") }
+                }
+            }
+        }
     }
 }
 
