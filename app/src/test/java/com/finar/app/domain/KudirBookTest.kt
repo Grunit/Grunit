@@ -45,6 +45,22 @@ class KudirBookTest {
         assertTrue(KudirBook.synchronize(listOf(draft), emptyList()).isEmpty())
     }
 
+    @Test fun reversalRemovesBothOriginalAndReversalFromTaxBook() {
+        val original = operation("original", LedgerDirection.INCOME)
+        val existing = KudirBook.synchronize(listOf(original), emptyList())
+        val reversal = LedgerEntry(
+            id = "reversal",
+            eventDate = LocalDate.parse("2026-04-11"),
+            direction = LedgerDirection.EXPENSE,
+            amount = original.amount,
+            description = "Сторно: ${original.description}",
+            status = LedgerStatus.CONFIRMED,
+            reversesEntryId = original.id
+        )
+        val rows = KudirBook.synchronize(listOf(original, reversal), existing)
+        assertTrue(rows.isEmpty())
+    }
+
     @Test fun editedOperationUpdatesKudirAndResetsExpenseReview() {
         val source = operation("edited", LedgerDirection.EXPENSE)
         val original = KudirBook.synchronize(listOf(source), emptyList()).single().copy(
