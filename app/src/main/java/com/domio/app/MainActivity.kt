@@ -1032,7 +1032,7 @@ private fun SalesInvoicesScreen(
             FilterChip(selected = itemType == InvoiceItemType.SERVICE, onClick = { itemType = InvoiceItemType.SERVICE }, label = { Text("Услуга") })
             FilterChip(selected = itemType == InvoiceItemType.GOODS, onClick = { itemType = InvoiceItemType.GOODS }, label = { Text("Товар") })
         } }
-        if (!paymentOnly) item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(number, { number = it.filter(Char::isDigit); error = "" }, label = { Text("Номер счёта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item {
             Box(Modifier.fillMaxWidth()) {
                 OutlinedTextField(
@@ -2529,7 +2529,7 @@ private fun WorkActsScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Акты выполненных работ") }
         item { Text("Создавайте записи об оказанных услугах и выполненных работах. Отметка «подписан» ведёт реестр, но не является электронной подписью.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
-        item { OutlinedTextField(number, { number = it; error = "" }, label = { Text("Номер акта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(number, { number = it.filter(Char::isDigit); error = "" }, label = { Text("Номер акта") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(customer, { customer = it; error = "" }, label = { Text("Заказчик") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН заказчика (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("Что выполнено") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
@@ -2551,7 +2551,7 @@ private fun WorkActsScreen(
                     act
                 }.onSuccess { act ->
                     onAdd(act)
-                    number = "А-" + (acts.size + 2).toString().padStart(3, '0')
+                    number = nextDocumentNumber(acts.map { it.number })
                     customer = ""; inn = ""; description = ""; amount = ""; error = "Черновик акта сохранён"
                 }.onFailure { error = it.message ?: "Проверьте заполнение полей" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик акта") }
