@@ -1115,7 +1115,10 @@ private suspend fun findDadataParty(apiKey: String, inn: String): DadataParty? =
                 name = name,
                 address = addressData.optString("value").takeIf(String::isNotBlank),
                 region = com.finar.app.domain.RussianTaxRegions.fromDaData(
-                    addressData.optJSONObject("data")?.optString("region")?.takeIf(String::isNotBlank),
+                    addressData.optJSONObject("data")?.let { addressDataFields ->
+                        addressDataFields.optString("region").takeIf(String::isNotBlank)
+                            ?: addressDataFields.optString("region_with_type").takeIf(String::isNotBlank)
+                    },
                     addressData.optJSONObject("data")?.optString("region_type_full")?.takeIf(String::isNotBlank)
                 ),
                 municipality = sequenceOf("city_with_type", "settlement_with_type", "area_with_type")
