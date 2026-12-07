@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.activity.compose.setContent
@@ -27,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.finar.app.domain.LedgerDirection
 import com.finar.app.domain.LedgerEntry
 import com.finar.app.domain.LedgerStatus
+import com.finar.app.domain.LedgerSource
+import com.finar.app.domain.BankCsvImporter
+import com.finar.app.domain.BankCsvImportResult
 import com.finar.app.domain.MoneyAmount
 import org.json.JSONArray
 import org.json.JSONObject
@@ -76,7 +81,9 @@ private data class StoredOperation(
     val reversalOfId: String? = null,
     val editCount: Int = 0,
     val updatedAt: String? = null,
-    val editHistory: List<String> = emptyList()
+    val editHistory: List<String> = emptyList(),
+    val source: LedgerSource = LedgerSource.MANUAL,
+    val importFingerprint: String? = null
 )
 
 class MainActivity : ComponentActivity() {
@@ -114,7 +121,22 @@ private fun FinarApp() {
     var error by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf(loadOperations(context)) }
     var editingOperation by remember { mutableStateOf<StoredOperation?>(null) }
+    var bankImportPreview by remember { mutableStateOf<BankCsvImportResult?>(null) }
+    var bankImportMessage by remember { mutableStateOf("") }
     LaunchedEffect(entries) { saveOperations(context, entries) }
+    val bankCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val csv = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Не удалось открыть файл")
+                val known = entries.mapNotNull { it.importFingerprint }.toSet()
+                bankImportPreview = BankCsvImporter.parse(csv, known)
+                bankImportMessage = ""
+            } catch (e: Exception) {
+                bankImportMessage = e.message ?: "Не удалось прочитать выписку"
+            }
+        }
+    }
 
     val income = entries.filter { it.direction == LedgerDirection.INCOME }.sumOf { it.amountKopecks }
     val expense = entries.filter { it.direction == LedgerDirection.EXPENSE }.sumOf { it.amountKopecks }
@@ -174,6 +196,14 @@ private fun FinarApp() {
                         { editingOperation = entry }) }
                 }
                 "Операции" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { SectionTitle("Банковская выписка") }
+                    item {
+                        OutlinedButton(onClick = { bankCsvLauncher.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Выбрать CSV-выписку")
+                        }
+                    }
+                    item { Text("Поддерживается CSV. Файл XLSX пока не поддерживается. Перед импортом приложение покажет новые строки, дубликаты и ошибки.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+                    if (bankImportMessage.isNotBlank()) item { Text(bankImportMessage, color = MaterialTheme.colorScheme.error) }
                     item { SectionTitle("Новая операция") }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = direction == LedgerDirection.INCOME, onClick = { direction = LedgerDirection.INCOME }, label = { Text("Доход") })
@@ -292,6 +322,48 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             }
         }
     }
+    bankImportPreview?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { bankImportPreview = null },
+            title = { Text("Проверка выписки") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Новых операций: ${preview.transactions.size}")
+                    Text("Дубликатов: ${preview.duplicates.size}")
+                    Text("Ошибочных строк: ${preview.errors.size}")
+                    preview.transactions.take(5).forEach { tx ->
+                        Text("${tx.date} · ${if (tx.direction == LedgerDirection.INCOME) "Доход" else "Расход"} · ${formatMoney(tx.amount.kopecks)} ₽\n${tx.description}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    preview.errors.take(3).forEach { issue ->
+                        Text("Строка ${issue.rowNumber}: ${issue.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (preview.errors.size > 3) Text("И ещё ошибок: ${preview.errors.size - 3}", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                if (preview.transactions.isNotEmpty()) TextButton(onClick = {
+                    val additions = preview.transactions.map { tx ->
+                        StoredOperation(
+                            id = java.util.UUID.randomUUID().toString(),
+                            date = tx.date.toString(),
+                            direction = tx.direction,
+                            amountKopecks = tx.amount.kopecks,
+                            description = tx.description,
+                            category = "Импорт банка",
+                            counterpartyId = tx.counterpartyName?.let { name -> counterparties.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id },
+                            source = LedgerSource.BANK_IMPORT,
+                            importFingerprint = tx.fingerprint
+                        )
+                    }
+                    entries = additions + entries
+                    bankImportMessage = "Импортировано операций: ${additions.size}"
+                    bankImportPreview = null
+                }) { Text("Импортировать") }
+                else TextButton(onClick = { bankImportPreview = null }) { Text("Закрыть") }
+            },
+            dismissButton = { if (preview.transactions.isNotEmpty()) TextButton(onClick = { bankImportPreview = null }) { Text("Отмена") } }
+        )
+    }
     editingOperation?.let { current ->
         EditOperationDialog(current, onDismiss = { editingOperation = null }) { description, amountValue, categoryValue ->
             try {
@@ -331,7 +403,7 @@ private fun loadOperations(context: Context): List<StoredOperation> = try {
     val array = JSONArray(raw)
     (0 until array.length()).map { index ->
         val item = array.getJSONObject(index)
-        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } })
+        StoredOperation(item.getString("id"), item.getString("date"), LedgerDirection.valueOf(item.getString("direction")), item.getLong("amountKopecks"), item.getString("description"), item.optString("category", "Без категории"), item.optString("counterpartyId").takeIf { it.isNotBlank() }, item.optString("accountId").takeIf { it.isNotBlank() }, item.optString("reversalOfId").takeIf { it.isNotBlank() }, item.optInt("editCount", 0), item.optString("updatedAt").takeIf { it.isNotBlank() }, (item.optJSONArray("editHistory") ?: JSONArray()).let { history -> (0 until history.length()).map { history.getString(it) } }, runCatching { LedgerSource.valueOf(item.optString("source", "MANUAL")) }.getOrDefault(LedgerSource.MANUAL), item.optString("importFingerprint").takeIf { it.isNotBlank() })
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 
@@ -340,7 +412,7 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     entries.forEach { entry ->
         array.put(JSONObject().apply {
             put("id", entry.id); put("date", entry.date); put("direction", entry.direction.name)
-            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt); put("editHistory", JSONArray(entry.editHistory))
+            put("amountKopecks", entry.amountKopecks); put("description", entry.description); put("category", entry.category); put("counterpartyId", entry.counterpartyId); put("accountId", entry.accountId); put("reversalOfId", entry.reversalOfId); put("editCount", entry.editCount); put("updatedAt", entry.updatedAt); put("editHistory", JSONArray(entry.editHistory)); put("source", entry.source.name); put("importFingerprint", entry.importFingerprint)
         })
     }
     securePreferences(context).edit().putString(ENTRIES_KEY, array.toString()).apply()
@@ -390,7 +462,8 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
                 Text(entry.date + " · " + entry.category, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (counterpartyName != null) Text("Контрагент: " + counterpartyName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
                 if (accountName != null) Text("Счёт: " + accountName, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
-                if (entry.editCount > 0) {
+                if (entry.source == LedgerSource.BANK_IMPORT) Text("Импортировано из банковской выписки", color = Color(0xFF168568), style = MaterialTheme.typography.labelSmall)
+        if (entry.editCount > 0) {
                     Text("Изменено ${entry.editCount} раз · ${entry.updatedAt?.take(10) ?: ""}", color = Color(0xFF65758B), style = MaterialTheme.typography.labelSmall)
                     TextButton(onClick = { showHistory = !showHistory }, contentPadding = PaddingValues(0.dp)) { Text(if (showHistory) "Скрыть историю" else "История изменений") }
                     if (showHistory) entry.editHistory.takeLast(5).asReversed().forEach { change ->
