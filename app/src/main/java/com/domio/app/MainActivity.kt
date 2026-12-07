@@ -721,6 +721,36 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             result.onFailure { invoicePdfMessage = "Не удалось создать PDF: ${it.message ?: "ошибка документа"}" }
                         }
                     },
+                    onPreviewActPdf = { id ->
+                        val act = workActs.firstOrNull { it.id == id }
+                        if (act != null) {
+                            val result = runCatching {
+                                val previewDir = File(context.cacheDir, "invoice-previews").apply { mkdirs() }
+                                val safeId = act.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                                val previewFile = File(previewDir, "act-$safeId.pdf")
+                                val previewUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", previewFile)
+                                writeWorkActPdf(context, previewUri, act)
+                                previewPdfFile = previewFile
+                                invoicePdfMessage = "PDF акта №${act.number} готов"
+                            }
+                            result.onFailure { invoicePdfMessage = "Не удалось создать PDF акта: ${it.message ?: "ошибка документа"}" }
+                        }
+                    },
+                    onPreviewNotePdf = { id ->
+                        val note = deliveryNotes.firstOrNull { it.id == id }
+                        if (note != null) {
+                            val result = runCatching {
+                                val previewDir = File(context.cacheDir, "invoice-previews").apply { mkdirs() }
+                                val safeId = note.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                                val previewFile = File(previewDir, "delivery-note-$safeId.pdf")
+                                val previewUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", previewFile)
+                                writeDeliveryNotePdf(context, previewUri, note)
+                                previewPdfFile = previewFile
+                                invoicePdfMessage = "PDF накладной №${note.number} готов"
+                            }
+                            result.onFailure { invoicePdfMessage = "Не удалось создать PDF накладной: ${it.message ?: "ошибка документа"}" }
+                        }
+                    },
                     onExportPdf = { id ->
                         selectedInvoiceForPdf = id
                         invoicePdfMessage = ""
@@ -751,6 +781,37 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 else -> TaxProfileScreen(context, entries, kudirEntries, onEditTaxPayment = { editingOperation = it })
             }
         }
+    }
+    previewPdfFile?.let { file ->
+        PdfPreviewDialog(
+            file = file,
+            onDismiss = { previewPdfFile = null },
+            onShare = {
+                runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newUri(context.contentResolver, "Документ PDF", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Отправить PDF"))
+                }.onFailure { invoicePdfMessage = "Не удалось отправить PDF: ${it.message}" }
+            },
+            onPrint = {
+                runCatching {
+                    val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                    printManager.print(
+                        file.nameWithoutExtension,
+                        PdfFilePrintAdapter(file),
+                        PrintAttributes.Builder()
+                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                            .build()
+                    )
+                }.onFailure { invoicePdfMessage = "Не удалось открыть печать: ${it.message}" }
+            }
+        )
     }
     bankImportPreview?.let { preview ->
         AlertDialog(
@@ -1074,6 +1135,8 @@ private fun SalesInvoicesScreen(
     onCancel: (String) -> Unit,
     onOpenKudir: () -> Unit,
     onPreviewPdf: (String) -> Unit,
+    onPreviewActPdf: (String) -> Unit,
+    onPreviewNotePdf: (String) -> Unit,
     onExportPdf: (String) -> Unit,
     onExportActPdf: (String) -> Unit,
     onExportNotePdf: (String) -> Unit,
@@ -1300,7 +1363,10 @@ private fun SalesInvoicesScreen(
                     when (invoice.itemType) {
                         InvoiceItemType.SERVICE -> if (generatedAct != null) {
                             Text("Акт выполненных работ №${generatedAct.number} · ${generatedAct.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { onExportActPdf(generatedAct.id) }) { Text("Сохранить акт PDF") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onPreviewActPdf(generatedAct.id) }) { Text("Открыть акт") }
+                                TextButton(onClick = { onExportActPdf(generatedAct.id) }) { Text("Скачать PDF") }
+                            }
                         }
                         InvoiceItemType.GOODS -> if (generatedNote != null) {
                             Text("Товарная накладная №${generatedNote.number} · ${if (generatedNote.status == DeliveryNoteStatus.DELIVERED) "Отгружено" else generatedNote.status.name}", color = Green, style = MaterialTheme.typography.bodySmall)
@@ -1309,7 +1375,10 @@ private fun SalesInvoicesScreen(
                                 shipmentQuantities = generatedNote.lines.map { it.quantity.stripTrailingZeros().toPlainString() }
                                 shipmentError = ""
                             }) { Text("Указать фактическое количество") }
-                            TextButton(onClick = { onExportNotePdf(generatedNote.id) }) { Text("Сохранить накладную PDF") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onPreviewNotePdf(generatedNote.id) }) { Text("Открыть накладную") }
+                                TextButton(onClick = { onExportNotePdf(generatedNote.id) }) { Text("Скачать PDF") }
+                            }
                         }
                     }
                     if (invoice.status != InvoiceStatus.CANCELLED) {
@@ -1424,37 +1493,7 @@ private fun SalesInvoicesScreen(
             dismissButton = { TextButton(onClick = { openedInvoice = null }) { Text("Закрыть") } }
         )
     }
-    previewPdfFile?.let { file ->
-        PdfPreviewDialog(
-            file = file,
-            onDismiss = { previewPdfFile = null },
-            onShare = {
-                runCatching {
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/pdf"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        clipData = ClipData.newUri(context.contentResolver, "Документ PDF", uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "Отправить PDF"))
-                }.onFailure { invoicePdfMessage = "Не удалось отправить PDF: ${it.message}" }
-            },
-            onPrint = {
-                runCatching {
-                    val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
-                    printManager.print(
-                        file.nameWithoutExtension,
-                        PdfFilePrintAdapter(file),
-                        PrintAttributes.Builder()
-                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-                            .build()
-                    )
-                }.onFailure { invoicePdfMessage = "Не удалось открыть печать: ${it.message}" }
-            }
-        )
-    }
+
 }
 
 @Composable
