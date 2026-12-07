@@ -375,6 +375,7 @@ private fun FinarApp() {
                         Metric("Расходы", "${formatMoney(expense)} ₽", Color(0xFFB85A45), Modifier.weight(1f))
                     } }
                     item { FinancialDistributionChart(income, expense) }
+                    item { MonthlyFinanceChart(entries) }
                     item { SectionTitle("Быстрые операции") }
                     item { QuickActionHero("Налоговый календарь", "Автоматический расчёт УСН, взносов и ближайших сроков", "↗") { tab = "Налоги" } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2645,6 +2646,90 @@ private fun saveTaxProfile(context: Context, profile: TaxProfile) {
     }
     check(securePreferences(context).edit().putString(TAX_PROFILE_KEY, json.toString()).commit()) { "Не удалось сохранить налоговый профиль" }
 }
+private data class MonthlyFinance(val label: String, val income: Long, val expense: Long)
+
+@Composable
+private fun MonthlyFinanceChart(entries: List<StoredOperation>) {
+    val today = remember { LocalDate.now() }
+    val formatter = remember { java.time.format.DateTimeFormatter.ofPattern("LLL", java.util.Locale("ru")) }
+    val months = remember(entries, today) {
+        (5 downTo 0).map { offset ->
+            val month = today.withDayOfMonth(1).minusMonths(offset.toLong())
+            val monthEntries = entries.filter { entry ->
+                runCatching { LocalDate.parse(entry.date).withDayOfMonth(1) == month }.getOrDefault(false)
+            }
+            MonthlyFinance(
+                label = month.format(formatter).replaceFirstChar { it.uppercase(java.util.Locale("ru")) },
+                income = monthEntries.filter { it.direction == LedgerDirection.INCOME }.sumOf { it.amountKopecks }.coerceAtLeast(0L),
+                expense = monthEntries.filter { it.direction == LedgerDirection.EXPENSE }.sumOf { it.amountKopecks }.coerceAtLeast(0L)
+            )
+        }
+    }
+    val maxValue = (months.maxOfOrNull { maxOf(it.income, it.expense) } ?: 0L).coerceAtLeast(1L)
+    val progress by animateFloatAsState(1f, animationSpec = tween(850), label = "monthly_bars")
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Динамика за 6 месяцев", color = Ink, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                Text("Сравнение поступлений и расходов по месяцам", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).background(Green, RoundedCornerShape(50)))
+                    Text("Доходы", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).background(Color(0xFFE49A78), RoundedCornerShape(50)))
+                    Text("Расходы", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().height(142.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.Bottom
+            ) {
+                months.forEach { month ->
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Row(
+                            Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = androidx.compose.ui.Alignment.Bottom
+                        ) {
+                            val incomeHeight = (month.income.toDouble() / maxValue.toDouble()).toFloat().coerceIn(0f, 1f) * progress
+                            val expenseHeight = (month.expense.toDouble() / maxValue.toDouble()).toFloat().coerceIn(0f, 1f) * progress
+                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                                Box(Modifier.fillMaxWidth(0.72f).fillMaxHeight(incomeHeight.coerceAtLeast(if (month.income > 0) 0.035f else 0f)).background(Green, RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)))
+                            }
+                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                                Box(Modifier.fillMaxWidth(0.72f).fillMaxHeight(expenseHeight.coerceAtLeast(if (month.expense > 0) 0.035f else 0f)).background(Color(0xFFE49A78), RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)))
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Text(month.label, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
+            if (months.all { it.income == 0L && it.expense == 0L }) {
+                Text("Пока нет операций за последние шесть месяцев. График заполнится автоматически.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            } else {
+                val periodIncome = months.sumOf { it.income }
+                val periodExpense = months.sumOf { it.expense }
+                Text("За период: доходы ${formatMoney(periodIncome)} ₽ · расходы ${formatMoney(periodExpense)} ₽", color = Ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun FinancialDistributionChart(incomeKopecks: Long, expenseKopecks: Long) {
     val total = (incomeKopecks.coerceAtLeast(0L) + expenseKopecks.coerceAtLeast(0L)).coerceAtLeast(0L)
