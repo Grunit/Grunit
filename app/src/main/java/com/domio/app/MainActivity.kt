@@ -1259,8 +1259,8 @@ private fun SalesInvoicesScreen(
                     description = invoice.description
                     dueDate = invoice.dueDate?.toString().orEmpty()
                     itemType = invoice.itemType
-                    invoiceLines = if (invoice.lines.isEmpty()) listOf(InvoiceLineDraft(description = invoice.description, quantity = "1", unitPrice = formatMoney(invoice.amount.kopecks))) else invoice.lines.map { line ->
-                        InvoiceLineDraft(description = line.description, quantity = line.quantity.stripTrailingZeros().toPlainString(), unit = line.unit, unitPrice = formatMoney(line.unitPrice.kopecks))
+                    invoiceLines = if (invoice.lines.isEmpty()) listOf(InvoiceLineDraft(description = invoice.description, quantity = "1", unitPrice = BigDecimal.valueOf(invoice.amount.kopecks, 2).toPlainString())) else invoice.lines.map { line ->
+                        InvoiceLineDraft(description = line.description, quantity = line.quantity.stripTrailingZeros().toPlainString(), unit = line.unit, unitPrice = BigDecimal.valueOf(line.unitPrice.kopecks, 2).toPlainString())
                     }
                     editingInvoiceId = invoice.id
                     openedInvoice = null
