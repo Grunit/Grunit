@@ -2167,7 +2167,7 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
         customerAddress = null,
         rows = invoice.lines.ifEmpty { listOf(InvoiceLine(invoice.description, BigDecimal.ONE, "шт.", invoice.amount)) },
         totalKopecks = invoice.amount.kopecks,
-        closingText = if (invoice.dueDate.isNullOrBlank()) "Просим оплатить счёт по указанным банковским реквизитам." else "Срок оплаты: ${invoice.dueDate}. Просим указать номер счёта в назначении платежа.",
+        closingText = invoice.dueDate?.toString()?.let { "Срок оплаты: $it. Просим указать номер счёта в назначении платежа." } ?: "Просим оплатить счёт по указанным банковским реквизитам.",
         bankDetails = true
     )
 }
@@ -2212,8 +2212,8 @@ private fun writeStructuredBusinessPdf(
     val labelPaint = android.graphics.Paint(bold).apply { color = green; textSize = 8f }
     val amountPaint = android.graphics.Paint(bold).apply { color = green; textSize = 17f }
     var pageNumber = 0
-    var page: android.graphics.pdf.PdfDocument.Page
-    var canvas: android.graphics.Canvas
+    lateinit var page: android.graphics.pdf.PdfDocument.Page
+    lateinit var canvas: android.graphics.Canvas
     var y = 0f
 
     fun startPage() {
