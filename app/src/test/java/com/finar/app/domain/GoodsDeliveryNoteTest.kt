@@ -60,4 +60,31 @@ class GoodsDeliveryNoteTest {
         }
     }
 
+    @Test fun rejectsShipmentQuantityAboveInvoiceQuantity() {
+        val original = note(listOf(
+            InvoiceLine("Кабель", BigDecimal("2"), "шт.", MoneyAmount.fromKopecks(5000))
+        ), 10000)
+        assertThrows(IllegalArgumentException::class.java) {
+            original.confirmActualShipment(listOf(
+                InvoiceLine("Кабель", BigDecimal("3"), "шт.", MoneyAmount.fromKopecks(5000))
+            ))
+        }
+    }
+
+    @Test fun keepsInvoicePriceAndProductIdentityOnShipment() {
+        val original = note(listOf(
+            InvoiceLine("Кабель", BigDecimal("2"), "шт.", MoneyAmount.fromKopecks(5000))
+        ), 10000)
+        assertThrows(IllegalArgumentException::class.java) {
+            original.confirmActualShipment(listOf(
+                InvoiceLine("Другой товар", BigDecimal("1"), "шт.", MoneyAmount.fromKopecks(5000))
+            ))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            original.confirmActualShipment(listOf(
+                InvoiceLine("Кабель", BigDecimal("1"), "шт.", MoneyAmount.fromKopecks(6000))
+            ))
+        }
+    }
+
 }
