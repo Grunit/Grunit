@@ -894,13 +894,7 @@ private fun loadWorkActs(context: Context): List<WorkAct> = try {
             status = WorkActStatus.valueOf(item.getString("status")),
             linkedInvoiceId = item.optString("linkedInvoiceId").takeIf { it.isNotBlank() },
             customerAddress = item.optString("customerAddress").takeIf { it.isNotBlank() },
-            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson),
-            lines = (item.optJSONArray("lines") ?: JSONArray()).let { rows ->
-                (0 until rows.length()).map { rowIndex ->
-                    val row = rows.getJSONObject(rowIndex)
-                    InvoiceLine(row.getString("description"), BigDecimal(row.getString("quantity")), row.getString("unit"), MoneyAmount.fromKopecks(row.getLong("unitPriceKopecks")))
-                }
-            }
+            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson)
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр актов", error) }
@@ -921,7 +915,13 @@ private fun loadDeliveryNotes(context: Context): List<GoodsDeliveryNote> = try {
             status = runCatching { DeliveryNoteStatus.valueOf(item.optString("status", "DRAFT")) }.getOrDefault(DeliveryNoteStatus.DRAFT),
             linkedInvoiceId = item.getString("linkedInvoiceId"),
             customerAddress = item.optString("customerAddress").takeIf { it.isNotBlank() },
-            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson)
+            sellerSnapshot = item.optJSONObject("sellerSnapshot")?.let(::ipRequisitesFromJson),
+            lines = (item.optJSONArray("lines") ?: JSONArray()).let { rows ->
+                (0 until rows.length()).map { rowIndex ->
+                    val row = rows.getJSONObject(rowIndex)
+                    InvoiceLine(row.getString("description"), BigDecimal(row.getString("quantity")), row.getString("unit"), MoneyAmount.fromKopecks(row.getLong("unitPriceKopecks")))
+                }
+            }
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр товарных накладных", error) }
