@@ -54,6 +54,7 @@ import com.finar.app.domain.InvoiceItemType
 import com.finar.app.domain.GoodsDeliveryNote
 import com.finar.app.domain.DeliveryNoteStatus
 import com.finar.app.domain.TaxCalendarPlanner
+import com.finar.app.domain.EnpPaymentOrder
 import com.finar.app.domain.UsnTaxCalculator
 import com.finar.app.domain.UsnPeriodInput
 import com.finar.app.domain.UsnTaxRuleCatalog
@@ -1985,6 +1986,16 @@ private fun TaxProfileScreen(
     var paymentMessage by remember { mutableStateOf("") }
     var regionExpanded by remember { mutableStateOf(false) }
     var selectedTaxPeriodIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingEnpPaymentOrder by remember { mutableStateOf<EnpPaymentOrder?>(null) }
+    val enpPaymentOrderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val order = pendingEnpPaymentOrder
+        if (uri != null && order != null) {
+            runCatching { writeEnpPaymentOrderPdf(context, uri, order) }
+                .onSuccess { paymentMessage = "Платёжное поручение сохранено в PDF. Это подготовленный документ, а не подтверждение исполнения банком." }
+                .onFailure { paymentMessage = it.message ?: "Не удалось сформировать платёжное поручение" }
+        }
+        pendingEnpPaymentOrder = null
+    }
 
     val insurancePaymentOperations = remember(operations) {
         operations.filter { operation ->
@@ -2250,16 +2261,32 @@ private fun TaxProfileScreen(
                 }
             }
             item {
-                Button(onClick = {
-                    runCatching {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://service.nalog.ru/payment/")))
-                    }.onFailure { paymentMessage = it.message ?: "Не удалось открыть сервис ФНС" }
-                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Сформировать платёж / QR в ФНС") }
+                OutlinedButton(
+                    onClick = {
+                        val payer = loadIpRequisites(context)
+                        runCatching {
+                            EnpPaymentOrder(
+                                payerName = payer.fullName,
+                                payerInn = payer.inn,
+                                amount = latest!!.taxStillDue,
+                                paymentDate = LocalDate.now(),
+                                taxPeriodTitle = "Налог УСН за ${profile.taxYear}"
+                            )
+                        }.onSuccess { order ->
+                            if (order.amount.kopecks <= 0L) paymentMessage = "По текущему расчёту нет суммы к оплате."
+                            else {
+                                pendingEnpPaymentOrder = order
+                                enpPaymentOrderLauncher.launch("ЕНП-${profile.taxYear}.pdf")
+                            }
+                        }.onFailure { paymentMessage = it.message ?: "Заполните ФИО и ИНН в разделе «Реквизиты ИП»." }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) { Text("Сформировать платёжное поручение ЕНП · PDF") }
             }
             item {
-                OutlinedButton(onClick = { paymentMessage = "Подключение банка и подтверждение платежа будут добавлены отдельным этапом." },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Оплата с расчётного счёта") }
+                Text("Реквизиты ЕНП встроены по публикациям ФНС 2026 года. Для оплаты откройте свой банк и перенесите реквизиты из поручения. Прямое списание из ФИНАР и автоматическое подтверждение банка пока не подключены; QR-код не генерируется без поддерживаемого банковского формата.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall)
             }
             if (paymentMessage.isNotBlank()) item { Text(paymentMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
             item { Text("Расчёт автоматически обновляется после добавления операций и подтверждения расходов в КУДиР. Платежи УСН и страховые взносы учитываются по операциям с категориями «Аванс УСН», «Налог УСН» и «Страховые взносы». Перед оплатой сверяйте ЕНС ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall) }
@@ -2310,17 +2337,84 @@ private fun TaxProfileScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    val payer = loadIpRequisites(context)
                     runCatching {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://service.nalog.ru/payment/")))
-                    }.onFailure { paymentMessage = it.message ?: "Не удалось открыть сервис ФНС" }
-                    selectedTaxPeriodIndex = null
-                }) { Text("Перейти к оплате в ФНС") }
+                        EnpPaymentOrder(
+                            payerName = payer.fullName,
+                            payerInn = payer.inn,
+                            amount = openedPeriod.taxStillDue,
+                            paymentDate = LocalDate.now(),
+                            taxPeriodTitle = "${openedPeriod.periodLabel} · ${profile.taxYear}"
+                        )
+                    }.onSuccess { order ->
+                        if (order.amount.kopecks <= 0L) paymentMessage = "По этому периоду сумма к оплате равна нулю."
+                        else {
+                            pendingEnpPaymentOrder = order
+                            enpPaymentOrderLauncher.launch("ЕНП-${profile.taxYear}-${selectedTaxPeriodIndex?.plus(1)}.pdf")
+                        }
+                        selectedTaxPeriodIndex = null
+                    }.onFailure { paymentMessage = it.message ?: "Заполните ФИО и ИНН в разделе «Реквизиты ИП»." }
+                }) { Text("Сформировать платёжное поручение") }
             },
             dismissButton = {
                 TextButton(onClick = { selectedTaxPeriodIndex = null }) { Text("Закрыть") }
             }
         )
+    }
+}
+
+private fun writeEnpPaymentOrderPdf(context: Context, uri: android.net.Uri, order: EnpPaymentOrder) {
+    val output = context.contentResolver.openOutputStream(uri)
+        ?: error("Не удалось открыть файл для записи")
+    val document = android.graphics.pdf.PdfDocument()
+    try {
+        val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val canvas = page.canvas
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            textSize = 10f
+        }
+        val bold = android.graphics.Paint(paint).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) }
+        var y = 42f
+        fun line(label: String, value: String, strong: Boolean = false) {
+            canvas.drawText(label, 36f, y, if (strong) bold else paint)
+            y += 16f
+            value.chunked(88).forEach { part ->
+                canvas.drawText(part, 36f, y, if (strong) bold else paint)
+                y += 14f
+            }
+            y += 4f
+        }
+        canvas.drawText("ПЛАТЁЖНОЕ ПОРУЧЕНИЕ · ЕДИНЫЙ НАЛОГОВЫЙ ПЛАТЁЖ", 36f, y, bold)
+        y += 26f
+        line("Статус документа", "Подготовлено ФИНАР для самостоятельного заполнения/оплаты в банке. Не является подтверждением исполнения.")
+        line("Дата и сумма", "${order.paymentDate} · ${order.amount.toDecimalRubles().toPlainString()} RUB", true)
+        line("Плательщик", order.payerName)
+        line("ИНН плательщика", order.payerInn)
+        line("КПП плательщика (поле 102)", order.recipient.payerKpp)
+        y += 8f
+        line("Банк получателя", order.recipient.bankName)
+        line("БИК (поле 14)", order.recipient.bik)
+        line("Счёт банка получателя (поле 15)", order.recipient.bankAccount)
+        line("Получатель (поле 16)", order.recipient.name)
+        line("ИНН / КПП получателя", "${order.recipient.inn} / ${order.recipient.kpp}")
+        line("Казначейский счёт (поле 17)", order.recipient.treasuryAccount)
+        line("КБК (поле 104)", order.recipient.kbk)
+        line("ОКТМО (поле 105)", order.recipient.oktmo)
+        line("Статус плательщика (поле 101)", order.recipient.payerStatus)
+        line("Основание / период / документ / дата (поля 106–109)", "0 / 0 / 0 / 0")
+        line("Назначение платежа (поле 24)", order.recipient.paymentPurpose, true)
+        line("Расчётное назначение в ФИНАР", order.taxPeriodTitle)
+        y += 12f
+        line("Источник реквизитов", order.recipient.sourceVersion)
+        line("Важно", "ЕНП зачисляется на единый налоговый счёт. ФНС распределяет деньги по установленной очередности, а не по названию квартала в этом документе.")
+        line("Перед оплатой", "Сверьте ИНН плательщика, сумму и актуальное сальдо ЕНС. С 01.04.2026 поле 102 для ЕНП заполняется значением 0.")
+        canvas.drawText("ФИНАР · внутренний подготовительный документ, не официальный банковский бланк", 36f, 810f, paint)
+        document.finishPage(page)
+        document.writeTo(output)
+    } finally {
+        output.close()
+        document.close()
     }
 }
 
