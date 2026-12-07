@@ -14,7 +14,9 @@ data class GoodsDeliveryNote(
     val description: String,
     val amount: MoneyAmount,
     val status: DeliveryNoteStatus = DeliveryNoteStatus.DRAFT,
-    val linkedInvoiceId: String
+    val linkedInvoiceId: String,
+    val customerAddress: String? = null,
+    val sellerSnapshot: IpRequisites? = null
 ) {
     fun validate() {
         require(id.isNotBlank()) { "Не указан идентификатор накладной" }
