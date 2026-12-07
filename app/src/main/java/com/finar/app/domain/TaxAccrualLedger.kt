@@ -63,6 +63,21 @@ data class TaxAccrualBalance(
 )
 
 object TaxAccrualLedger {
+    /** Confirmed quarterly USN advances feed the cumulative tax calculator. Annual tax payments do not. */
+    fun toRecordedUsnAdvances(
+        taxYear: Int,
+        accruals: List<TaxAccrual>,
+        payments: List<TaxAccrualPayment>
+    ): List<RecordedTaxPayment> {
+        val byId = accruals.associateBy { it.id }
+        return payments.mapNotNull { payment ->
+            val accrual = byId[payment.accrualId] ?: return@mapNotNull null
+            if (accrual.taxYear != taxYear || accrual.kind != TaxAccrualKind.USN_ADVANCE) return@mapNotNull null
+            if (payment.confirmation !in setOf(TaxPaymentConfirmation.USER_CONFIRMED, TaxPaymentConfirmation.BANK_CONFIRMED)) return@mapNotNull null
+            RecordedTaxPayment(payment.paidAt, payment.amount, TaxPaymentKind.USN_ADVANCE)
+        }
+    }
+
     fun balance(
         accrual: TaxAccrual,
         payments: List<TaxAccrualPayment>
