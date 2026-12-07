@@ -53,6 +53,16 @@ class UsnAdvanceNoticeTest {
         }
     }
 
+    @Test fun formAmountIsRoundedToWholeRubles() {
+        val draft = UsnAdvanceNoticeBuilder.build(
+            TaxProfile(),
+            listOf(period("I квартал", "100.49"), period("Полугодие", "100.50"), period("9 месяцев", "100.50")),
+            "720123456789", "7203", "71701000"
+        )
+        assertEquals(100L, draft.lines[0].amountWholeRubles)
+        assertEquals(0L, draft.lines[1].amountWholeRubles)
+    }
+
     @Test fun expenseObjectUsesSeparateKbk() {
         val draft = UsnAdvanceNoticeBuilder.build(
             TaxProfile(usnObject = UsnObject.INCOME_MINUS_EXPENSES),
