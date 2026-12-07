@@ -159,7 +159,8 @@ private fun FinarApp() {
     var innInput by remember { mutableStateOf("") }
     var personName by remember { mutableStateOf("") }
     var counterpartyNotice by remember { mutableStateOf("") }
-    var counterparties by remember { mutableStateOf(loadCounterparties(context)) }
+    val counterpartiesState = remember { mutableStateOf(loadCounterparties(context)) }
+    var counterparties by counterpartiesState
     var accountTitle by remember { mutableStateOf("") }
     var bankTitle by remember { mutableStateOf("") }
     var accounts by remember { mutableStateOf(loadAccounts(context)) }
@@ -566,7 +567,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val next = if (editingId == null) listOf(updated) + counterparties
                                     else counterparties.map { if (it.id == editingId) updated else it }
                                 runCatching { saveCounterparties(context, next) }.fold(
-                                    onSuccess = { counterparties = next; "Контрагент сохранён" },
+                                    onSuccess = { counterpartiesState.value = next; "Контрагент сохранён" },
                                     onFailure = { "Ошибка сохранения: ${it.message ?: "не удалось записать данные"}" }
                                 )
                             }
@@ -578,7 +579,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     onDelete = { id ->
                         val next = counterparties.filterNot { it.id == id }
                         runCatching { saveCounterparties(context, next) }
-                            .onSuccess { counterparties = next; counterpartyNotice = "Контрагент удалён" }
+                            .onSuccess { counterpartiesState.value = next; counterpartyNotice = "Контрагент удалён" }
                             .onFailure { counterpartyNotice = "Ошибка удаления: ${it.message ?: "не удалось записать данные"}" }
                     }
                 )
