@@ -2025,8 +2025,14 @@ private fun TaxProfileScreen(
             }
         }.sortedByDescending { it.date }
     }
-    val taxPayments = remember(operations) {
-        operations.mapNotNull { operation ->
+    val storedTaxLedgerPayments = remember(accrualLedgerRevision) {
+        runCatching { loadTaxAccrualPayments(context) }.getOrDefault(emptyList())
+    }
+    val storedTaxLedgerAccruals = remember(accrualLedgerRevision) {
+        runCatching { loadTaxAccruals(context) }.getOrDefault(emptyList())
+    }
+    val taxPayments = remember(operations, storedTaxLedgerPayments, storedTaxLedgerAccruals) {
+        val operationPayments = operations.mapNotNull { operation ->
             if (operation.direction != LedgerDirection.EXPENSE) return@mapNotNull null
             val text = (operation.category + " " + operation.description).lowercase()
             val kind = when {
@@ -2042,6 +2048,20 @@ private fun TaxProfileScreen(
                 )
             }.getOrNull()
         }
+        val accrualById = storedTaxLedgerAccruals.associateBy { it.id }
+        val confirmedQuarterPayments = storedTaxLedgerPayments.mapNotNull { payment ->
+            val accrual = accrualById[payment.accrualId] ?: return@mapNotNull null
+            if (accrual.kind != TaxAccrualKind.USN_ADVANCE ||
+                accrual.taxYear != profile.taxYear ||
+                payment.confirmation !in setOf(TaxPaymentConfirmation.USER_CONFIRMED, TaxPaymentConfirmation.BANK_CONFIRMED)
+            ) return@mapNotNull null
+            com.finar.app.domain.RecordedTaxPayment(
+                date = payment.paidAt,
+                amount = payment.amount,
+                kind = com.finar.app.domain.TaxPaymentKind.USN_ADVANCE
+            )
+        }
+        operationPayments + confirmedQuarterPayments
     }
     val calendarEvents = TaxCalendarPlanner.events(profile.taxYear)
     val fixedContribution = TaxCalendarPlanner.fixedContribution(profile.taxYear)
