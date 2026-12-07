@@ -374,7 +374,25 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     invoices = invoices,
                     onAdd = { invoice -> invoices = invoices + invoice },
                     onIssue = { id -> invoices = invoices.map { if (it.id == id) it.issue() else it } },
-                    onPaid = { id -> invoices = invoices.map { if (it.id == id) it.markPaid(LocalDate.now()) else it } },
+                    onPaid = { id ->
+                        val invoice = invoices.firstOrNull { it.id == id && it.status == InvoiceStatus.ISSUED }
+                        if (invoice != null) {
+                            val operationId = java.util.UUID.randomUUID().toString()
+                            val paidDate = LocalDate.now()
+                            val operation = StoredOperation(
+                                id = operationId,
+                                date = paidDate.toString(),
+                                direction = LedgerDirection.INCOME,
+                                amountKopecks = invoice.amount.kopecks,
+                                description = "Оплата счёта №${invoice.number}: ${invoice.description}",
+                                category = "Продажи",
+                                counterpartyId = counterparties.firstOrNull { it.name.equals(invoice.recipientName, ignoreCase = true) }?.id,
+                                counterpartyName = invoice.recipientName
+                            )
+                            invoices = invoices.map { if (it.id == id) it.markPaid(paidDate, operationId) else it }
+                            entries = listOf(operation) + entries
+                        }
+                    },
                     onCancel = { id -> invoices = invoices.map { if (it.id == id) it.cancel() else it } },
                     onOpenKudir = { tab = "КУДиР" }
                 )
