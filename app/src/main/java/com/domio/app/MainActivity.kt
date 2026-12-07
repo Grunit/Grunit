@@ -1203,9 +1203,10 @@ private fun CounterpartiesScreen(
     var counterpartySearch by remember { mutableStateOf("") }
     val visibleCounterparties = counterparties.filter { person ->
         val query = counterpartySearch.trim()
-        query.isBlank() || listOf(person.name, person.inn, person.address.orEmpty(), person.kpp.orEmpty())
+        query.isBlank() || listOf(person.name, person.inn, person.address.orEmpty(), person.kpp.orEmpty(), person.region.orEmpty(), person.okved.orEmpty())
             .any { it.contains(query, ignoreCase = true) }
     }
+    val regionalTaxInfo = com.finar.app.domain.RegionalUsnRateReference.find(region)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Контрагенты") }
         item { Text("Введи ИНН и получи реквизиты из DaData. Проверь данные перед сохранением.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
@@ -1266,6 +1267,18 @@ private fun CounterpartiesScreen(
         item { OutlinedTextField(address, { address = it }, label = { Text("Юридический адрес") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
         item { OutlinedTextField(region, { region = it }, label = { Text("Регион регистрации") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(okved, { okved = it }, label = { Text("Основной ОКВЭД") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (region.isNotBlank()) item {
+            val rates = regionalTaxInfo
+            Text(
+                if (rates == null) "Регион контрагента сохранён. Налоговый профиль вашего ИП не меняется."
+                else "Справка по УСН региона: «Доходы» — " +
+                    (rates.incomeRates.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "отдельная льготная ставка не указана") +
+                    "; «Доходы минус расходы» — " +
+                    (rates.incomeMinusExpensesRates.takeIf { it.isNotEmpty() }?.joinToString("%, ", postfix = "%") ?: "отдельная льготная ставка не указана") +
+                    ". Это справочная информация о регионе контрагента, она не меняет налоговый расчёт вашего ИП.",
+                color = Muted, style = MaterialTheme.typography.bodySmall
+            )
+        }
         item { OutlinedTextField(kpp, { kpp = it.filter(Char::isDigit).take(9) }, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(ogrn, { ogrn = it.filter(Char::isDigit).take(15) }, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { Button(onClick = {
