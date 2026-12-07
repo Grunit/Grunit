@@ -178,7 +178,8 @@ private fun FinarApp() {
                 direction = operation.direction,
                 amount = MoneyAmount.fromKopecks(operation.amountKopecks),
                 description = operation.description,
-                status = LedgerStatus.CONFIRMED
+                status = LedgerStatus.CONFIRMED,
+                reversesEntryId = operation.reversalOfId
             )
         }
         val synchronized = KudirBook.synchronize(sources, kudirEntries)
