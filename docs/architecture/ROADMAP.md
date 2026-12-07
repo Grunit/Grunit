@@ -1,64 +1,51 @@
-# FINAR implementation roadmap
+# Дорожная карта
 
-Progress is reported from verified repository changes and passing tests only. A stage is not complete merely because its UI exists.
+Статусы ниже относятся к фактическому коду ветки `buhgalteriya-ip`, а не к планам.
 
-## Stage 1 — foundation and product shell
-- Inspect and preserve the current Android prototype.
-- Define shared domain models, money/date conventions and API contracts.
-- Establish Android and Windows build targets.
-- Add CI checks and a clear development environment.
-- Create design system, navigation and responsive layouts.
+## Этап 1. Фундамент
+- [x] Отдельная ветка разработки.
+- [x] Точный денежный тип в копейках.
+- [x] Базовая модель доходной/расходной операции.
+- [x] Unit-тесты денежных операций.
+- [x] CI: тесты и сборка Android debug APK.
+- [ ] Общий Kotlin-модуль и Windows target.
+- [ ] Backend skeleton, OpenAPI и PostgreSQL migrations.
+- [ ] CI для Windows installer.
 
-Acceptance: clean CI build for Android and Windows; architecture and setup docs; no secrets in source.
+## Этап 2. Операционный учёт
+- [x] Android-форма добавления дохода и расхода.
+- [x] Локальное сохранение и восстановление операций.
+- [x] Подсчёт доходов, расходов и остатка по записям.
+- [ ] Категории, контрагенты и банковские счета.
+- [ ] Вложения и аудит.
+- [ ] Импорт банковских выписок с дедупликацией.
+- [ ] Серверная синхронизация и offline-очередь.
 
-## Stage 2 — backend, identity and financial ledger
-- Backend API, PostgreSQL schema and migrations.
-- Authentication, tenant isolation, roles and audit history.
-- Taxpayer profile and tax settings.
-- Income/expense CRUD, categories, counterparties and attachments.
-- Android/Windows synchronization and conflict handling.
+## Этап 3. Налоговый движок
+- [ ] Версионируемый справочник правил с периодами действия.
+- [ ] УСН «Доходы» и «Доходы минус расходы».
+- [ ] Взносы ИП, уменьшение налога, работники и минимальный налог.
+- [ ] НДС и переходные правила.
+- [ ] Тесты, сверенные с официальными источниками и примерами ФНС.
+- [ ] Региональные/муниципальные условия и проверка ОКВЭД.
+- Запрет: не включать автоматический расчёт в production до юридической проверки применимых норм.
 
-Acceptance: integration tests prove that two clients see the same persisted records and that one tenant cannot access another tenant's data.
+## Этап 4. Документы и отчётность
+- [ ] КУДиР.
+- [ ] Счета, акты, накладные и договоры.
+- [ ] Декларация и уведомления по официальным форматам.
+- [ ] PDF/XLSX/XML экспорт и версии шаблонов.
 
-## Stage 3 — tax engine for both USN regimes
-- Effective-dated rule registry for Tyumen Region and federal rules.
-- USN «Доходы» and «Доходы минус расходы».
-- Eligible expense rules, minimum tax, advances and annual settlement.
-- Insurance contributions and permitted tax reductions.
-- Employee-related calculations and VAT applicability.
-- Explainable calculations and regression fixtures.
+## Этап 5. Интеграции
+- [ ] Банковские выписки.
+- [ ] DaData через серверный proxy.
+- [ ] OCR чеков и документов.
+- [ ] Календарь и напоминания.
+- [ ] ИИ-помощник с подтверждением действий человеком.
 
-Acceptance: reviewed official-source rule set, tests for boundary cases and year transitions, reproducible calculation trace. No tax rate is hardcoded in UI.
-
-## Stage 4 — KUDiR, documents and reporting
-- KUDiR generation from eligible ledger events.
-- Invoice, act, delivery note, contract and payment document templates.
-- Tax notices and declaration preparation.
-- PDF/XLSX export and document numbering.
-- Calendar of deadlines.
-
-Acceptance: generated documents validated against current official formats where applicable; every KUDiR line links to source transactions.
-
-## Stage 5 — automation and integrations
-- Bank statement import and reconciliation.
-- Counterparty lookup through protected server-side integration.
-- OCR for receipts and source documents.
-- Notifications and reminders.
-- AI assistant with confirmation gates and action history.
-
-Acceptance: duplicate-safe imports, user approval for uncertain matches and auditable AI-proposed changes.
-
-## Stage 6 — security, quality and release
-- Threat model, dependency and secret scanning.
-- Backup/restore drills and data export/deletion tests.
-- Load, API, UI and tax regression tests.
-- Accessibility and usability review.
-- Signed Android APK and Windows installer.
-- Release notes and support diagnostics.
-
-Acceptance: release checklist passed, tested restore, no unresolved critical/high security findings, reproducible release artifacts.
-
-## Status
-- Stage 1: in progress — architecture baseline documented.
-- Stages 2–6: not started.
-- Overall progress: not yet meaningfully measurable; implementation and CI evidence are required before assigning a completion percentage.
+## Этап 6. Выпуск
+- [ ] Безопасность и разграничение доступа.
+- [ ] Миграции и проверка восстановления резервной копии.
+- [ ] Android release build.
+- [ ] Windows installer.
+- [ ] Руководство и процесс обновления налоговых справочников.
