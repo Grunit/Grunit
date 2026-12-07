@@ -104,15 +104,6 @@ object RussianTaxRegions {
     fun fromDaData(region: String?, regionTypeFull: String? = null): String? {
         val raw = region?.trim().orEmpty()
         if (raw.isBlank()) return null
-        val type = regionTypeFull?.trim()?.lowercase().orEmpty()
-        val candidate = when {
-            type == "область" -> "$raw область"
-            type == "край" -> "$raw край"
-            type == "республика" -> if (raw.startsWith("Республика", true)) raw else "Республика $raw"
-            else -> raw
-        }.replace(Regex("""^г\\.?\\s*""", RegexOption.IGNORE_CASE), "").trim()
-
-        all.firstOrNull { it.equals(candidate, ignoreCase = true) }?.let { return it }
         val aliases = mapOf(
             "тюменская обл" to "Тюменская область",
             "московская обл" to "Московская область",
@@ -123,10 +114,24 @@ object RussianTaxRegions {
             "ненецкий ао" to "Ненецкий автономный округ",
             "еврейская ао" to "Еврейская автономная область",
             "г москва" to "Москва",
-            "г санкт-петербург" to "Санкт-Петербург"
+            "г. москва" to "Москва",
+            "г санкт-петербург" to "Санкт-Петербург",
+            "г. санкт-петербург" to "Санкт-Петербург"
         )
-        aliases[candidate.lowercase()]?.let { return it }
         aliases[raw.lowercase()]?.let { return it }
+        val withoutCityPrefix = raw.removePrefix("г. ").removePrefix("г ")
+        val candidate = when {
+            withoutCityPrefix.endsWith(" обл", ignoreCase = true) ->
+                withoutCityPrefix.dropLast(4) + " область"
+            withoutCityPrefix.endsWith(" край", ignoreCase = true) -> withoutCityPrefix
+            type == "область" -> "$withoutCityPrefix область"
+            type == "край" -> "$withoutCityPrefix край"
+            type == "республика" -> if (withoutCityPrefix.startsWith("Республика", true)) withoutCityPrefix else "Республика $withoutCityPrefix"
+            else -> withoutCityPrefix
+        }.trim()
+
+        all.firstOrNull { it.equals(candidate, ignoreCase = true) }?.let { return it }
+        aliases[candidate.lowercase()]?.let { return it }
         val normalized = candidate.lowercase().replace("ё", "е")
         return all.firstOrNull { known ->
             val key = known.lowercase().replace("ё", "е")
