@@ -51,6 +51,19 @@ class UsnTaxCalculatorTest {
         assertEquals(200000L, result.amountDueNow.kopecks)
     }
 
+    @Test fun profileEmployeeCountAutomaticallyActivatesFiftyPercentCap() {
+        val result = UsnTaxCalculator.calculate(
+            TaxProfile(employeesCount = 1),
+            rule(),
+            UsnPeriodInput(
+                cumulativeIncome = MoneyAmount.parseRubles("100000"),
+                cumulativeEligibleContributions = MoneyAmount.parseRubles("3500")
+            )
+        )
+        assertEquals(200000L, result.allowedContributionDeduction.kopecks)
+        assertEquals(200000L, result.amountDueNow.kopecks)
+    }
+
     @Test fun incomeMinusExpensesUsesDifferenceAndMinimumTaxAtYearEnd() {
         val profile = TaxProfile(usnObject = UsnObject.INCOME_MINUS_EXPENSES)
         val result = UsnTaxCalculator.calculate(
