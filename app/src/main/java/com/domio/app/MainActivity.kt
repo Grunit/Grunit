@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -312,11 +313,18 @@ private fun FinarApp() {
                 "Обзор" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Column { Text("Добрый день!", color = Color(0xFF718096)); Text("Финансовый обзор", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) } }
                     item {
-                        Card(colors = CardDefaults.cardColors(containerColor = Ink), shape = RoundedCornerShape(20.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                                Text("ОСТАТОК ПО УЧТЁННЫМ ОПЕРАЦИЯМ", color = Color(0xFFB8C7D9))
-                                Text("${formatMoney(balance)} ₽", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                                Text("Доходы минус расходы · локальные записи устройства", color = Color(0xFFB8C7D9), style = MaterialTheme.typography.bodySmall)
+                        Box(Modifier.fillMaxWidth().background(
+                            Brush.linearGradient(listOf(Color(0xFF103B43), Color(0xFF168568), Color(0xFF55A98B))),
+                            RoundedCornerShape(24.dp)
+                        ).padding(20.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("ФИНАНСОВАЯ КАРТИНА", color = Color(0xFFC5E6DC), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text("${formatMoney(balance)} ₽", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                                Text("Текущий остаток по внесённым операциям", color = Color(0xFFE0F2EC), style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    Column { Text("Доходы", color = Color(0xFFC5E6DC), style = MaterialTheme.typography.labelSmall); Text("${formatMoney(income)} ₽", color = Color.White, fontWeight = FontWeight.Bold) }
+                                    Column { Text("Расходы", color = Color(0xFFC5E6DC), style = MaterialTheme.typography.labelSmall); Text("${formatMoney(expense)} ₽", color = Color.White, fontWeight = FontWeight.Bold) }
+                                }
                             }
                         }
                     }
@@ -324,12 +332,16 @@ private fun FinarApp() {
                         Metric("Доходы", "${formatMoney(income)} ₽", Green, Modifier.weight(1f))
                         Metric("Расходы", "${formatMoney(expense)} ₽", Color(0xFFB85A45), Modifier.weight(1f))
                     } }
-                    item { SectionTitle("Быстрые действия") }
-                    item { InfoCard("Добавить операцию", "Зафиксировать поступление или расход", "Добавить") { tab = "Операции" } }
-                    item { InfoCard("Контрагенты", "Клиенты, поставщики и поиск по ИНН", "Открыть") { tab = "Контрагенты" } }
-                    item { InfoCard("Выставить счёт", "Создать счёт на товары или услуги", "Открыть") { invoicePaymentFocus = false; tab = "Документы" } }
-                    item { InfoCard("Оплатить счёт", "Открыть выставленные счета, ожидающие оплаты", "Открыть") { invoicePaymentFocus = true; tab = "Документы" } }
-                    item { InfoCard("Налоговый календарь", "Сроки и расчёты появятся после настройки налогового профиля", "Открыть") { tab = "Налоги" } }
+                    item { SectionTitle("Быстрые операции") }
+                    item { QuickActionHero("Налоговый календарь", "Автоматический расчёт УСН, взносов и ближайших сроков", "↗") { tab = "Налоги" } }
+                    item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickActionTile("Контрагенты", "Клиенты и ИНН", "♙", Modifier.weight(1f)) { tab = "Контрагенты" }
+                        QuickActionTile("Выставить счёт", "Товар или услуга", "＋", Modifier.weight(1f)) { invoicePaymentFocus = false; tab = "Документы" }
+                    } }
+                    item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickActionTile("Оплатить счёт", "Ожидающие оплаты", "₽", Modifier.weight(1f)) { invoicePaymentFocus = true; tab = "Документы" }
+                        QuickActionTile("Добавить операцию", "Доход или расход", "↔", Modifier.weight(1f)) { tab = "Операции" }
+                    } }
                     item { SectionTitle("Последние операции") }
                     if(entries.isEmpty()) item { EmptyState("Операций пока нет", "Добавьте первое поступление или расход.") }
                     items(entries.take(5), key = { it.id }) { entry -> OperationCard(entry,
@@ -357,7 +369,7 @@ private fun FinarApp() {
                     item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { Text("Категория операции", color = Ink, fontWeight = FontWeight.SemiBold) }
                     item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Налоги", "Прочие расходы")
+                        val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Страховые взносы", "Аванс УСН", "Налог УСН", "Прочие налоги", "Прочие расходы")
                         items(choices) { choice -> FilterChip(selected = category == choice, onClick = { category = choice }, label = { Text(choice) }) }
                     } }
                     item { Text("Контрагент", color = Ink, fontWeight = FontWeight.SemiBold) }
@@ -543,7 +555,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pdfMessage = invoicePdfMessage
                 )
                 "Реквизиты ИП" -> IpRequisitesScreen(context)
-                else -> TaxProfileScreen(context)
+                else -> TaxProfileScreen(context, entries, kudirEntries)
             }
         }
     }
@@ -1408,139 +1420,164 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
 }
 
 @Composable
-private fun TaxProfileScreen(context: Context) {
+private fun TaxProfileScreen(
+    context: Context,
+    operations: List<StoredOperation>,
+    kudirEntries: List<KudirEntry>
+) {
     var profile by remember { mutableStateOf(loadTaxProfile(context)) }
     var saved by remember { mutableStateOf(false) }
     var profileError by remember { mutableStateOf("") }
-    var incomeText by remember { mutableStateOf("") }
-    var expensesText by remember { mutableStateOf("") }
-    var paidAdvancesText by remember { mutableStateOf("") }
-    var includeOnePercentNow by remember { mutableStateOf(true) }
     var paymentMessage by remember { mutableStateOf("") }
 
-    val incomeValue = remember(incomeText) { runCatching { if (incomeText.isBlank()) MoneyAmount.ZERO else MoneyAmount.parseRubles(incomeText) }.getOrNull() }
-    val expensesValue = remember(expensesText) { runCatching { if (expensesText.isBlank()) MoneyAmount.ZERO else MoneyAmount.parseRubles(expensesText) }.getOrNull() }
-    val paidAdvances = remember(paidAdvancesText) { runCatching { if (paidAdvancesText.isBlank()) MoneyAmount.ZERO else MoneyAmount.parseRubles(paidAdvancesText) }.getOrNull() }
-    val fixedContribution = TaxCalendarPlanner.fixedContribution(profile.taxYear)
-    val onePercent = if (incomeValue != null && expensesValue != null && profile.taxYear == 2026)
-        runCatching { TaxCalendarPlanner.additionalOnePercent(profile, incomeValue, expensesValue) }.getOrNull() else null
+    val taxPayments = remember(operations) {
+        operations.mapNotNull { operation ->
+            if (operation.direction != LedgerDirection.EXPENSE) return@mapNotNull null
+            val text = (operation.category + " " + operation.description).lowercase()
+            val kind = when {
+                text.contains("усн") -> com.finar.app.domain.TaxPaymentKind.USN_ADVANCE
+                text.contains("страх") || text.contains("взнос") -> com.finar.app.domain.TaxPaymentKind.INSURANCE_CONTRIBUTION
+                else -> return@mapNotNull null
+            }
+            runCatching {
+                com.finar.app.domain.RecordedTaxPayment(
+                    date = LocalDate.parse(operation.date),
+                    amount = MoneyAmount.fromKopecks(operation.amountKopecks),
+                    kind = kind
+                )
+            }.getOrNull()
+        }
+    }
     val calendarEvents = TaxCalendarPlanner.events(profile.taxYear)
+    val fixedContribution = TaxCalendarPlanner.fixedContribution(profile.taxYear)
     val installments = TaxCalendarPlanner.quarterlyFixedInstallments(profile.taxYear)
-    val estimatedTax = runCatching {
-        val rule = UsnTaxRuleCatalog.find(profile) ?: throw IllegalStateException("Для этого региона и года нет проверенного правила расчёта")
-        val income = incomeValue ?: throw IllegalArgumentException("Проверьте формат доходов")
-        val expenses = expensesValue ?: throw IllegalArgumentException("Проверьте формат расходов")
-        val advances = paidAdvances ?: throw IllegalArgumentException("Проверьте формат ранее уплаченных авансов")
-        val ownContributions = (fixedContribution?.kopecks ?: 0L) +
-            (if (includeOnePercentNow) (onePercent?.kopecks ?: 0L) else 0L)
-        val contributions = MoneyAmount.fromKopecks(ownContributions)
-        val eligibleExpenses = if (profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES)
-            MoneyAmount.fromKopecks(expenses.kopecks + contributions.kopecks) else expenses
-        UsnTaxCalculator.calculate(
-            profile, rule,
-            UsnPeriodInput(
-                cumulativeIncome = income,
-                cumulativeEligibleExpenses = eligibleExpenses,
-                cumulativeEligibleContributions = if (profile.usnObject == UsnObject.INCOME) contributions else MoneyAmount.ZERO,
-                previouslyPaidAdvances = advances,
-                hasEmployees = profile.employeesCount > 0,
-                isTaxYearEnd = false
-            )
-        )
-    }.getOrNull()
+    val automaticPeriods = remember(profile, kudirEntries, taxPayments) {
+        runCatching { com.finar.app.domain.AutomaticUsnTaxCalculator.calculate(profile, kudirEntries, taxPayments) }.getOrNull()
+    }
+    val currentPeriodIndex = when (LocalDate.now().monthValue) {
+        in 1..3 -> 0
+        in 4..6 -> 1
+        in 7..9 -> 2
+        else -> 3
+    }
+    val latest = automaticPeriods?.lastOrNull()
+    val vatThresholdReached = (latest?.cumulativeIncome?.kopecks ?: 0L) >= 2_000_000_000L
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { SectionTitle("Налоговый профиль ИП") }
-        item { Text("Укажите режим и данные ИП. Календарь ниже сначала планирует взносы, затем показывает авансы УСН с учётом допустимого уменьшения.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
-        item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") }) }
-            item { FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") }) }
-        } }
-        item { OutlinedTextField(profile.region, { profile = profile.copy(region = it); saved = false }, label = { Text("Регион регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(profile.municipality, { profile = profile.copy(municipality = it); saved = false }, label = { Text("Муниципалитет / город") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(profile.primaryOkved, { profile = profile.copy(primaryOkved = it); saved = false }, label = { Text("Основной ОКВЭД") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(profile.registrationDate, { profile = profile.copy(registrationDate = it); saved = false }, label = { Text("Дата регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(profile.employeesCount.toString(), { value -> profile = profile.copy(employeesCount = value.filter(Char::isDigit).take(3).toIntOrNull() ?: 0); saved = false }, label = { Text("Количество работников") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { OutlinedTextField(profile.taxYear.toString(), { value -> profile = profile.copy(taxYear = value.filter(Char::isDigit).take(4).toIntOrNull() ?: 0); saved = false }, label = { Text("Налоговый год") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { Button(onClick = {
-            runCatching { saveTaxProfile(context, profile) }
-                .onSuccess { saved = true; profileError = "" }
-                .onFailure { saved = false; profileError = it.message ?: "Не удалось сохранить профиль" }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить налоговый профиль") } }
-        if (profileError.isNotBlank()) item { Text(profileError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (saved) item { Text("Профиль сохранён в защищённом хранилище.", color = Green, style = MaterialTheme.typography.bodySmall) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Box(Modifier.fillMaxWidth().background(
+                Brush.linearGradient(listOf(Color(0xFF102F43), Color(0xFF176B68), Color(0xFF2E9B79))),
+                RoundedCornerShape(24.dp)
+            ).padding(20.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("НАЛОГОВЫЙ ЦЕНТР", color = Color(0xFFC8EAE0), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("Налоги под контролем", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    Text("ФИНАР пересчитывает суммы автоматически по операциям и проверенным расходам КУДиР.", color = Color(0xFFE0F2EC), style = MaterialTheme.typography.bodySmall)
+                    if (latest != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Расчётный остаток УСН за год", color = Color(0xFFC8EAE0), style = MaterialTheme.typography.labelMedium)
+                        Text("${formatMoney(latest.taxStillDue.kopecks)} ₽", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+        item { SectionTitle("Налоговый профиль") }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Режим налогообложения", color = Ink, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") })
+                        FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") })
+                    }
+                    OutlinedTextField(profile.region, { profile = profile.copy(region = it); saved = false }, label = { Text("Регион регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(profile.municipality, { profile = profile.copy(municipality = it); saved = false }, label = { Text("Муниципалитет / город") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(profile.primaryOkved, { profile = profile.copy(primaryOkved = it); saved = false }, label = { Text("Основной ОКВЭД") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(profile.registrationDate, { profile = profile.copy(registrationDate = it); saved = false }, label = { Text("Дата регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(profile.employeesCount.toString(), { value -> profile = profile.copy(employeesCount = value.filter(Char::isDigit).take(3).toIntOrNull() ?: 0); saved = false }, label = { Text("Количество работников") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(profile.taxYear.toString(), { value -> profile = profile.copy(taxYear = value.filter(Char::isDigit).take(4).toIntOrNull() ?: 0); saved = false }, label = { Text("Налоговый год") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        runCatching { saveTaxProfile(context, profile) }
+                            .onSuccess { saved = true; profileError = "" }
+                            .onFailure { saved = false; profileError = it.message ?: "Не удалось сохранить профиль" }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Сохранить профиль") }
+                    if (profileError.isNotBlank()) Text(profileError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (saved) Text("Профиль сохранён в защищённом хранилище.", color = Green, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
 
-        item { SectionTitle("Налоговый календарь · ${profile.taxYear}") }
-        if (calendarEvents == null || fixedContribution == null || installments == null) {
-            item { EmptyState("Календарь пока недоступен", "Проверенные суммы и сроки в приложении сейчас настроены для 2026 года. Для другого года дождитесь обновления налогового справочника.") }
+        item { SectionTitle("Автоматический расчёт за ${profile.taxYear}") }
+        if (automaticPeriods == null || fixedContribution == null || installments == null || calendarEvents == null) {
+            item { EmptyState("Нет проверенного правила для этого профиля", "Сейчас автоматические ставки и календарь подтверждены для УСН в Тюменской области за 2026 год. Для другого региона или года приложение не подставляет ставку наугад.") }
         } else {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Фиксированные взносы за год", color = Ink, fontWeight = FontWeight.Bold)
-                        Text("${formatMoney(fixedContribution.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                        Text("План разбит на 4 части по кварталам. Это удобный график пополнения ЕНС, а не четыре самостоятельных обязательных срока. Общий обязательный срок за 2026 год — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Metric("Доходы КУДиР", "${formatMoney(latest!!.cumulativeIncome.kopecks)} ₽", Green, Modifier.weight(1f))
+                    Metric("Принятые расходы", "${formatMoney(latest.cumulativeEligibleExpenses.kopecks)} ₽", Ink, Modifier.weight(1f))
                 }
             }
-            item { SectionTitle("Расчёт 1% с превышения 300 000 ₽") }
-            item { OutlinedTextField(incomeText, { incomeText = it }, label = { Text("Доход с начала года, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-            if (profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES) {
-                item { OutlinedTextField(expensesText, { expensesText = it }, label = { Text("Подтверждённые расходы без взносов, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-            } else {
-                item { Text("Для УСН «Доходы» 1% считается с дохода; поле расходов не используется.", color = Muted, style = MaterialTheme.typography.bodySmall) }
-            }
-            if (onePercent != null) item {
-                Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Расчётный дополнительный взнос", color = Ink, fontWeight = FontWeight.Bold)
-                        Text("${formatMoney(onePercent.kopecks)} ₽", color = Green, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Срок уплаты за 2026 год — 1 июля 2027 года. Максимум за год — 321 818 ₽.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Страховые взносы за год", color = Ink, fontWeight = FontWeight.Bold)
+                        Text("${formatMoney(fixedContribution.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text("Рекомендуемый взнос за квартал: ${formatMoney(installments.first().kopecks)} ₽. ФИНАР показывает план по кварталам, а обязательный срок фиксированного платежа — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        val paid = latest.fixedContributionsRecordedPaid.kopecks
+                        Text("Отмечено как уплаченное в операциях: ${formatMoney(paid)} ₽", color = if (paid >= fixedContribution.kopecks) Green else Muted, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
             item {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked = includeOnePercentNow, onCheckedChange = { includeOnePercentNow = it })
-                    Column(Modifier.weight(1f)) {
-                        Text("Учесть рассчитанный 1% в налоге за 2026 год", color = Ink, fontWeight = FontWeight.Medium)
-                        Text("Можно выбрать текущий или следующий год, но нельзя учитывать одну сумму дважды.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Дополнительный взнос 1%", color = Ink, fontWeight = FontWeight.Bold)
+                        Text("${formatMoney(latest.additionalOnePercent.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text("Рассчитан по базе КУДиР с превышения 300 000 ₽. Срок за 2026 год — 1 июля 2027 года; максимум — 321 818 ₽.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            item { SectionTitle("Оценка налога после взносов") }
-            item { Text("Для объекта «Доходы минус расходы» используются подтверждённые расходы, указанные выше. Для объекта «Доходы» расходы на эту оценку не влияют.", color = Muted, style = MaterialTheme.typography.bodySmall) }
-            item { OutlinedTextField(paidAdvancesText, { paidAdvancesText = it }, label = { Text("Уже уплаченные авансы УСН за год, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-            item {
-                if (estimatedTax != null) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("Остаток по введённым накопительным данным", color = Ink, fontWeight = FontWeight.Bold)
-                            Text("${formatMoney(estimatedTax.amountDueNow.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                            Text("Расчёт учитывает ставку из доступного справочника, взносы и ранее уплаченные авансы. Сверьте сумму с ЕНС и уведомлениями ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
+            if (vatThresholdReached) item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF1E8)), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Проверьте обязанность по НДС", color = Color(0xFF9A4D1D), fontWeight = FontWeight.Bold)
+                        Text("Доходы достигли порога 20 млн ₽ для освобождения от НДС на УСН в 2026 году. Требуется отдельная проверка даты превышения и применимой ставки.", color = Color(0xFF8A5A3A), style = MaterialTheme.typography.bodySmall)
                     }
-                } else {
-                    Text("Введите корректные суммы и выберите регион с проверенным правилом, чтобы увидеть оценку. Для УСН «Доходы минус расходы» взносы учитываются в расходах.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            item { SectionTitle("Очередность платежей по кварталам") }
-            items(4) { index ->
+            item { SectionTitle("Квартальный налоговый календарь") }
+            items(automaticPeriods.size) { index ->
+                val period = automaticPeriods[index]
+                val isCurrent = index == currentPeriodIndex
                 val installment = installments[index]
-                val dueDate = listOf("31.03.2026", "30.06.2026", "30.09.2026", "28.12.2026")[index]
-                val advanceDate = listOf("28.04.2026", "28.07.2026", "28.10.2026", "28.04.2027")[index]
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("${index + 1} квартал", color = Ink, fontWeight = FontWeight.Bold)
-                        Text("1. Взносы: ${formatMoney(installment.kopecks)} ₽ · до $dueDate", color = Green, fontWeight = FontWeight.SemiBold)
-                        Text(if (index < 3) "2. Аванс УСН · срок $advanceDate" else "2. Годовой налог УСН · срок $advanceDate", color = Ink, fontWeight = FontWeight.Medium)
-                        Text("Перед авансом проверьте, что взносы учтены в нужном налоговом периоде и не использованы повторно.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                val fixedDue = listOf("31.03.2026", "30.06.2026", "30.09.2026", "28.12.2026")[index]
+                val advanceDue = listOf("28.04.2026", "28.07.2026", "28.10.2026", "28.04.2027")[index]
+                Card(colors = CardDefaults.cardColors(containerColor = if (isCurrent) Color(0xFFF0F8F5) else Color.White),
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) Green else BorderSoft)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(period.periodLabel, color = Ink, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                            if (isCurrent) Surface(color = AccentSoft, shape = RoundedCornerShape(50)) {
+                                Text("Текущий период", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Green, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        Text("1 · Страховые взносы: ${formatMoney(installment.kopecks)} ₽", color = Green, fontWeight = FontWeight.SemiBold)
+                        Text("Рекомендовано пополнить до $fixedDue · не отдельный обязательный срок", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Divider(color = BorderSoft)
+                        Text("2 · Аванс / налог УСН", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("${formatMoney(period.taxStillDue.kopecks)} ₽", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                        Text("Срок: $advanceDue · уже учтено авансов: ${formatMoney(period.advancesAlreadyPaid.kopecks)} ₽", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        if (period.minimumTaxApplies) Text("Применён минимальный налог 1% от доходов.", color = Color(0xFF9A6A20), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
             calendarEvents.filter { it.title.startsWith("Дополнительный взнос") }.forEach { event ->
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(event.title, color = Ink, fontWeight = FontWeight.Bold)
                             Text(event.date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")), color = Green, fontWeight = FontWeight.SemiBold)
@@ -1555,20 +1592,19 @@ private fun TaxProfileScreen(context: Context) {
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                             android.net.Uri.parse("https://service.nalog.ru/payment/")))
                     }.onFailure { paymentMessage = it.message ?: "Не удалось открыть сервис ФНС" }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Сформировать платёж / QR в сервисе ФНС") }
+                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Сформировать платёж / QR в ФНС") }
             }
             item {
-                OutlinedButton(onClick = { paymentMessage = "Прямое списание с расчётного счёта появится после подключения банка и настройки безопасного подтверждения платежей." }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Оплата с расчётного счёта")
-                }
+                OutlinedButton(onClick = { paymentMessage = "Подключение банка и подтверждение платежа будут добавлены отдельным этапом." },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Оплата с расчётного счёта") }
             }
             if (paymentMessage.isNotBlank()) item { Text(paymentMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
-            item { Text("Важно: квартальные суммы взносов — рекомендованный график распределения годового платежа. Законный срок фиксированного взноса за 2026 год — 28.12.2026; 1% за 2026 год — до 01.07.2027. Для УСН «Доходы» взносы могут уменьшать налог без фактической оплаты в пределах правил НК РФ; при работниках действует лимит 50%. Для «Доходы минус расходы» взносы включаются в расходы. Проверяйте условия и остаток ЕНС перед оплатой.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+            item { Text("Расчёт автоматически обновляется после добавления операций и подтверждения расходов в КУДиР. Платежи УСН и страховые взносы учитываются по операциям с категориями «Аванс УСН», «Налог УСН» и «Страховые взносы». Перед оплатой сверяйте ЕНС ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall) }
         }
-        item { SectionTitle("Справка по Тюменской области") }
-        item { InfoCard("Ставки УСН на 2026 год", "ФНС указывает региональные ставки: 4% для объекта «Доходы» и 5% для объекта «Доходы минус расходы». Специальные льготы и налоговые каникулы требуют отдельной проверки условий.", "Требует проверки права на льготу") {} }
-        item { InfoCard("НДС на УСН", "С 2026 года освобождение связано с порогом доходов 20 млн ₽; при превышении могут возникнуть обязанности по НДС.", "Требует отдельного расчёта") {} }
-        item { Text("Сейчас календарь и расчётные правила в приложении проверены только для Тюменской области и 2026 года. Перед оплатой сверяйте ЕНС и актуальные уведомления ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        item { SectionTitle("Источники и ограничения расчёта") }
+        item { InfoCard("УСН · Тюменская область", "На 2026 год: 4% для «Доходы» и 5% для «Доходы минус расходы».", "ФНС") {} }
+        item { InfoCard("НДС на УСН", "Порог освобождения в 2026 году — 20 млн ₽. При превышении требуется отдельный расчёт НДС.", "Проверить") {} }
+        item { Text("Сейчас автоматически рассчитываются УСН и страховые взносы по подтверждённым правилам 2026 года для Тюменской области. НДС после превышения порога, налоги и взносы с выплат работникам, имущество и транспорт требуют отдельных исходных данных и модулей; они не должны подменяться приблизительными суммами.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
