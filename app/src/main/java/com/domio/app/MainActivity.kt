@@ -46,6 +46,7 @@ import com.finar.app.domain.KudirRecordType
 import com.finar.app.domain.KudirExpenseStatus
 import com.finar.app.domain.KudirCsvExporter
 import com.finar.app.domain.SalesInvoice
+import com.finar.app.domain.InvoiceLine
 import com.finar.app.domain.InvoiceStatus
 import com.finar.app.domain.WorkAct
 import com.finar.app.domain.WorkActStatus
@@ -676,7 +677,18 @@ private fun loadInvoices(context: Context): List<SalesInvoice> = try {
             status = InvoiceStatus.valueOf(item.getString("status")),
             paidDate = item.optString("paidDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
             linkedOperationId = item.optString("linkedOperationId").takeIf { it.isNotBlank() },
-            itemType = runCatching { InvoiceItemType.valueOf(item.optString("itemType", "SERVICE")) }.getOrDefault(InvoiceItemType.SERVICE)
+            itemType = runCatching { InvoiceItemType.valueOf(item.optString("itemType", "SERVICE")) }.getOrDefault(InvoiceItemType.SERVICE),
+            lines = (item.optJSONArray("lines") ?: JSONArray()).let { rows ->
+                (0 until rows.length()).map { rowIndex ->
+                    val row = rows.getJSONObject(rowIndex)
+                    InvoiceLine(
+                        description = row.getString("description"),
+                        quantity = BigDecimal(row.getString("quantity")),
+                        unit = row.getString("unit"),
+                        unitPrice = MoneyAmount.fromKopecks(row.getLong("unitPriceKopecks"))
+                    )
+                }
+            }
         ).also { it.validate() }
     }
 } catch (error: Exception) { throw IllegalStateException("Не удалось прочитать реестр счетов", error) }
@@ -691,6 +703,14 @@ private fun saveInvoices(context: Context, invoices: List<SalesInvoice>) {
             put("recipientInn", invoice.recipientInn); put("description", invoice.description)
             put("amountKopecks", invoice.amount.kopecks); put("status", invoice.status.name)
             put("paidDate", invoice.paidDate?.toString()); put("linkedOperationId", invoice.linkedOperationId); put("itemType", invoice.itemType.name)
+            put("lines", JSONArray().apply {
+                invoice.lines.forEach { line ->
+                    put(JSONObject().apply {
+                        put("description", line.description); put("quantity", line.quantity.toPlainString())
+                        put("unit", line.unit); put("unitPriceKopecks", line.unitPrice.kopecks)
+                    })
+                }
+            })
         })
     }
     check(securePreferences(context).edit().putString(INVOICES_KEY, array.toString()).commit()) { "Не удалось сохранить счета" }
@@ -817,6 +837,9 @@ private fun SalesInvoicesScreen(
     var inn by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("1") }
+    var unit by remember { mutableStateOf("шт.") }
+    var unitPrice by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf("") }
     var itemType by remember { mutableStateOf(InvoiceItemType.SERVICE) }
     var error by remember { mutableStateOf("") }
@@ -852,7 +875,10 @@ private fun SalesInvoicesScreen(
         if (!paymentOnly) item { OutlinedTextField(recipient, { recipient = it; error = "" }, label = { Text("Получатель / организация") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); error = "" }, label = { Text("ИНН получателя (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(description, { description = it; error = "" }, label = { Text("За что выставлен счёт") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
-        if (!paymentOnly) item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(quantity, { quantity = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Количество (например, 1 или 2,5)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(unit, { unit = it; error = "" }, label = { Text("Единица измерения (шт., час, кг)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(unitPrice, { unitPrice = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Цена за единицу, ₽ (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        if (!paymentOnly) item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }; error = "" }, label = { Text("Итоговая сумма, ₽") }, supportingText = { Text("Если указана цена за единицу, итог должен совпадать с количеством × ценой.") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item { OutlinedTextField(dueDate, { dueDate = it; error = "" }, label = { Text("Срок оплаты (ГГГГ-ММ-ДД, необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         if (!paymentOnly) item {
             Button(onClick = {
@@ -860,6 +886,14 @@ private fun SalesInvoicesScreen(
                     require(invoices.none { it.number.equals(number.trim(), ignoreCase = true) }) {
                         "Счёт с таким номером уже существует"
                     }
+                    val lineItems = if (unitPrice.trim().isNotBlank()) listOf(
+                        InvoiceLine(
+                            description = description.trim(),
+                            quantity = BigDecimal(quantity.trim().replace(',', '.')),
+                            unit = unit.trim(),
+                            unitPrice = MoneyAmount.parseRubles(unitPrice)
+                        )
+                    ) else emptyList()
                     val invoice = SalesInvoice(
                         id = java.util.UUID.randomUUID().toString(),
                         number = number.trim(),
@@ -869,12 +903,13 @@ private fun SalesInvoicesScreen(
                         recipientInn = inn.trim().takeIf { it.isNotBlank() },
                         description = description.trim(),
                         amount = MoneyAmount.parseRubles(amount),
-                        itemType = itemType
+                        itemType = itemType,
+                        lines = lineItems
                     )
                     invoice.validate()
                     onAdd(invoice)
                     number = "СЧ-${(invoices.size + 2).toString().padStart(3, '0')}"
-                    recipient = ""; inn = ""; description = ""; amount = ""; dueDate = ""; error = ""
+                    recipient = ""; inn = ""; description = ""; amount = ""; quantity = "1"; unit = "шт."; unitPrice = ""; dueDate = ""; error = ""
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить черновик") }
         }
@@ -1494,7 +1529,16 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
         y += 10f
         canvas.drawLine(margin, y, margin + width, y, normal)
         y += 24f
-        paragraph("Наименование: ${invoice.description}")
+        paragraph("Позиции счёта", bold)
+        if (invoice.lines.isNotEmpty()) {
+            invoice.lines.forEachIndexed { index, line ->
+                paragraph("${index + 1}. ${line.description}")
+                paragraph("   ${line.quantity.stripTrailingZeros().toPlainString()} ${line.unit} × ${formatMoney(line.unitPrice.kopecks)} руб. = ${formatMoney(line.total().kopecks)} руб.")
+            }
+        } else {
+            paragraph("1. ${invoice.description}")
+            paragraph("   ${formatMoney(invoice.amount.kopecks)} руб.")
+        }
         paragraph("Сумма к оплате: ${formatMoney(invoice.amount.kopecks)} руб.")
         paragraph("Итого: ${formatMoney(invoice.amount.kopecks)} руб.", bold)
         if (invoice.dueDate != null) paragraph("Срок оплаты: ${invoice.dueDate}")
