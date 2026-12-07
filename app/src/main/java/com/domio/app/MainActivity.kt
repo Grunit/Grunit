@@ -31,6 +31,11 @@ private val Green = Color(0xFF168568)
 private val Canvas = Color(0xFFF3F6FA)
 private const val PREFS = "finar_local_ledger"
 private const val ENTRIES_KEY = "entries_v1"
+private const val COUNTERPARTIES_KEY = "counterparties_v1"
+private const val ACCOUNTS_KEY = "accounts_v1"
+
+private data class Counterparty(val id: String, val inn: String, val name: String)
+private data class BankAccount(val id: String, val title: String, val bank: String)
 
 private data class StoredOperation(
     val id: String, val date: String, val direction: LedgerDirection,
@@ -52,6 +57,15 @@ class MainActivity : ComponentActivity() {
 private fun FinarApp() {
     val context = LocalContext.current
     var tab by remember { mutableStateOf("Обзор") }
+    var innInput by remember { mutableStateOf("") }
+    var personName by remember { mutableStateOf("") }
+    var counterpartyNotice by remember { mutableStateOf("") }
+    var counterparties by remember { mutableStateOf(loadCounterparties(context)) }
+    var accountTitle by remember { mutableStateOf("") }
+    var bankTitle by remember { mutableStateOf("") }
+    var accounts by remember { mutableStateOf(loadAccounts(context)) }
+    LaunchedEffect(counterparties) { saveCounterparties(context, counterparties) }
+    LaunchedEffect(accounts) { saveAccounts(context, accounts) }
     var category by remember { mutableStateOf("Продажи") }
     var inn by remember { mutableStateOf("") }
     var counterpartyMessage by remember { mutableStateOf("") }
@@ -70,10 +84,10 @@ private fun FinarApp() {
         containerColor = Canvas,
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                listOf("Обзор", "Операции", "Контрагенты", "Документы", "Налоги").forEach { item ->
+                listOf("Обзор", "Операции", "Контрагенты", "Счета", "Документы", "Налоги").forEach { item ->
                     NavigationBarItem(
                         selected = tab == item, onClick = { tab = item },
-                        icon = { Text(when(item) { "Обзор" -> "⌂"; "Операции" -> "₽"; "Контрагенты" -> "♙"; "Документы" -> "▤"; else -> "▦" }) },
+                        icon = { Text(when(item) { "Обзор" -> "⌂"; "Операции" -> "₽"; "Контрагенты" -> "♙"; "Счета" -> "▣"; "Документы" -> "▤"; else -> "▦" }) },
                         label = { Text(item, maxLines = 1) }
                     )
                 }
@@ -143,15 +157,44 @@ private fun FinarApp() {
                     items(entries, key = { it.id }) { OperationCard(it) }
                 }
                 "Контрагенты" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { SectionTitle("Карточка контрагента") }
-                    item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12) }, label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth()) }
-                    item { Button(onClick = { counterpartyMessage = if(inn.length == 10 || inn.length == 12) "ИНН по формату принят. Проверка и автозаполнение требуют серверной интеграции." else "Проверьте ИНН: требуется 10 или 12 цифр." }, modifier = Modifier.fillMaxWidth()) { Text("Проверить ИНН") } }
-                    if(counterpartyMessage.isNotBlank()) item { Text(counterpartyMessage, color = Ink) }
-                    item { OutlinedTextField("", {}, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField("", {}, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField("", {}, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField("", {}, label = { Text("Юридический адрес") }, modifier = Modifier.fillMaxWidth()) }
-                    item { Text("Автозаполнение будет подключено через backend. Ключи внешних сервисов не размещаются в APK.", style = MaterialTheme.typography.bodySmall) }
+                    item { SectionTitle("Контрагенты") }
+                    item { OutlinedTextField(innInput, { innInput = it.filter(Char::isDigit).take(12) }, label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(personName, { personName = it }, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
+                    item { Button(onClick = {
+                        counterpartyNotice = when {
+                            innInput.length != 10 && innInput.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
+                            personName.isBlank() -> "Укажите название или ФИО"
+                            counterparties.any { it.inn == innInput } -> "Контрагент с таким ИНН уже есть"
+                            else -> { counterparties = listOf(Counterparty(java.util.UUID.randomUUID().toString(), innInput, personName.trim())) + counterparties; innInput = ""; personName = ""; "Контрагент сохранён" }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
+                    if (counterpartyNotice.isNotBlank()) item { Text(counterpartyNotice, color = Ink) }
+                    if (counterparties.isEmpty()) item { EmptyState("Список пуст", "Добавьте первого контрагента.") }
+                    items(counterparties, key = { it.id }) { person ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) { Text(person.name, color = Ink, fontWeight = FontWeight.SemiBold); Text("ИНН: " + person.inn, color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+                                TextButton(onClick = { counterparties = counterparties.filterNot { it.id == person.id } }) { Text("Удалить") }
+                            }
+                        }
+                    }
+                    item { Text("Автопроверка ИНН и загрузка реквизитов из внешних сервисов пока не подключены.", style = MaterialTheme.typography.bodySmall) }
+                }
+                "Счета" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { SectionTitle("Банковские счета") }
+                    item { OutlinedTextField(accountTitle, { accountTitle = it }, label = { Text("Название счёта") }, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(bankTitle, { bankTitle = it }, label = { Text("Банк") }, modifier = Modifier.fillMaxWidth()) }
+                    item { Button(onClick = { if (accountTitle.isNotBlank() && bankTitle.isNotBlank()) { accounts = listOf(BankAccount(java.util.UUID.randomUUID().toString(), accountTitle.trim(), bankTitle.trim())) + accounts; accountTitle = ""; bankTitle = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Добавить счёт") } }
+                    if (accounts.isEmpty()) item { EmptyState("Счетов пока нет", "Добавьте расчётный или другой банковский счёт.") }
+                    items(accounts, key = { it.id }) { account ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) { Text(account.title, color = Ink, fontWeight = FontWeight.SemiBold); Text(account.bank, color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+                                TextButton(onClick = { accounts = accounts.filterNot { it.id == account.id } }) { Text("Удалить") }
+                            }
+                        }
+                    }
+                    item { Text("Это справочник счетов. Выписки, банковский импорт и синхронизация пока не подключены.", style = MaterialTheme.typography.bodySmall) }
                 }
                 "Документы" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Документы") }
@@ -193,6 +236,22 @@ private fun saveOperations(context: Context, entries: List<StoredOperation>) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ENTRIES_KEY, array.toString()).apply()
 }
 
+private fun loadCounterparties(context: Context): List<Counterparty> = try {
+    val a = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(COUNTERPARTIES_KEY, "[]") ?: "[]")
+    (0 until a.length()).map { i -> a.getJSONObject(i).let { Counterparty(it.getString("id"), it.getString("inn"), it.getString("name")) } }
+} catch (_: Exception) { emptyList() }
+private fun saveCounterparties(context: Context, values: List<Counterparty>) {
+    val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("inn", v.inn); put("name", v.name) }) }
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(COUNTERPARTIES_KEY, a.toString()).apply()
+}
+private fun loadAccounts(context: Context): List<BankAccount> = try {
+    val a = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCOUNTS_KEY, "[]") ?: "[]")
+    (0 until a.length()).map { i -> a.getJSONObject(i).let { BankAccount(it.getString("id"), it.getString("title"), it.getString("bank")) } }
+} catch (_: Exception) { emptyList() }
+private fun saveAccounts(context: Context, values: List<BankAccount>) {
+    val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("title", v.title); put("bank", v.bank) }) }
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACCOUNTS_KEY, a.toString()).apply()
+}
 private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
 
 @Composable private fun Metric(title: String, value: String, color: Color, modifier: Modifier) {
