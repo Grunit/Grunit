@@ -1538,7 +1538,7 @@ private fun TaxProfileScreen(
                         Text("Страховые взносы за год", color = Ink, fontWeight = FontWeight.Bold)
                         Text("${formatMoney(fixedContribution.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                         Text("Рекомендуемый взнос за квартал: ${formatMoney(installments.first().kopecks)} ₽. ФИНАР показывает план по кварталам, а обязательный срок фиксированного платежа — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        val paid = latest.fixedContributionsRecordedPaid.kopecks
+                        val paid = latest!!.fixedContributionsRecordedPaid.kopecks
                         Text("Отмечено как уплаченное в операциях: ${formatMoney(paid)} ₽", color = if (paid >= fixedContribution.kopecks) Green else Muted, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -1547,7 +1547,7 @@ private fun TaxProfileScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Дополнительный взнос 1%", color = Ink, fontWeight = FontWeight.Bold)
-                        Text("${formatMoney(latest.additionalOnePercent.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text("${formatMoney(latest!!.additionalOnePercent.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                         Text("Рассчитан по базе КУДиР с превышения 300 000 ₽. Срок за 2026 год — 1 июля 2027 года; максимум — 321 818 ₽.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
