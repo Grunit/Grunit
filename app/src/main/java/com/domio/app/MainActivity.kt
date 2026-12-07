@@ -566,7 +566,7 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val next = if (editingId == null) listOf(updated) + counterparties
                                     else counterparties.map { if (it.id == editingId) updated else it }
                                 runCatching { saveCounterparties(context, next) }.fold(
-                                    onSuccess = { counterparties = next; editingId = null; "Контрагент сохранён" },
+                                    onSuccess = { counterparties = next; "Контрагент сохранён" },
                                     onFailure = { "Ошибка сохранения: ${it.message ?: "не удалось записать данные"}" }
                                 )
                             }
