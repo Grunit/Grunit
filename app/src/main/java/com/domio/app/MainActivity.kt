@@ -1158,7 +1158,7 @@ private fun SalesInvoicesScreen(
                     invoice.validate()
                     if (previous == null) onAdd(invoice) else onUpdate(invoice)
                     editingInvoiceId = null
-                    number = nextDocumentNumber(invoices.map { it.number })
+                    number = nextDocumentNumber((invoices.filterNot { it.id == invoice.id } + invoice).map { it.number })
                     recipient = ""; inn = ""; selectedCounterpartyId = null; description = ""; amount = ""; invoiceLines = listOf(InvoiceLineDraft()); dueDate = ""; error = ""
                 } catch (e: Exception) { error = e.message ?: "Проверьте заполненные поля" }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (editingInvoiceId == null) "Сохранить черновик" else "Сохранить изменения") }
