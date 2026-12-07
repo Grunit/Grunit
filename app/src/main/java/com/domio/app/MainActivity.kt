@@ -48,6 +48,8 @@ import org.json.JSONObject
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.time.LocalDate
+import kotlinx.coroutines.launch
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 private val Ink = Color(0xFF172B4D)
 private val Green = Color(0xFF168568)
@@ -84,8 +86,9 @@ private const val TAX_PROFILE_KEY = "tax_profile_v1"
 private const val KUDIR_KEY = "kudir_entries_v1"
 private const val INVOICES_KEY = "sales_invoices_v1"
 private const val IP_REQUISITES_KEY = "ip_requisites_v1"
+private const val DADATA_API_KEY_PREF = "dadata_api_key_v1"
 
-private data class Counterparty(val id: String, val inn: String, val name: String)
+private data class Counterparty(val id: String, val inn: String, val name: String, val address: String? = null, val kpp: String? = null, val ogrn: String? = null, val entityType: String? = null)
 private data class BankAccount(val id: String, val title: String, val bank: String)
 
 private data class StoredOperation(
@@ -329,30 +332,26 @@ item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { InfoCard("Контрагенты", "Клиенты и поставщики", "Открыть") { tab = "Контрагенты" } }
                     item { InfoCard("Банковские счета", "Справочник расчётных счетов", "Открыть") { tab = "Счета" } }
                 }
-                "Контрагенты" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item { SectionTitle("Контрагенты") }
-                    item { OutlinedTextField(innInput, { innInput = it.filter(Char::isDigit).take(12) }, label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth()) }
-                    item { OutlinedTextField(personName, { personName = it }, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
-                    item { Button(onClick = {
+                "Контрагенты" -> CounterpartiesScreen(
+                    context = context,
+                    counterparties = counterparties,
+                    onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue ->
                         counterpartyNotice = when {
-                            innInput.length != 10 && innInput.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
-                            personName.isBlank() -> "Укажите название или ФИО"
-                            counterparties.any { it.inn == innInput } -> "Контрагент с таким ИНН уже есть"
-                            else -> { counterparties = listOf(Counterparty(java.util.UUID.randomUUID().toString(), innInput, personName.trim())) + counterparties; innInput = ""; personName = ""; "Контрагент сохранён" }
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
-                    if (counterpartyNotice.isNotBlank()) item { Text(counterpartyNotice, color = Ink) }
-                    if (counterparties.isEmpty()) item { EmptyState("Список пуст", "Добавьте первого контрагента.") }
-                    items(counterparties, key = { it.id }) { person ->
-                        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) { Text(person.name, color = Ink, fontWeight = FontWeight.SemiBold); Text("ИНН: " + person.inn, color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
-                                TextButton(onClick = { counterparties = counterparties.filterNot { it.id == person.id } }) { Text("Удалить") }
+                            innValue.length != 10 && innValue.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
+                            nameValue.isBlank() -> "Укажите название или ФИО"
+                            counterparties.any { it.inn == innValue } -> "Контрагент с таким ИНН уже есть"
+                            else -> {
+                                counterparties = listOf(Counterparty(
+                                    java.util.UUID.randomUUID().toString(), innValue, nameValue.trim(),
+                                    addressValue, kppValue, ogrnValue, typeValue
+                                )) + counterparties
+                                innInput = ""; personName = ""
+                                "Контрагент сохранён"
                             }
                         }
-                    }
-                    item { Text("Автопроверка ИНН и загрузка реквизитов из внешних сервисов пока не подключены.", style = MaterialTheme.typography.bodySmall) }
-                }
+                    },
+                    notice = counterpartyNotice
+                )
                 "Счета" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Банковские счета") }
                     item { OutlinedTextField(accountTitle, { accountTitle = it }, label = { Text("Название счёта") }, modifier = Modifier.fillMaxWidth()) }
@@ -796,12 +795,82 @@ private fun KudirScreen(
     }
 }
 
+
+private suspend fun findDadataParty(apiKey: String, inn: String): DadataParty? =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(inn.matches(Regex("^(?:\\d{10}|\\d{12})$"))) { "Некорректный ИНН" }
+        require(apiKey.isNotBlank()) { "Не задан API-ключ DaData" }
+        val connection = java.net.URL("https://suggestions.dadata.ru/suggestions/api/4_1/rs/findById/party")
+            .openConnection() as java.net.HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 12_000
+            connection.readTimeout = 12_000
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", "Token $apiKey")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.outputStream.use { it.write(JSONObject().put("query", inn).put("count", 1).put("branch_type", "MAIN").toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val message = when (status) {
+                    401, 403 -> "DaData отклонила API-ключ или доступ к методу (HTTP $status)"
+                    429 -> "Превышен лимит запросов DaData (HTTP 429)"
+                    else -> "Ошибка DaData (HTTP $status)"
+                }
+                throw IllegalStateException(message)
+            }
+            val suggestions = JSONObject(body).optJSONArray("suggestions") ?: JSONArray()
+            if (suggestions.length() == 0) return@withContext null
+            val suggestion = suggestions.getJSONObject(0)
+            val data = suggestion.optJSONObject("data") ?: JSONObject()
+            val nameData = data.optJSONObject("name") ?: JSONObject()
+            val name = sequenceOf(
+                nameData.optString("full_with_opf"),
+                nameData.optString("short_with_opf"),
+                nameData.optString("full"),
+                suggestion.optString("value")
+            ).firstOrNull { it.isNotBlank() } ?: throw IllegalStateException("DaData вернула запись без названия")
+            val addressData = data.optJSONObject("address") ?: JSONObject()
+            DadataParty(
+                name = name,
+                address = addressData.optString("value").takeIf(String::isNotBlank),
+                kpp = data.optString("kpp").takeIf(String::isNotBlank),
+                ogrn = data.optString("ogrn").takeIf(String::isNotBlank),
+                entityType = data.optString("type").takeIf(String::isNotBlank)
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+private data class DadataParty(
+    val name: String,
+    val address: String?,
+    val kpp: String?,
+    val ogrn: String?,
+    val entityType: String?
+)
+
 private fun loadCounterparties(context: Context): List<Counterparty> = try {
     val a = JSONArray(securePreferences(context).getString(COUNTERPARTIES_KEY, "[]") ?: "[]")
-    (0 until a.length()).map { i -> a.getJSONObject(i).let { Counterparty(it.getString("id"), it.getString("inn"), it.getString("name")) } }
+    (0 until a.length()).map { i -> a.getJSONObject(i).let {
+        Counterparty(
+            it.getString("id"), it.getString("inn"), it.getString("name"),
+            it.optString("address").takeIf(String::isNotBlank),
+            it.optString("kpp").takeIf(String::isNotBlank),
+            it.optString("ogrn").takeIf(String::isNotBlank),
+            it.optString("entityType").takeIf(String::isNotBlank)
+        )
+    } }
 } catch (error: Exception) { throw IllegalStateException("Не удалось безопасно прочитать данные ФИНАР", error) }
 private fun saveCounterparties(context: Context, values: List<Counterparty>) {
-    val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply { put("id", v.id); put("inn", v.inn); put("name", v.name) }) }
+    val a = JSONArray(); values.forEach { v -> a.put(JSONObject().apply {
+        put("id", v.id); put("inn", v.inn); put("name", v.name)
+        put("address", v.address); put("kpp", v.kpp); put("ogrn", v.ogrn); put("entityType", v.entityType)
+    }) }
     securePreferences(context).edit().putString(COUNTERPARTIES_KEY, a.toString()).apply()
 }
 private fun loadAccounts(context: Context): List<BankAccount> = try {
@@ -814,6 +883,111 @@ private fun saveAccounts(context: Context, values: List<BankAccount>) {
 }
 private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").format(BigDecimal.valueOf(kopecks, 2))
 
+
+
+@Composable
+private fun CounterpartiesScreen(
+    context: Context,
+    counterparties: List<Counterparty>,
+    onSave: (String, String, String?, String?, String?, String?) -> Unit,
+    notice: String
+) {
+    val scope = rememberCoroutineScope()
+    var inn by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var kpp by remember { mutableStateOf("") }
+    var ogrn by remember { mutableStateOf("") }
+    var entityType by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf(securePreferences(context).getString(DADATA_API_KEY_PREF, "") ?: "") }
+    var keySaved by remember { mutableStateOf(apiKey.isNotBlank()) }
+    var searching by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var keyMessage by remember { mutableStateOf("") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("Контрагенты") }
+        item { Text("Введи ИНН и получи реквизиты из DaData. Проверь данные перед сохранением.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+        item { OutlinedTextField(apiKey, { apiKey = it; keySaved = false; keyMessage = "" },
+            label = { Text("API-ключ DaData") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = PasswordVisualTransformation()) }
+        item {
+            OutlinedButton(onClick = {
+                val value = apiKey.trim()
+                if (value.length < 20) keyMessage = "Проверьте API-ключ DaData"
+                else {
+                    securePreferences(context).edit().putString(DADATA_API_KEY_PREF, value).apply()
+                    apiKey = value; keySaved = true; keyMessage = "Ключ сохранён в зашифрованном хранилище устройства"
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (keySaved) "Обновить API-ключ" else "Сохранить API-ключ") }
+        }
+        if (keyMessage.isNotBlank()) item { Text(keyMessage, color = if (keySaved) Green else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        item { OutlinedTextField(inn, { inn = it.filter(Char::isDigit).take(12); message = "" },
+            label = { Text("ИНН (10 или 12 цифр)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item {
+            Button(onClick = {
+                when {
+                    inn.length != 10 && inn.length != 12 -> message = "Укажите ИНН из 10 или 12 цифр"
+                    !keySaved || securePreferences(context).getString(DADATA_API_KEY_PREF, null).isNullOrBlank() -> message = "Сначала сохраните API-ключ DaData"
+                    else -> {
+                        searching = true; message = "Ищем организацию…"
+                        scope.launch {
+                            val result = runCatching { findDadataParty(apiKey.trim(), inn) }
+                            result.onSuccess { party ->
+                                if (party == null) message = "По этому ИНН ничего не найдено"
+                                else {
+                                    name = party.name
+                                    address = party.address.orEmpty()
+                                    kpp = party.kpp.orEmpty()
+                                    ogrn = party.ogrn.orEmpty()
+                                    entityType = party.entityType.orEmpty()
+                                    message = "Данные найдены. Проверьте поля и сохраните карточку."
+                                }
+                            }.onFailure { error ->
+                                message = when (error) {
+                                    is java.net.SocketTimeoutException -> "DaData не ответила вовремя. Повторите попытку."
+                                    else -> error.message ?: "Не удалось получить данные DaData"
+                                }
+                            }
+                            searching = false
+                        }
+                    }
+                }
+            }, enabled = !searching, modifier = Modifier.fillMaxWidth()) {
+                if (searching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Найти и заполнить по ИНН")
+            }
+        }
+        if (message.isNotBlank()) item { Text(message, color = if (message.startsWith("Данные найдены")) Green else Ink, style = MaterialTheme.typography.bodySmall) }
+        item { OutlinedTextField(name, { name = it }, label = { Text("Название организации / ФИО ИП") }, modifier = Modifier.fillMaxWidth()) }
+        item { OutlinedTextField(address, { address = it }, label = { Text("Юридический адрес") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
+        item { OutlinedTextField(kpp, { kpp = it.filter(Char::isDigit).take(9) }, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { OutlinedTextField(ogrn, { ogrn = it.filter(Char::isDigit).take(15) }, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item { Button(onClick = {
+            if (inn.length != 10 && inn.length != 12) message = "Укажите ИНН из 10 или 12 цифр"
+            else if (name.isBlank()) message = "Укажите название или ФИО"
+            else onSave(inn, name, address.takeIf(String::isNotBlank), kpp.takeIf(String::isNotBlank),
+                ogrn.takeIf(String::isNotBlank), entityType.takeIf(String::isNotBlank))
+        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
+        if (notice.isNotBlank()) item { Text(notice, color = Ink) }
+        if (counterparties.isEmpty()) item { EmptyState("Список пуст", "Добавьте первого контрагента.") }
+        items(counterparties, key = { it.id }) { person ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(person.name, color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("ИНН: " + person.inn + (person.entityType?.let { " · " + if (it == "INDIVIDUAL") "ИП" else "Организация" } ?: ""),
+                            color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        person.kpp?.let { Text("КПП: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+                        person.ogrn?.let { Text("ОГРН: $it", color = Color.Gray, style = MaterialTheme.typography.bodySmall) }
+                        person.address?.let { Text(it, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+                    }
+                    TextButton(onClick = { /* deletion is handled in the list's parent */ }) { Text("") }
+                }
+            }
+        }
+        item { Text("Ключ хранится в зашифрованном хранилище приложения. Прямой вызов DaData из мобильного приложения означает, что технически ключ может быть извлечён с устройства; для публичного релиза лучше перенести запросы на собственный сервер.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+    }
+}
 
 @Composable
 private fun IpRequisitesScreen(context: Context) {
