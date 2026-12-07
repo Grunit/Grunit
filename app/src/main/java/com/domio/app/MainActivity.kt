@@ -47,6 +47,10 @@ import com.finar.app.domain.SalesInvoice
 import com.finar.app.domain.InvoiceStatus
 import com.finar.app.domain.WorkAct
 import com.finar.app.domain.WorkActStatus
+import com.finar.app.domain.TaxCalendarPlanner
+import com.finar.app.domain.UsnTaxCalculator
+import com.finar.app.domain.UsnPeriodInput
+import com.finar.app.domain.UsnTaxRuleCatalog
 import com.finar.app.domain.IpRequisites
 import org.json.JSONArray
 import org.json.JSONObject
@@ -137,7 +141,6 @@ private fun FinarApp() {
     var accountTitle by remember { mutableStateOf("") }
     var bankTitle by remember { mutableStateOf("") }
     var accounts by remember { mutableStateOf(loadAccounts(context)) }
-    LaunchedEffect(counterparties) { saveCounterparties(context, counterparties) }
     LaunchedEffect(accounts) { saveAccounts(context, accounts) }
     var category by remember { mutableStateOf("Продажи") }
     var selectedCounterpartyId by remember { mutableStateOf<String?>(null) }
@@ -426,22 +429,31 @@ item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     context = context,
                     counterparties = counterparties,
                     onSave = { innValue, nameValue, addressValue, kppValue, ogrnValue, typeValue ->
-                        counterpartyNotice = when {
+                        val result = when {
                             innValue.length != 10 && innValue.length != 12 -> "Укажите ИНН из 10 или 12 цифр"
                             nameValue.isBlank() -> "Укажите название или ФИО"
                             counterparties.any { it.inn == innValue } -> "Контрагент с таким ИНН уже есть"
                             else -> {
-                                counterparties = listOf(Counterparty(
+                                val next = listOf(Counterparty(
                                     java.util.UUID.randomUUID().toString(), innValue, nameValue.trim(),
                                     addressValue, kppValue, ogrnValue, typeValue
                                 )) + counterparties
-                                innInput = ""; personName = ""
-                                "Контрагент сохранён"
+                                runCatching { saveCounterparties(context, next) }.fold(
+                                    onSuccess = { counterparties = next; "Контрагент сохранён" },
+                                    onFailure = { "Ошибка сохранения: ${it.message ?: "не удалось записать данные"}" }
+                                )
                             }
                         }
+                        counterpartyNotice = result
+                        result
                     },
                     notice = counterpartyNotice,
-                    onDelete = { id -> counterparties = counterparties.filterNot { it.id == id } }
+                    onDelete = { id ->
+                        val next = counterparties.filterNot { it.id == id }
+                        runCatching { saveCounterparties(context, next) }
+                            .onSuccess { counterparties = next; counterpartyNotice = "Контрагент удалён" }
+                            .onFailure { counterpartyNotice = "Ошибка удаления: ${it.message ?: "не удалось записать данные"}" }
+                    }
                 )
                 "Счета" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item { SectionTitle("Банковские счета") }
@@ -1048,7 +1060,9 @@ private fun saveCounterparties(context: Context, values: List<Counterparty>) {
         put("id", v.id); put("inn", v.inn); put("name", v.name)
         put("address", v.address); put("kpp", v.kpp); put("ogrn", v.ogrn); put("entityType", v.entityType)
     }) }
-    securePreferences(context).edit().putString(COUNTERPARTIES_KEY, a.toString()).apply()
+    check(securePreferences(context).edit().putString(COUNTERPARTIES_KEY, a.toString()).commit()) {
+        "Не удалось записать список контрагентов в защищённое хранилище"
+    }
 }
 private fun loadAccounts(context: Context): List<BankAccount> = try {
     val a = JSONArray(securePreferences(context).getString(ACCOUNTS_KEY, "[]") ?: "[]")
@@ -1066,7 +1080,7 @@ private fun formatMoney(kopecks: Long): String = DecimalFormat("#,##0.00").forma
 private fun CounterpartiesScreen(
     context: Context,
     counterparties: List<Counterparty>,
-    onSave: (String, String, String?, String?, String?, String?) -> Unit,
+    onSave: (String, String, String?, String?, String?, String?) -> String,
     notice: String,
     onDelete: (String) -> Unit
 ) {
@@ -1147,10 +1161,12 @@ private fun CounterpartiesScreen(
         item { OutlinedTextField(kpp, { kpp = it.filter(Char::isDigit).take(9) }, label = { Text("КПП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(ogrn, { ogrn = it.filter(Char::isDigit).take(15) }, label = { Text("ОГРН / ОГРНИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { Button(onClick = {
-            if (inn.length != 10 && inn.length != 12) message = "Укажите ИНН из 10 или 12 цифр"
-            else if (name.isBlank()) message = "Укажите название или ФИО"
-            else onSave(inn, name, address.takeIf(String::isNotBlank), kpp.takeIf(String::isNotBlank),
-                ogrn.takeIf(String::isNotBlank), entityType.takeIf(String::isNotBlank))
+            message = onSave(inn.trim(), name.trim(), address.trim().takeIf(String::isNotBlank),
+                kpp.trim().takeIf(String::isNotBlank), ogrn.trim().takeIf(String::isNotBlank),
+                entityType.takeIf(String::isNotBlank))
+            if (message == "Контрагент сохранён") {
+                inn = ""; name = ""; address = ""; kpp = ""; ogrn = ""; entityType = ""
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить контрагента") } }
         if (notice.isNotBlank()) item { Text(notice, color = Ink) }
         item { SectionTitle("Сохранённые контрагенты · ${counterparties.size}") }
@@ -1322,9 +1338,47 @@ private fun writeInvoicePdf(context: Context, uri: android.net.Uri, invoice: Sal
 private fun TaxProfileScreen(context: Context) {
     var profile by remember { mutableStateOf(loadTaxProfile(context)) }
     var saved by remember { mutableStateOf(false) }
+    var profileError by remember { mutableStateOf("") }
+    var incomeText by remember { mutableStateOf("") }
+    var expensesText by remember { mutableStateOf("") }
+    var paidAdvancesText by remember { mutableStateOf("") }
+    var includeOnePercentNow by remember { mutableStateOf(true) }
+    var paymentMessage by remember { mutableStateOf("") }
+
+    val incomeValue = remember(incomeText) { runCatching { if (incomeText.isBlank()) MoneyAmount.ZERO else MoneyAmount.parseRubles(incomeText) }.getOrNull() }
+    val expensesValue = remember(expensesText) { runCatching { if (expensesText.isBlank()) MoneyAmount.ZERO else MoneyAmount.parseRubles(expensesText) }.getOrNull() }
+    val paidAdvances = remember(paidAdvancesText) { runCatching { if (paidAdvancesText.isBlank()) MoneyAmount.ZERO else MoneyAmount.parseRubles(paidAdvancesText) }.getOrNull() }
+    val fixedContribution = TaxCalendarPlanner.fixedContribution(profile.taxYear)
+    val onePercent = if (incomeValue != null && expensesValue != null && profile.taxYear == 2026)
+        runCatching { TaxCalendarPlanner.additionalOnePercent(profile, incomeValue, expensesValue) }.getOrNull() else null
+    val calendarEvents = TaxCalendarPlanner.events(profile.taxYear)
+    val installments = TaxCalendarPlanner.quarterlyFixedInstallments(profile.taxYear)
+    val estimatedTax = runCatching {
+        val rule = UsnTaxRuleCatalog.find(profile) ?: throw IllegalStateException("Для этого региона и года нет проверенного правила расчёта")
+        val income = incomeValue ?: throw IllegalArgumentException("Проверьте формат доходов")
+        val expenses = expensesValue ?: throw IllegalArgumentException("Проверьте формат расходов")
+        val advances = paidAdvances ?: throw IllegalArgumentException("Проверьте формат ранее уплаченных авансов")
+        val ownContributions = (fixedContribution?.kopecks ?: 0L) +
+            (if (includeOnePercentNow) (onePercent?.kopecks ?: 0L) else 0L)
+        val contributions = MoneyAmount.fromKopecks(ownContributions)
+        val eligibleExpenses = if (profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES)
+            MoneyAmount.fromKopecks(expenses.kopecks + contributions.kopecks) else expenses
+        UsnTaxCalculator.calculate(
+            profile, rule,
+            UsnPeriodInput(
+                cumulativeIncome = income,
+                cumulativeEligibleExpenses = eligibleExpenses,
+                cumulativeEligibleContributions = if (profile.usnObject == UsnObject.INCOME) contributions else MoneyAmount.ZERO,
+                previouslyPaidAdvances = advances,
+                hasEmployees = profile.employeesCount > 0,
+                isTaxYearEnd = false
+            )
+        )
+    }.getOrNull()
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { SectionTitle("Налоговый профиль ИП") }
-        item { Text("Параметры нужны для определения применимых ставок и ограничений.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+        item { Text("Укажите режим и данные ИП. Календарь ниже сначала планирует взносы, затем показывает авансы УСН с учётом допустимого уменьшения.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
         item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(selected = profile.usnObject == UsnObject.INCOME, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME); saved = false }, label = { Text("УСН Доходы") }) }
             item { FilterChip(selected = profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES, onClick = { profile = profile.copy(usnObject = UsnObject.INCOME_MINUS_EXPENSES); saved = false }, label = { Text("Доходы − расходы") }) }
@@ -1335,13 +1389,113 @@ private fun TaxProfileScreen(context: Context) {
         item { OutlinedTextField(profile.registrationDate, { profile = profile.copy(registrationDate = it); saved = false }, label = { Text("Дата регистрации ИП") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(profile.employeesCount.toString(), { value -> profile = profile.copy(employeesCount = value.filter(Char::isDigit).take(3).toIntOrNull() ?: 0); saved = false }, label = { Text("Количество работников") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item { OutlinedTextField(profile.taxYear.toString(), { value -> profile = profile.copy(taxYear = value.filter(Char::isDigit).take(4).toIntOrNull() ?: 0); saved = false }, label = { Text("Налоговый год") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
-        item { Button(onClick = { try { saveTaxProfile(context, profile); saved = true } catch (_: Exception) { saved = false } }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить налоговый профиль") } }
+        item { Button(onClick = {
+            runCatching { saveTaxProfile(context, profile) }
+                .onSuccess { saved = true; profileError = "" }
+                .onFailure { saved = false; profileError = it.message ?: "Не удалось сохранить профиль" }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить налоговый профиль") } }
+        if (profileError.isNotBlank()) item { Text(profileError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (saved) item { Text("Профиль сохранён в защищённом хранилище.", color = Green, style = MaterialTheme.typography.bodySmall) }
+
+        item { SectionTitle("Налоговый календарь · ${profile.taxYear}") }
+        if (calendarEvents == null || fixedContribution == null || installments == null) {
+            item { EmptyState("Календарь пока недоступен", "Проверенные суммы и сроки в приложении сейчас настроены для 2026 года. Для другого года дождитесь обновления налогового справочника.") }
+        } else {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Фиксированные взносы за год", color = Ink, fontWeight = FontWeight.Bold)
+                        Text("${formatMoney(fixedContribution.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                        Text("План разбит на 4 части по кварталам. Это удобный график пополнения ЕНС, а не четыре самостоятельных обязательных срока. Общий обязательный срок за 2026 год — 28 декабря.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item { SectionTitle("Расчёт 1% с превышения 300 000 ₽") }
+            item { OutlinedTextField(incomeText, { incomeText = it }, label = { Text("Доход с начала года, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            if (profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES) {
+                item { OutlinedTextField(expensesText, { expensesText = it }, label = { Text("Подтверждённые расходы без взносов, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            } else {
+                item { Text("Для УСН «Доходы» 1% считается с дохода; поле расходов не используется.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+            }
+            if (onePercent != null) item {
+                Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Расчётный дополнительный взнос", color = Ink, fontWeight = FontWeight.Bold)
+                        Text("${formatMoney(onePercent.kopecks)} ₽", color = Green, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Срок уплаты за 2026 год — 1 июля 2027 года. Максимум за год — 321 818 ₽.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = includeOnePercentNow, onCheckedChange = { includeOnePercentNow = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("Учесть рассчитанный 1% в налоге за 2026 год", color = Ink, fontWeight = FontWeight.Medium)
+                        Text("Можно выбрать текущий или следующий год, но нельзя учитывать одну сумму дважды.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item { SectionTitle("Оценка налога после взносов") }
+            item { OutlinedTextField(expensesText, { expensesText = it }, label = { Text("Расходы для УСН, ₽ (если применимо)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item { OutlinedTextField(paidAdvancesText, { paidAdvancesText = it }, label = { Text("Уже уплаченные авансы УСН за год, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+            item {
+                if (estimatedTax != null) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Остаток по введённым накопительным данным", color = Ink, fontWeight = FontWeight.Bold)
+                            Text("${formatMoney(estimatedTax.amountDueNow.kopecks)} ₽", color = Green, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                            Text("Расчёт учитывает ставку из доступного справочника, взносы и ранее уплаченные авансы. Сверьте сумму с ЕНС и уведомлениями ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } else {
+                    Text("Введите корректные суммы и выберите регион с проверенным правилом, чтобы увидеть оценку. Для УСН «Доходы минус расходы» взносы учитываются в расходах.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item { SectionTitle("Очередность платежей по кварталам") }
+            items(4) { index ->
+                val installment = installments[index]
+                val dueDate = listOf("31.03.2026", "30.06.2026", "30.09.2026", "28.12.2026")[index]
+                val advanceDate = listOf("28.04.2026", "28.07.2026", "28.10.2026", "28.04.2027")[index]
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("${index + 1} квартал", color = Ink, fontWeight = FontWeight.Bold)
+                        Text("1. Взносы: ${formatMoney(installment.kopecks)} ₽ · до $dueDate", color = Green, fontWeight = FontWeight.SemiBold)
+                        Text(if (index < 3) "2. Аванс УСН · срок $advanceDate" else "2. Годовой налог УСН · срок $advanceDate", color = Ink, fontWeight = FontWeight.Medium)
+                        Text("Перед авансом проверьте, что взносы учтены в нужном налоговом периоде и не использованы повторно.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            calendarEvents.filter { it.title.startsWith("Дополнительный взнос") }.forEach { event ->
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(event.title, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(event.date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")), color = Green, fontWeight = FontWeight.SemiBold)
+                            Text(event.description, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            item {
+                Button(onClick = {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://service.nalog.ru/payment/")))
+                    }.onFailure { paymentMessage = it.message ?: "Не удалось открыть сервис ФНС" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Сформировать платёж / QR в сервисе ФНС") }
+            }
+            item {
+                OutlinedButton(onClick = { paymentMessage = "Прямое списание с расчётного счёта появится после подключения банка и настройки безопасного подтверждения платежей." }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Оплата с расчётного счёта")
+                }
+            }
+            if (paymentMessage.isNotBlank()) item { Text(paymentMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
+            item { Text("Важно: квартальные суммы взносов — рекомендованный график распределения годового платежа. Законный срок фиксированного взноса за 2026 год — 28.12.2026; 1% за 2026 год — до 01.07.2027. Для УСН «Доходы» взносы могут уменьшать налог без фактической оплаты в пределах правил НК РФ; при работниках действует лимит 50%. Для «Доходы минус расходы» взносы включаются в расходы. Проверяйте условия и остаток ЕНС перед оплатой.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        }
         item { SectionTitle("Справка по Тюменской области") }
-        item { InfoCard("Ставки УСН на 2026 год", "ФНС указывает региональные ставки: 4% для объекта «Доходы» и 5% для объекта «Доходы минус расходы». Специальные льготы и налоговые каникулы требуют отдельной проверки условий.", "Не применяется автоматически") {} }
-        item { InfoCard("Страховые взносы и уменьшение налога", "Нужно учесть фиксированные и дополнительные взносы ИП, работников и ограничения уменьшения налога.", "Следующий этап") {} }
+        item { InfoCard("Ставки УСН на 2026 год", "ФНС указывает региональные ставки: 4% для объекта «Доходы» и 5% для объекта «Доходы минус расходы». Специальные льготы и налоговые каникулы требуют отдельной проверки условий.", "Требует проверки права на льготу") {} }
         item { InfoCard("НДС на УСН", "С 2026 года освобождение связано с порогом доходов 20 млн ₽; при превышении могут возникнуть обязанности по НДС.", "Требует отдельного расчёта") {} }
-        item { Text("Автоматический расчёт пока отключён: сначала проверяются ОКВЭД, дата регистрации, муниципалитет и право на льготы.", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
+        item { Text("Сейчас календарь и расчётные правила в приложении проверены только для Тюменской области и 2026 года. Перед оплатой сверяйте ЕНС и актуальные уведомления ФНС.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
