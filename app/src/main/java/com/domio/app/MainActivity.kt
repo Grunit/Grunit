@@ -961,6 +961,7 @@ private data class InvoiceLineDraft(
     val unitPrice: String = ""
 )
 
+@Composable
 private fun SalesInvoicesScreen(
     invoices: List<SalesInvoice>,
     counterparties: List<Counterparty>,
