@@ -1983,6 +1983,7 @@ private fun TaxProfileScreen(
     var profileError by remember { mutableStateOf("") }
     var paymentMessage by remember { mutableStateOf("") }
     var regionExpanded by remember { mutableStateOf(false) }
+    var selectedTaxPeriodIndex by remember { mutableStateOf<Int?>(null) }
 
     val insurancePaymentOperations = remember(operations) {
         operations.filter { operation ->
@@ -2196,7 +2197,8 @@ private fun TaxProfileScreen(
                 val installment = installments[index]
                 val fixedDue = listOf("31.03.2026", "30.06.2026", "30.09.2026", "28.12.2026")[index]
                 val advanceDue = listOf("28.04.2026", "28.07.2026", "28.10.2026", "28.04.2027")[index]
-                Card(colors = CardDefaults.cardColors(containerColor = if (isCurrent) Color(0xFFF0F8F5) else Color.White),
+                Card(modifier = Modifier.clickable { selectedTaxPeriodIndex = index },
+                    colors = CardDefaults.cardColors(containerColor = if (isCurrent) Color(0xFFF0F8F5) else Color.White),
                     shape = RoundedCornerShape(20.dp),
                     border = androidx.compose.foundation.BorderStroke(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) Green else BorderSoft)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2280,6 +2282,44 @@ private fun TaxProfileScreen(
         }
         item { InfoCard("НДС на УСН", "Порог освобождения в 2026 году — 20 млн ₽. При превышении требуется отдельный расчёт НДС.", "Проверить") {} }
         item { Text("Автоматический расчёт УСН и страховых взносов включается только для региона и налогового года, по которым в ФИНАР добавлены проверенные правила. НДС после превышения порога, налоги и взносы с выплат работникам, имущество и транспорт требуют отдельных исходных данных и модулей; они не должны подменяться приблизительными суммами.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+    val openedPeriod = selectedTaxPeriodIndex?.let { index -> automaticPeriods?.getOrNull(index) }
+    if (openedPeriod != null) {
+        AlertDialog(
+            onDismissRequest = { selectedTaxPeriodIndex = null },
+            title = { Text("Начисление · ${openedPeriod.periodLabel}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Период закрыт: ${openedPeriod.periodEnd.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))}", color = Muted)
+                    Text("Налоговая база: ${formatMoney(openedPeriod.cumulativeIncome.kopecks)} ₽ доходов", color = Ink)
+                    if (profile.usnObject == UsnObject.INCOME_MINUS_EXPENSES)
+                        Text("Принятые расходы: ${formatMoney(openedPeriod.cumulativeEligibleExpenses.kopecks)} ₽", color = Ink)
+                    Text("Налог после допустимого уменьшения: ${formatMoney(openedPeriod.taxAfterContributions.kopecks)} ₽", color = Ink)
+                    Text("Ранее учтено авансов: ${formatMoney(openedPeriod.advancesAlreadyPaid.kopecks)} ₽", color = Muted)
+                    Text("К доплате по расчёту: ${formatMoney(openedPeriod.taxStillDue.kopecks)} ₽", color = Green, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text("Фактическую задолженность и распределение ЕНП проверьте в личном кабинете ФНС: приложение пока не получает статусы ЕНС автоматически.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (usnPaymentOperations.isNotEmpty()) {
+                        Divider(color = BorderSoft)
+                        Text("Зарегистрированные платежи УСН", fontWeight = FontWeight.Bold, color = Ink)
+                        usnPaymentOperations.take(5).forEach { payment ->
+                            Text("${payment.date} · ${formatMoney(payment.amountKopecks)} ₽ · ${payment.description}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://service.nalog.ru/payment/")))
+                    }.onFailure { paymentMessage = it.message ?: "Не удалось открыть сервис ФНС" }
+                    selectedTaxPeriodIndex = null
+                }) { Text("Перейти к оплате в ФНС") }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedTaxPeriodIndex = null }) { Text("Закрыть") }
+            }
+        )
     }
 }
 
