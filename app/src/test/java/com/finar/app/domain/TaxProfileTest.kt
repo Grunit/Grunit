@@ -46,9 +46,17 @@ class TaxProfileTest {
         assertEquals(true, RussianTaxRegions.all.contains("Тюменская область"))
     }
 
-    @Test fun taxRulesAreNotGuessedForUnverifiedRegions() {
+    @Test fun unverifiedRegionalBenefitsFallBackToFederalBaseRate() {
         val profile = TaxProfile(region = "Новосибирская область", taxYear = 2026)
-        assertEquals(null, UsnTaxRuleCatalog.find(profile))
+        val rule = UsnTaxRuleCatalog.find(profile)
+        assertEquals("6.00", rule?.ratePercent?.toPlainString())
+        assertEquals("ФНС России: базовые ставки УСН на 2026 год; региональные льготы не применены без подтверждения права", rule?.sourceTitle)
+    }
+
+    @Test fun allSelectableRegionsHaveSafe2026BaseRule() {
+        RussianTaxRegions.all.forEach { region ->
+            assertEquals(region, region, UsnTaxRuleCatalog.find(TaxProfile(region = region))?.region)
+        }
     }
 
     @Test fun tyumenRatesRemainBoundToTaxObjectAndYear() {
