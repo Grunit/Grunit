@@ -1852,14 +1852,10 @@ private fun TaxProfileScreen(
                         Text("${formatMoney(period.taxStillDue.kopecks)} ₽", color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                         Text("Срок: $advanceDue · уже учтено авансов: ${formatMoney(period.advancesAlreadyPaid.kopecks)} ₽", color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (period.minimumTaxApplies) Text("Применён минимальный налог 1% от доходов.", color = Color(0xFF9A6A20), style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                if (index == automaticPeriods.lastIndex) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (index == automaticPeriods.lastIndex) {
+                            Divider(color = BorderSoft)
                             Text("Оплаты авансов УСН", color = Ink, fontWeight = FontWeight.Bold)
-                            Text("Все зарегистрированные платежи УСН собраны здесь. Изменение записи обновит налоговый расчёт.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("Зарегистрированные платежи отображаются здесь и учитываются в расчёте.", color = Muted, style = MaterialTheme.typography.bodySmall)
                             if (usnPaymentOperations.isEmpty()) {
                                 Text("Платежей пока нет. Добавьте расходную операцию с категорией «Аванс УСН» или «Налог УСН».", color = Muted, style = MaterialTheme.typography.bodySmall)
                             } else {
@@ -1875,6 +1871,7 @@ private fun TaxProfileScreen(
                             }
                         }
                     }
+                }
             }
             calendarEvents.filter { it.title.startsWith("Дополнительный взнос") }.forEach { event ->
                 item {
