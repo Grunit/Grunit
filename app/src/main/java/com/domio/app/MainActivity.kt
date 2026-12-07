@@ -10,6 +10,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
@@ -53,7 +55,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 private val Ink = Color(0xFF172B4D)
 private val Green = Color(0xFF168568)
-private val Canvas = Color(0xFFF3F6FA)
+private val Canvas = Color(0xFFF4F7FB)
+private val BorderSoft = Color(0xFFE6ECF3)
+private val Muted = Color(0xFF718096)
+private val AccentSoft = Color(0xFFE8F5F1)
 private const val PREFS = "finar_local_ledger"
 private const val SECURE_PREFS = "finar_secure_ledger_v1"
 private const val MIGRATION_DONE = "legacy_migration_done"
@@ -108,7 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Canvas, surface = Color.White)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Green, onPrimary = Color.White, secondary = Color(0xFF4C7D9B), background = Canvas, surface = Color.White, onSurface = Ink)) {
                 FinarApp()
             }
         }
@@ -211,25 +216,78 @@ private fun FinarApp() {
     Scaffold(
         containerColor = Canvas,
         bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 10.dp) {
+            NavigationBar(containerColor = Color.White, tonalElevation = 12.dp) {
                 val tabs = listOf("Обзор", "Операции", "Справочники", "Ещё")
                 tabs.forEach { item ->
-                    NavigationBarItem(selected = tab == item || (item == "Справочники" && tab in listOf("Контрагенты", "Счета")) || (item == "Ещё" && tab in listOf("КУДиР", "Документы", "Налоги", "Реквизиты ИП")),
+                    val selected = tab == item ||
+                        (item == "Справочники" && tab in listOf("Контрагенты", "Счета")) ||
+                        (item == "Ещё" && tab in listOf("КУДиР", "Документы", "Налоги", "Реквизиты ИП"))
+                    NavigationBarItem(
+                        selected = selected,
                         onClick = { tab = item },
-                        icon = { Icon(imageVector = when(item) { "Обзор" -> Icons.Filled.Home; "Операции" -> Icons.Filled.List; "Справочники" -> Icons.Filled.Settings; else -> Icons.Filled.Menu }, contentDescription = item) },
-                        label = { Text(item, maxLines = 1) })
+                        icon = { Icon(
+                            imageVector = when(item) {
+                                "Обзор" -> Icons.Filled.Home
+                                "Операции" -> Icons.Filled.List
+                                "Справочники" -> Icons.Filled.Settings
+                                else -> Icons.Filled.Menu
+                            },
+                            contentDescription = item
+                        ) },
+                        label = { Text(if (item == "Справочники") "База" else item, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Green, selectedTextColor = Green,
+                            indicatorColor = AccentSoft, unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
+                        )
+                    )
                 }
             }
         }
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("ФИНАР  ↗", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                    Text("Финансы под контролем", color = Color(0xFF718096), style = MaterialTheme.typography.labelSmall)
+            val sectionTitle = when(tab) {
+                "Обзор" -> "Финансовый обзор"
+                "Операции" -> "Операции"
+                "Справочники" -> "Справочники"
+                "Ещё" -> "Все разделы"
+                "Контрагенты" -> "Контрагенты"
+                "Счета" -> "Банковские счета"
+                "КУДиР" -> "Книга учёта"
+                "Документы" -> "Документы"
+                "Налоги" -> "Налоги"
+                "Реквизиты ИП" -> "Реквизиты ИП"
+                else -> "ФИНАР"
+            }
+            val parentTab = when(tab) {
+                "Контрагенты", "Счета" -> "Справочники"
+                "КУДиР", "Документы", "Налоги", "Реквизиты ИП" -> "Ещё"
+                else -> null
+            }
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                if (parentTab != null) {
+                    IconButton(onClick = { tab = parentTab }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Назад", tint = Ink)
+                    }
+                } else {
+                    Surface(color = AccentSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(42.dp)) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text("Ф", color = Green, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
                 }
-                Surface(color = Color(0xFFE5F4EF), shape = RoundedCornerShape(50)) {
-                    Text("● Локальный режим", Modifier.padding(horizontal = 10.dp, vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelSmall)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(if (tab == "Обзор") "ФИНАР" else sectionTitle, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Text(if (tab == "Обзор") "Финансы под контролем" else "Учёт ИП · " + sectionTitle.lowercase(),
+                        color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+                Surface(color = AccentSoft, shape = RoundedCornerShape(50)) {
+                    Text("На устройстве", Modifier.padding(horizontal = 10.dp, vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelSmall)
                 }
             }
             when(tab) {
@@ -278,19 +336,19 @@ private fun FinarApp() {
                     item { OutlinedTextField(note, { note = it; error = "" }, label = { Text("Назначение операции") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = "" }, label = { Text("Сумма, ₽") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                     item { Text("Категория операции", color = Ink, fontWeight = FontWeight.SemiBold) }
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val choices = if (direction == LedgerDirection.INCOME) listOf("Продажи", "Услуги", "Авансы", "Прочие доходы") else listOf("Закупки", "Аренда", "Связь", "Транспорт", "Зарплата", "Налоги", "Прочие расходы")
-                        choices.forEach { choice -> FilterChip(selected = category == choice, onClick = { category = choice }, label = { Text(choice) }) }
+                        items(choices) { choice -> FilterChip(selected = category == choice, onClick = { category = choice }, label = { Text(choice) }) }
                     } }
                     item { Text("Контрагент", color = Ink, fontWeight = FontWeight.SemiBold) }
-item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    FilterChip(selected = selectedCounterpartyId == null, onClick = { selectedCounterpartyId = null }, label = { Text("Не выбран") })
-    counterparties.forEach { person -> FilterChip(selected = selectedCounterpartyId == person.id, onClick = { selectedCounterpartyId = person.id }, label = { Text(person.name) }) }
+item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    item { FilterChip(selected = selectedCounterpartyId == null, onClick = { selectedCounterpartyId = null }, label = { Text("Не выбран") }) }
+    items(counterparties, key = { it.id }) { person -> FilterChip(selected = selectedCounterpartyId == person.id, onClick = { selectedCounterpartyId = person.id }, label = { Text(person.name, maxLines = 1) }) }
 } }
 item { Text("Банковский счёт", color = Ink, fontWeight = FontWeight.SemiBold) }
-item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    FilterChip(selected = selectedAccountId == null, onClick = { selectedAccountId = null }, label = { Text("Не выбран") })
-    accounts.forEach { account -> FilterChip(selected = selectedAccountId == account.id, onClick = { selectedAccountId = account.id }, label = { Text(account.title + " · " + account.bank) }) }
+item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    item { FilterChip(selected = selectedAccountId == null, onClick = { selectedAccountId = null }, label = { Text("Не выбран") }) }
+    items(accounts, key = { it.id }) { account -> FilterChip(selected = selectedAccountId == account.id, onClick = { selectedAccountId = account.id }, label = { Text(account.title + " · " + account.bank, maxLines = 1) }) }
 } }
                     item { Text("Дата операции: ${LocalDate.now()}", color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall) }
                     if(error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
@@ -1182,11 +1240,21 @@ private fun saveTaxProfile(context: Context, profile: TaxProfile) {
     check(securePreferences(context).edit().putString(TAX_PROFILE_KEY, json.toString()).commit()) { "Не удалось сохранить налоговый профиль" }
 }
 @Composable private fun Metric(title: String, value: String, color: Color, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.padding(14.dp)) { Text(title, color = Color.Gray); Text(value, color = color, fontWeight = FontWeight.Bold) }
+    Card(
+        modifier, colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = Muted, style = MaterialTheme.typography.labelMedium)
+            Text(value, color = color, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        }
     }
 }
-@Composable private fun SectionTitle(value: String) { Text(value, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+@Composable private fun SectionTitle(value: String) {
+    Text(value, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+}
 @Composable private fun EmptyState(title: String, description: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1271,11 +1339,28 @@ private fun EditOperationDialog(
 }
 
 @Composable private fun InfoCard(title: String, description: String, action: String, onClick: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, color = Ink, fontWeight = FontWeight.Bold)
-            Text(description, color = Color(0xFF65758B), style = MaterialTheme.typography.bodySmall)
-            if(action.isNotBlank()) TextButton(onClick = onClick) { Text(action) }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Surface(color = AccentSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
+                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text(title.take(1).uppercase(), color = Green, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            if (action.isNotBlank()) Text(action, color = Green, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }
