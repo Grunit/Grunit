@@ -20,6 +20,26 @@ data class GoodsDeliveryNote(
     val sellerSnapshot: IpRequisites? = null,
     val lines: List<InvoiceLine> = emptyList()
 ) {
+    /**
+     * Confirms the actual shipment. The document total is recalculated from the
+     * quantities actually shipped, so a partial shipment does not keep the
+     * original invoice total by mistake.
+     */
+    fun confirmActualShipment(actualLines: List<InvoiceLine>): GoodsDeliveryNote {
+        require(status == DeliveryNoteStatus.DRAFT) { "Подтвердить можно только черновик накладной" }
+        require(actualLines.isNotEmpty()) { "Добавьте хотя бы одну фактически отгруженную позицию" }
+        actualLines.forEach { it.validate() }
+        val actualTotal = actualLines.fold(0L) { sum, line ->
+            Math.addExact(sum, line.total().kopecks)
+        }
+        require(actualTotal > 0L) { "Сумма отгрузки должна быть больше нуля" }
+        return copy(
+            lines = actualLines.toList(),
+            amount = MoneyAmount.fromKopecks(actualTotal),
+            status = DeliveryNoteStatus.DELIVERED
+        ).also { it.validate() }
+    }
+
     fun validate() {
         require(id.isNotBlank()) { "Не указан идентификатор накладной" }
         require(number.isNotBlank()) { "Укажите номер накладной" }
