@@ -2352,7 +2352,7 @@ private fun TaxProfileScreen(
                         title = "Аванс УСН · ${openedPeriod.periodLabel}",
                         kind = if (periodIndex == 3) TaxAccrualKind.USN_ANNUAL else TaxAccrualKind.USN_ADVANCE,
                         amount = openedPeriod.taxStillDue,
-                        dueDate = openedPeriod.periodEnd.plusMonths(1).withDayOfMonth(28)
+                        dueDate = usnAccrualDueDate(profile.taxYear, periodIndex)
                     )
                     val balance = TaxAccrualLedger.balance(currentAccrual, storedAccrualPayments)
                     Text("Учтено в ФИНАР: ${formatMoney(balance.confirmedPaid.kopecks)} ₽", color = Muted)
@@ -2443,7 +2443,7 @@ private fun TaxProfileScreen(
                             title = "Аванс УСН · ${openedPeriod.periodLabel}",
                             kind = if (index == 3) TaxAccrualKind.USN_ANNUAL else TaxAccrualKind.USN_ADVANCE,
                             amount = openedPeriod.taxStillDue,
-                            dueDate = openedPeriod.periodEnd.plusMonths(1).withDayOfMonth(28)
+                            dueDate = usnAccrualDueDate(profile.taxYear, index)
                         )
                         val amount = MoneyAmount.parseRubles(paymentEntryAmount)
                         val payment = TaxAccrualPayment(
@@ -2466,6 +2466,13 @@ private fun TaxProfileScreen(
             dismissButton = { TextButton(onClick = { showPaymentEntry = false }) { Text("Отмена") } }
         )
     }
+}
+
+private fun usnAccrualDueDate(taxYear: Int, periodIndex: Int): LocalDate = when (periodIndex) {
+    0 -> LocalDate.of(taxYear, 4, 28)
+    1 -> LocalDate.of(taxYear, 7, 28)
+    2 -> LocalDate.of(taxYear, 10, 28)
+    else -> LocalDate.of(taxYear + 1, 4, 28)
 }
 
 private const val TAX_ACCRUALS_KEY = "tax_accruals_v1"
