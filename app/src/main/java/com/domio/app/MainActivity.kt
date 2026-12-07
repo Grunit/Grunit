@@ -953,7 +953,6 @@ private fun saveKudirEntries(context: Context, entries: List<KudirEntry>) {
     check(securePreferences(context).edit().putString(KUDIR_KEY, array.toString()).commit()) { "Не удалось сохранить КУДиР" }
 }
 
-@Composable
 private data class InvoiceLineDraft(
     val id: String = java.util.UUID.randomUUID().toString(),
     val description: String = "",
