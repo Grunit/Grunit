@@ -11,12 +11,21 @@
       "formCode": "КНД 1152017",
       "period": "annual",
       "official": true,
-      "versionRule": "tax_year>=2025: Приказ ФНС № ЕД-7-3/1017@ от 26.11.2025",
+      "versionRule": "tax_year>=2025: Приказ ФНС № ЕД-7-3/1017@ от 26.11.2025; для иных периодов выбирать соответствующую историческую версию",
       "formats": [
         "PDF",
         "XML"
       ],
-      "requiresReview": true
+      "requiresReview": true,
+      "officialSource": "https://www.nalog.gov.ru/rn77/about_fts/docs/16598752/",
+      "officialLandingPage": "https://www.nalog.gov.ru/rn77/taxation/TAXES/usn/",
+      "formEffectiveFromTaxYear": 2025,
+      "validationAssets": [
+        "PDF form",
+        "completion procedure",
+        "electronic format",
+        "XSD"
+      ]
     },
     {
       "id": "usn_tax_notice",
@@ -25,26 +34,56 @@
       "formCode": "КНД 1110355",
       "period": "as_required",
       "official": true,
-      "versionRule": "Действующая форма ФНС на дату представления",
+      "versionRule": "Приказ ФНС № ЕД-7-8/1047@ от 02.11.2022 с изменениями; проверить обязанность подачи по конкретному обязательству",
       "formats": [
         "PDF",
         "XML"
       ],
-      "requiresReview": true
+      "requiresReview": true,
+      "officialSource": "https://www.nalog.gov.ru/rn77/about_fts/docs/12964598/",
+      "officialLandingPage": "https://www.nalog.gov.ru/rn77/ens/",
+      "validationAssets": [
+        "PDF form",
+        "completion procedure",
+        "electronic format",
+        "XSD"
+      ],
+      "applicabilityRule": "Только обязательства, для которых срок уплаты наступает до представления декларации"
     },
     {
       "id": "usn_regime_notice",
-      "title": "Уведомление/сообщение по УСН",
+      "title": "Уведомление (сообщение) по УСН",
       "category": "tax",
       "formCode": "КНД 1154004",
       "period": "event_based",
       "official": true,
-      "versionRule": "Приказ ФНС № ЕД-1-3/285@; действует с 31.07.2026",
+      "versionRule": "Приказ ФНС № ЕД-1-3/285@ от 30.04.2026; новая единая форма действует с 31.07.2026",
       "formats": [
         "PDF",
         "XML"
       ],
-      "requiresReview": true
+      "requiresReview": true,
+      "officialSource": "https://www.nalog.gov.ru/rn77/about_fts/docs/16640269/",
+      "validationAssets": [
+        "PDF form",
+        "completion procedure",
+        "electronic format",
+        "XSD"
+      ],
+      "sectionsByEvent": [
+        "Переход на УСН",
+        "Изменение объекта налогообложения",
+        "Прекращение применения УСН",
+        "Утрата права на УСН",
+        "Переход на иной режим"
+      ],
+      "legacyFormsUnavailableForNewSubmissions": [
+        "КНД 1150001",
+        "КНД 1150003",
+        "КНД 1150002",
+        "КНД 1150016",
+        "КНД 1150024"
+      ]
     },
     {
       "id": "kudir_usn",
