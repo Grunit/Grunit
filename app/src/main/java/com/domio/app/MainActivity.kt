@@ -2503,6 +2503,7 @@ private fun PdfPreviewDialog(
     }
 }
 
+@Composable
 private fun TaxProfileScreen(
     context: Context,
     operations: List<StoredOperation>,
